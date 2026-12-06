@@ -103,6 +103,11 @@ npm run changeset:status
 npm run pack:check
 ```
 
+Local `verify`, `check`, `test`, `pack:check`, `test:manager:browser`, and
+`test:upload:installed` share a per-user lock across worktrees. A second check
+prints a waiting message and starts when the first finishes. Local Node tests run
+at most four files at a time. Set `PLANSPLEASE_NO_TEST_LOCK=1` to bypass the lock.
+CI skips the lock and keeps Node's default concurrency.
 
 ## Installed manager browser checks
 

@@ -12,7 +12,7 @@
   "scripts": {
     "build": "tsc --build tsconfig.json",
     "typecheck": "tsc --project tsconfig.typecheck.json",
-    "test": "npm run build && npm run typecheck:test && node --test \"test/**/*.test.mts\"",
+    "test": "npm run build && npm run typecheck:test && node ../../scripts/node-test.mjs \"test/**/*.test.mts\"",
     "typecheck:test": "tsc --project tsconfig.test.json"
   },
   "dependencies": {

@@ -29,7 +29,7 @@
     "build": "npm run build --workspace @planview/local && tsc --project tsconfig.json && node scripts/bundle.mjs && node scripts/make-executable.mjs dist/index.js && npm run build:manager",
     "prepack": "npm run build",
     "typecheck": "npm run build --workspace @planview/local && tsc --project tsconfig.json --noEmit && tsc --project ui/tsconfig.json",
-    "test": "npm run build && npm run typecheck:test && node --test \"test/**/*.test.mts\"",
+    "test": "npm run build && npm run typecheck:test && node ../../scripts/node-test.mjs \"test/**/*.test.mts\"",
     "typecheck:test": "tsc --project tsconfig.test.json",
     "build:manager": "tsc --project ui/tsconfig.json && vite build --config ui/vite.config.ts"
   },

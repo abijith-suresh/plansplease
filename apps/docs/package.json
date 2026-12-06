@@ -8,7 +8,7 @@
     "build": "astro build",
     "start": "node server.mjs",
     "typecheck": "astro check",
-    "test": "node --test \"test/**/*.test.mjs\""
+    "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mjs\""
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
