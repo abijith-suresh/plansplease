@@ -14,6 +14,7 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -25,6 +26,8 @@ import { DatabaseSync } from "node:sqlite";
 import type { Readable } from "node:stream";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { makeBuildIdentity } from "@plansplease/core";
+import { build as esbuild } from "esbuild";
 import { formatHelp, main, openUrl } from "../dist/index.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -1195,6 +1198,118 @@ test("commands that need the local store fail cleanly with a reset message on sc
     await removeFixture(appDataDir);
     const recovered = executeInFixture("start");
     assert.equal(recovered.status, 0, recovered.stderr);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("daemon reuse refuses a daemon from a different build and reuses a matching build", async () => {
+  const { runtimeRoot, environment, executeInFixture, cleanup } =
+    await createLocalFixture("build-reuse-cli");
+  const workspaceNodeModules = resolve(packageRoot, "../../node_modules");
+  const buildBundle = async (name: string, shaChar: string, attempt: string) => {
+    const build = makeBuildIdentity({
+      sourceSha: shaChar.repeat(40),
+      sourceVersion: packageJson.version,
+      channel: "dev",
+      date: "20261207",
+      runId: "42",
+      attempt,
+    });
+    const dir = join(runtimeRoot, name);
+    mkdirSync(join(dir, "dist"), { recursive: true });
+    symlinkSync(workspaceNodeModules, join(dir, "node_modules"), "junction");
+    const define = {
+      __PLANSPLEASE_VERSION__: JSON.stringify(build.version),
+      __PLANSPLEASE_BUILD__: JSON.stringify(build),
+    };
+    const plugin = {
+      name: "override-package-json",
+      setup(pluginBuild: {
+        onLoad: (
+          options: { filter: RegExp },
+          callback: () => { contents: string; loader: "json" }
+        ) => void;
+      }) {
+        pluginBuild.onLoad({ filter: /apps[/\\]cli[/\\]package\.json$/ }, () => ({
+          contents: JSON.stringify({ ...packageJson, version: build.version }),
+          loader: "json",
+        }));
+      },
+    };
+    const entries: ReadonlyArray<readonly [string, string]> = [
+      [resolve(packageRoot, "src/index.ts"), join(dir, "dist/index.js")],
+      [resolve(packageRoot, "../../packages/daemon/src/entry.ts"), join(dir, "dist/daemon.js")],
+    ];
+    for (const [entryPoint, outfile] of entries) {
+      await esbuild({
+        entryPoints: [entryPoint],
+        outfile,
+        bundle: true,
+        define,
+        plugins: [plugin],
+        format: "esm",
+        platform: "node",
+        target: "node24",
+        external: ["effect"],
+        sourcemap: false,
+      });
+    }
+    return {
+      build,
+      cliPath: join(dir, "dist/index.js"),
+      run: (...args: string[]) =>
+        spawnSync(process.execPath, [join(dir, "dist/index.js"), ...args], {
+          encoding: "utf8",
+          env: environment,
+        }),
+    };
+  };
+
+  try {
+    const buildA = await buildBundle("build-a", "a", "1");
+    const buildB = await buildBundle("build-b", "b", "2");
+
+    const info = buildA.run("build-info", "--json");
+    assert.equal(info.status, 0, info.stderr);
+    assert.deepEqual(JSON.parse(info.stdout), {
+      name: packageJson.name,
+      version: buildA.build.version,
+      build: buildA.build,
+    });
+
+    // Source/unpinned daemon running first: build-tagged CLI must refuse reuse without stopping it.
+    const sourceStart = executeInFixture("start", "--json");
+    assert.equal(sourceStart.status, 0, sourceStart.stderr);
+    const sourcePid = JSON.parse(sourceStart.stdout).pid;
+
+    const refusedSource = buildA.run("start", "--json");
+    assert.equal(refusedSource.status, 1);
+    assert.match(refusedSource.stderr, /different build/);
+    assert.equal(JSON.parse(executeInFixture("status", "--json").stdout).pid, sourcePid);
+
+    assert.equal(executeInFixture("stop", "--json").status, 0);
+
+    const startedA = buildA.run("start", "--json");
+    assert.equal(startedA.status, 0, startedA.stderr);
+    const startedAPayload = JSON.parse(startedA.stdout);
+    assert.equal(startedAPayload.reused, false);
+    assert.equal(startedAPayload.packageVersion, buildA.build.version);
+    assert.deepEqual(startedAPayload.build, buildA.build);
+
+    const reusedA = buildA.run("start", "--json");
+    assert.equal(reusedA.status, 0, reusedA.stderr);
+    const reusedAPayload = JSON.parse(reusedA.stdout);
+    assert.equal(reusedAPayload.reused, true);
+    assert.equal(reusedAPayload.pid, startedAPayload.pid);
+
+    // Different embedded build identity must also be refused while leaving buildA running.
+    const refusedB = buildB.run("start", "--json");
+    assert.equal(refusedB.status, 1);
+    assert.match(refusedB.stderr, /different build/);
+    assert.equal(JSON.parse(buildA.run("status", "--json").stdout).pid, startedAPayload.pid);
+
+    assert.equal(buildA.run("stop", "--json").status, 0);
   } finally {
     await cleanup();
   }

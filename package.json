@@ -42,10 +42,7 @@
     "local:reset": "node scripts/local-dev.mjs reset",
     "test:upload:installed": "node scripts/check-lock.mjs node --experimental-strip-types scripts/upload-protocol-smoke.mjs",
     "test:manager:browser": "node scripts/check-lock.mjs npm run test:manager:browser:steps --",
-    "test:manager:browser:steps": "npm run build --workspace @abijith-suresh/plansplease && node scripts/manager-browser-smoke.mjs",
-    "prepare:prerelease": "node scripts/prerelease.mjs",
-    "install:prerelease": "node scripts/install-prerelease.mjs",
-    "check:prerelease": "node scripts/check-prerelease.mjs"
+    "test:manager:browser:steps": "npm run build --workspace @abijith-suresh/plansplease && node scripts/manager-browser-smoke.mjs"
   },
   "devDependencies": {
     "@astrojs/compiler": "2.13.1",

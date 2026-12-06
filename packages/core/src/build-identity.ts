@@ -21,7 +21,7 @@ const keys = [
 ];
 const invalid = () =>
   new Error(
-    "Invalid prerelease build identity. Use dev/alpha, a full source SHA and canonical date/run/attempt."
+    "Invalid build identity. Use dev/alpha, a full source SHA and canonical date/run/attempt."
   );
 const record = (input: unknown): Record<string, unknown> => {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw invalid();
@@ -85,7 +85,7 @@ export const RUNTIME_BUILD: BuildIdentity | null =
   typeof __PLANSPLEASE_BUILD__ === "undefined" || __PLANSPLEASE_BUILD__ === null
     ? null
     : validateBuildIdentity(__PLANSPLEASE_BUILD__, RUNTIME_VERSION);
-export function matchesCandidateBuild(
+export function matchesRuntimeBuild(
   build: BuildIdentity | null,
   version: string,
   descriptor: unknown
@@ -102,5 +102,5 @@ export function matchesCandidateBuild(
     return false;
   }
 }
-export const candidateDaemonMatches = (descriptor: unknown) =>
-  matchesCandidateBuild(RUNTIME_BUILD, RUNTIME_VERSION, descriptor);
+export const daemonBuildMatches = (descriptor: unknown) =>
+  matchesRuntimeBuild(RUNTIME_BUILD, RUNTIME_VERSION, descriptor);
