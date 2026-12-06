@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import parseChangesetFile from "@changesets/parse";
 
-const packageName = "@abijith-suresh/planview";
+const packageName = "@abijith-suresh/plansplease";
 const releaseTypes = ["patch", "minor", "major"];
 const releasableWorkspaces = [
   "apps/cli/",

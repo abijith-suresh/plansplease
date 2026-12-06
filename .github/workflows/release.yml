@@ -98,6 +98,6 @@ jobs:
       - name: Verify and publish the package tarball
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          PLANVIEW_NPM_PUBLISH: ${{ vars.PLANVIEW_NPM_PUBLISH || 'disabled' }}
-          PLANVIEW_NPM_REGISTRY: ${{ vars.PLANVIEW_NPM_REGISTRY || 'https://registry.npmjs.org' }}
+          PLANSPLEASE_NPM_PUBLISH: ${{ vars.PLANSPLEASE_NPM_PUBLISH || 'disabled' }}
+          PLANSPLEASE_NPM_REGISTRY: ${{ vars.PLANSPLEASE_NPM_REGISTRY || 'https://registry.npmjs.org' }}
         run: npm run release

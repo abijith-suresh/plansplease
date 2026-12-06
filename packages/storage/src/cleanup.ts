@@ -1,4 +1,4 @@
-import { V1_RETENTION_DAYS } from "@planview/core";
+import { V1_RETENTION_DAYS } from "@plansplease/core";
 import { Data, Effect } from "effect";
 import {
   DOCUMENT_FILE_RECOVERY_GRACE_MILLISECONDS,
@@ -153,7 +153,7 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
     const inspectionError = (cause: unknown) =>
       new DocumentCleanupError({
         cause,
-        message: `Could not inspect Planview cleanup state: ${describe(cause)}`,
+        message: `Could not inspect plansplease cleanup state: ${describe(cause)}`,
       });
     const makeResult = (forceResumable = false) => {
       const resumable =
@@ -539,7 +539,7 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
           ? cause
           : new DocumentCleanupError({
               cause,
-              message: `Could not clean Planview storage: ${describe(cause)}`,
+              message: `Could not clean plansplease storage: ${describe(cause)}`,
             }),
     });
 

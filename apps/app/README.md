@@ -1,4 +1,4 @@
-# Planview app
+# plansplease app
 
 The SolidStart app owns account authentication, cloud document routes, and hosted
 MCP. Convex stores account and document metadata; UploadThing stores hosted file
@@ -24,7 +24,7 @@ npx convex deployment select <team>:<project>:dev/<name>
 npx convex dev --once
 ```
 
-Then run `npm run dev --workspace @planview/app` from the repository root.
+Then run `npm run dev --workspace @plansplease/app` from the repository root.
 Use `apps/app/.env.example` for environment names. `SITE_URL` is the public app
 origin; `CONVEX_URL` and `CONVEX_SITE_URL` select Convex API and HTTP origins.
 

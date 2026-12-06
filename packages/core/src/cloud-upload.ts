@@ -15,7 +15,7 @@ export type CloudUploadReceipt = CloudUploadOperation &
     documentId?: string;
     failureCode?: string;
   }>;
-export const uploadProtocolHeader = "Planview-Upload-Protocol";
+export const uploadProtocolHeader = "Plansplease-Upload-Protocol";
 export const cloudUploadFingerprint = (
   title: string,
   contentType: string,
@@ -23,7 +23,7 @@ export const cloudUploadFingerprint = (
   hash: string
 ) =>
   createHash("sha256")
-    .update(JSON.stringify(["planview-upload-v1", title, contentType, size, hash]))
+    .update(JSON.stringify(["plansplease-upload-v1", title, contentType, size, hash]))
     .digest("hex");
 export function cloudOrigin(value: string) {
   const url = new URL(value);

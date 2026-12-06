@@ -19,15 +19,15 @@ npm ci
 
 ## Changesets
 
-Run `npx changeset`, select `@abijith-suresh/planview`, and choose the appropriate semver bump (`patch`, `minor`, or `major`).
+Run `npx changeset`, select `@abijith-suresh/plansplease`, and choose the appropriate semver bump (`patch`, `minor`, or `major`).
 
-Keep the published package name as `@abijith-suresh/planview` (`apps/cli/package.json`);
+Keep the published package name as `@abijith-suresh/plansplease` (`apps/cli/package.json`);
 the CLI binary is `plansplease`, and the private root workspace is
-`planview-workspace`.
+`plansplease-workspace`.
 
 ## Effect v4 and module boundaries
 
-- Keep shared local-document invariants and types in `@planview/core`; keep
+- Keep shared local-document invariants and types in `@plansplease/core`; keep
   app-specific authorization, routing, and cloud policy in their owning
   workspace until a shared boundary is justified. The cloud bundle format and
   MIME/path policy are pure shared Core modules used by app validation and CLI
@@ -72,7 +72,7 @@ implemented. The existing stable release policy remains separate.
 
 See [candidate preparation and transfer](docs/prerelease-artifacts.md) for pinned
 Node/npm, offline cache, hashes, installation and explicit daemon lifecycle.
-The only public package is `@abijith-suresh/planview`; private workspaces stay
+The only public package is `@abijith-suresh/plansplease`; private workspaces stay
 bundled in its CLI/daemon. Effect remains an exact external dependency. These
 artifacts require a prepared npm cache and are not self-contained installers.
 Build identity is available offline through `plansplease build-info`. Candidate
@@ -140,7 +140,7 @@ The script packs and installs into an isolated prefix with lifecycle scripts
 disabled, uses an unrelated cwd, and tests the actual compiled UI in Chromium.
 It covers independent sessions, Host/Origin isolation from a hostile preview,
 exact-byte import, open/copy/delete, logout/reconnection and shutdown of both
-listeners. Set `PLANVIEW_BROWSER_ARTIFACT_DIR` to save desktop/mobile screenshots;
+listeners. Set `PLANSPLEASE_BROWSER_ARTIFACT_DIR` to save desktop/mobile screenshots;
 with that option it also checks mobile horizontal overflow. CI passes its already
 built `TARBALL` to the same script to reuse packaging verification. The existing
 Windows/macOS packed smoke covers assets, native session exchange, import/delete,

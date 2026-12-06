@@ -146,7 +146,7 @@ test("revokes only the presented CLI credential", async () => {
   assert.equal(missing.status, 401);
   assert.deepEqual(revoked, []);
 
-  const token = "planview_cli_upload-only-token";
+  const token = "plansplease_cli_upload-only-token";
   const response = await handler({
     request: new Request("http://localhost/api/cli/session", {
       method: "DELETE",

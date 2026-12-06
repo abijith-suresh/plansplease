@@ -1,5 +1,5 @@
 ---
-"@abijith-suresh/planview": patch
+"@abijith-suresh/plansplease": patch
 ---
 
 Add bounded offline profile discovery, explicit native directory creation and truthful current-profile status. The bundled manager prepares validated CLI launch instructions while keeping each profile's sessions, origins, process and storage independent.

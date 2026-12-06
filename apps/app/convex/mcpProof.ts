@@ -12,7 +12,7 @@ export type McpDocumentProofInput = Readonly<{
 
 const message = (input: McpDocumentProofInput, expiresAt: number) =>
   JSON.stringify([
-    "planview-mcp-documents-v1",
+    "plansplease-mcp-documents-v1",
     input.action,
     input.ownerId,
     input.arguments,

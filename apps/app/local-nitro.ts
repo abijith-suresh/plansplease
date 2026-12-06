@@ -4,7 +4,7 @@ import { nitro } from "nitro/vite";
 import { isLocalDevelopment } from "./convex/localMode.ts";
 
 export async function appNitroPlugin(rootDir: string, command: "serve" | "build") {
-  if (!isLocalDevelopment(process.env) || !process.env["PLANVIEW_ENV_DIR"]) return nitro();
+  if (!isLocalDevelopment(process.env) || !process.env["PLANSPLEASE_ENV_DIR"]) return nitro();
 
   // This Nitro version loads source dotenv files independently of Vite envDir.
   // Its typed preinitialized-instance hook lets the local runner disable that

@@ -3,7 +3,7 @@ import {
   cloudDocumentMaxBytes,
   cloudDocumentTitleMaxLength,
   cloudDocumentTitleMinLength,
-} from "@planview/core/cloud-policy";
+} from "@plansplease/core/cloud-policy";
 import { getErrorMessage } from "~/lib/documents";
 
 export default function DocumentUpload(props: {
@@ -17,14 +17,19 @@ export default function DocumentUpload(props: {
   const [title, setTitle] = createSignal("");
   const chooseFile = (value: File | undefined) => {
     setError("");
-    if (value && (!/\.(html|planview)$/i.test(value.name) || value.size > cloudDocumentMaxBytes)) {
+    if (
+      value &&
+      (!/\.(html|plansplease)$/i.test(value.name) || value.size > cloudDocumentMaxBytes)
+    ) {
       setFile(undefined);
-      setError("Choose an HTML file or .planview bundle up to 8 MiB.");
+      setError("Choose an HTML file or artifact bundle up to 8 MiB.");
       return;
     }
     setFile(value);
     if (value)
-      setTitle(value.name.replace(/\.(html|planview)$/i, "").slice(0, cloudDocumentTitleMaxLength));
+      setTitle(
+        value.name.replace(/\.(html|plansplease)$/i, "").slice(0, cloudDocumentTitleMaxLength)
+      );
   };
   const upload = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -35,8 +40,8 @@ export default function DocumentUpload(props: {
     try {
       const data = new FormData();
       data.set("title", title().trim());
-      const contentType = selected.name.toLowerCase().endsWith(".planview")
-        ? "application/vnd.planview.bundle"
+      const contentType = selected.name.toLowerCase().endsWith(".plansplease")
+        ? "application/vnd.plansplease.bundle"
         : "text/html";
       data.set("file", new File([selected], selected.name, { type: contentType }));
       const response = await fetch("/api/documents/upload", { method: "POST", body: data });
@@ -93,7 +98,7 @@ export default function DocumentUpload(props: {
             <input
               id="document-file"
               type="file"
-              accept=".html,.planview"
+              accept=".html,.plansplease"
               disabled={pending()}
               onChange={(event) => chooseFile(event.currentTarget.files?.[0])}
             />

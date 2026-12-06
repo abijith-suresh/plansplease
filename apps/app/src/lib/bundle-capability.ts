@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
-const domain = "planview-cloud-bundle-read-v1";
+const domain = "plansplease-cloud-bundle-read-v1";
 const lifetimeMs = 5 * 60_000;
 export type BundleCapability = {
   documentId: string;

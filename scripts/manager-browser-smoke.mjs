@@ -5,13 +5,13 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { normalizeMacosSystemPath, resolveAppDataPaths } from "@planview/core";
+import { normalizeMacosSystemPath, resolveAppDataPaths } from "@plansplease/core";
 import { Effect } from "effect";
 import { chromium } from "playwright";
 import { npmPackFilename } from "./npm-pack-result.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const fixture = mkdtempSync(join(tmpdir(), "planview-manager-browser-"));
+const fixture = mkdtempSync(join(tmpdir(), "plansplease-manager-browser-"));
 const prefix = join(fixture, "installed CLI é");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const shell = process.platform === "win32";
@@ -39,18 +39,18 @@ mkdirSync(home, { mode: 0o700 });
 const environment = {
   ...process.env,
   NODE_ENV: "test",
-  PLANVIEW_TEST_DAEMON_PORT: String(port),
-  PLANVIEW_DAEMON_STRICT_PORT: "false",
+  PLANSPLEASE_TEST_DAEMON_PORT: String(port),
+  PLANSPLEASE_DAEMON_STRICT_PORT: "false",
   HOME: home,
   USERPROFILE: home,
   XDG_DATA_HOME: join(home, "data"),
   LOCALAPPDATA: join(home, "local"),
 };
 for (const key of [
-  "PLANVIEW_APP_DATA_DIR",
-  "PLANVIEW_DATA_DIR",
-  "PLANVIEW_RUNTIME_DIR",
-  "PLANVIEW_PROFILE",
+  "PLANSPLEASE_APP_DATA_DIR",
+  "PLANSPLEASE_DATA_DIR",
+  "PLANSPLEASE_RUNTIME_DIR",
+  "PLANSPLEASE_PROFILE",
 ])
   delete environment[key];
 const data = normalizeMacosSystemPath(
@@ -59,7 +59,7 @@ const data = normalizeMacosSystemPath(
 let execute;
 let browser;
 try {
-  const tarball = process.env.PLANVIEW_TEST_VERIFIED_CLI
+  const tarball = process.env.PLANSPLEASE_TEST_VERIFIED_CLI
     ? undefined
     : (process.env.TARBALL ??
       join(
@@ -69,7 +69,7 @@ try {
             command(npm, [
               "pack",
               "--workspace",
-              "@abijith-suresh/planview",
+              "@abijith-suresh/plansplease",
               "--ignore-scripts",
               "--pack-destination",
               fixture,
@@ -78,14 +78,14 @@ try {
           )
         )
       ));
-  if (!process.env.PLANVIEW_TEST_VERIFIED_CLI)
+  if (!process.env.PLANSPLEASE_TEST_VERIFIED_CLI)
     command(npm, ["install", "--global", "--prefix", prefix, "--ignore-scripts", tarball]);
   const installed =
-    process.env.PLANVIEW_TEST_VERIFIED_CLI ??
+    process.env.PLANSPLEASE_TEST_VERIFIED_CLI ??
     join(
       prefix,
       process.platform === "win32" ? "node_modules" : "lib/node_modules",
-      "@abijith-suresh/planview/dist/index.js"
+      "@abijith-suresh/plansplease/dist/index.js"
     );
   execute = (...args) =>
     JSON.parse(
@@ -146,7 +146,7 @@ try {
     if (new URL(req.url()).pathname === "/api/profiles") profileRequests++;
   });
   page.on("pageerror", (error) => failures.push(error.message));
-  const captureDir = process.env.PLANVIEW_BROWSER_ARTIFACT_DIR;
+  const captureDir = process.env.PLANSPLEASE_BROWSER_ARTIFACT_DIR;
   let releaseSession;
   const sessionGate = new Promise((resolve) => {
     releaseSession = resolve;
@@ -198,25 +198,25 @@ try {
     execute("profiles", "list").profiles.some((profile) => profile.name === "research"),
     false
   );
-  if (process.env.PLANVIEW_TASTE_INSPECTOR) {
+  if (process.env.PLANSPLEASE_TASTE_INSPECTOR) {
     const inspectorLaunch = execute("ui");
     const inspection = spawnSync(
       process.execPath,
       [
-        process.env.PLANVIEW_TASTE_INSPECTOR,
+        process.env.PLANSPLEASE_TASTE_INSPECTOR,
         inspectorLaunch.url,
         "--app",
         "--out",
-        join(process.env.PLANVIEW_BROWSER_ARTIFACT_DIR, "taste-inspection"),
+        join(process.env.PLANSPLEASE_BROWSER_ARTIFACT_DIR, "taste-inspection"),
       ],
       { cwd: root, encoding: "utf8", timeout: 120000 }
     );
     writeFileSync(
-      join(process.env.PLANVIEW_BROWSER_ARTIFACT_DIR, "taste-inspector.log"),
+      join(process.env.PLANSPLEASE_BROWSER_ARTIFACT_DIR, "taste-inspector.log"),
       `${inspection.stdout}\n${inspection.stderr}\nexit=${inspection.status}\n`
     );
   }
-  const profileArtifacts = process.env.PLANVIEW_BROWSER_ARTIFACT_DIR;
+  const profileArtifacts = process.env.PLANSPLEASE_BROWSER_ARTIFACT_DIR;
   if (profileArtifacts) {
     mkdirSync(profileArtifacts, { recursive: true });
     await page.screenshot({ path: join(profileArtifacts, "manager-profiles.png"), fullPage: true });
@@ -341,7 +341,7 @@ try {
   await page.getByText("Profiles & storage", { exact: true }).click();
   await page.getByText("Profile and session", { exact: true }).click();
   const nativeSecret = JSON.parse(readFileSync(join(data, "runtime/daemon.json"), "utf8")).secret;
-  const nativeWithBrowserSession = await fetch(`http://127.0.0.1:${port}/__planview/manager`, {
+  const nativeWithBrowserSession = await fetch(`http://127.0.0.1:${port}/__plansplease/manager`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -357,7 +357,7 @@ try {
   });
   assert.equal(browserWithNativeSecret.status, 401);
   await page.getByRole("button", { name: `Unpin ${expiredId}`, exact: true }).waitFor();
-  const artifactsBeforeUnpin = process.env.PLANVIEW_BROWSER_ARTIFACT_DIR;
+  const artifactsBeforeUnpin = process.env.PLANSPLEASE_BROWSER_ARTIFACT_DIR;
   if (artifactsBeforeUnpin) {
     mkdirSync(artifactsBeforeUnpin, { recursive: true });
     await page.screenshot({
@@ -442,7 +442,7 @@ try {
   assert.deepEqual(retrieved.stdout, original);
   assert.equal(await page.evaluate(() => window.artifactExecuted), undefined);
   assert.equal((await fetch(`${launch.origin}/${imported.id}`)).status, 404);
-  const artifacts = process.env.PLANVIEW_BROWSER_ARTIFACT_DIR;
+  const artifacts = process.env.PLANSPLEASE_BROWSER_ARTIFACT_DIR;
   if (artifacts) {
     mkdirSync(artifacts, { recursive: true });
     await page.screenshot({ path: join(artifacts, "manager-desktop.png"), fullPage: true });

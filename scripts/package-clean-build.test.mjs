@@ -25,7 +25,7 @@ test("a clean build is included by the package dry run", () => {
   assert.match(result.stdout, /"path": "dist\/manager\/assets\/[^"]+\.js"/);
   assert.match(result.stdout, /"path": "dist\/manager\/assets\/[^"]+\.css"/);
   assert.match(result.stdout, /"path": "dist\/index\.d\.ts"/);
-  assert.match(result.stdout, /"path": "skills\/planview\/SKILL\.md"/);
+  assert.match(result.stdout, /"path": "skills\/plansplease\/SKILL\.md"/);
   assert.match(result.stdout, /"path": "skills\/create-html\/SKILL\.md"/);
   assert.match(
     result.stdout,

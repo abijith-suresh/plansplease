@@ -31,10 +31,10 @@ test("keeps the default profile path and isolates named profiles below it", () =
     XDG_DATA_HOME: "/mnt/data/alice-data",
   });
   assert.equal(DEFAULT_PROFILE_NAME, "default");
-  assert.deepEqual(resolveAppDataPaths(base), paths("/mnt/data/alice-data/planview"));
+  assert.deepEqual(resolveAppDataPaths(base), paths("/mnt/data/alice-data/plansplease"));
   assert.deepEqual(
     resolveAppDataPaths({ ...base, profile: "work" }),
-    paths("/mnt/data/alice-data/planview/profiles/work")
+    paths("/mnt/data/alice-data/plansplease/profiles/work")
   );
 });
 
@@ -53,7 +53,7 @@ test("uses the Linux XDG default when XDG_DATA_HOME is absent or empty", () => {
   for (const env of [{}, { XDG_DATA_HOME: "" }]) {
     assert.deepEqual(
       resolveAppDataPaths(dependencies("linux", "/home/alice", env)),
-      paths("/home/alice/.local/share/planview")
+      paths("/home/alice/.local/share/plansplease")
     );
   }
 });
@@ -61,7 +61,7 @@ test("uses the Linux XDG default when XDG_DATA_HOME is absent or empty", () => {
 test("ignores a relative XDG_DATA_HOME instead of resolving storage below the cwd", () => {
   assert.deepEqual(
     resolveAppDataPaths(dependencies("linux", "/home/alice", { XDG_DATA_HOME: "relative-data" })),
-    paths("/home/alice/.local/share/planview")
+    paths("/home/alice/.local/share/plansplease")
   );
 });
 
@@ -73,16 +73,16 @@ test("uses macOS Application Support and ignores Linux and Windows variables", (
         LOCALAPPDATA: "C:\\not-used",
       })
     ),
-    paths("/Users/alice/Library/Application Support/Planview")
+    paths("/Users/alice/Library/Application Support/plansplease")
   );
 });
 
 test("normalizes only the stable macOS system path aliases", () => {
-  assert.equal(normalizeMacosSystemPath("/tmp/planview", "darwin"), "/private/tmp/planview");
+  assert.equal(normalizeMacosSystemPath("/tmp/plansplease", "darwin"), "/private/tmp/plansplease");
   assert.equal(normalizeMacosSystemPath("/var/folders", "darwin"), "/private/var/folders");
   assert.equal(normalizeMacosSystemPath("/etc", "darwin"), "/private/etc");
   assert.equal(normalizeMacosSystemPath("/temporary", "darwin"), "/temporary");
-  assert.equal(normalizeMacosSystemPath("/tmp/planview", "linux"), "/tmp/planview");
+  assert.equal(normalizeMacosSystemPath("/tmp/plansplease", "linux"), "/tmp/plansplease");
 });
 
 test("uses LOCALAPPDATA on Windows with Windows path semantics", () => {
@@ -92,7 +92,7 @@ test("uses LOCALAPPDATA on Windows with Windows path semantics", () => {
         LOCALAPPDATA: "C:\\Users\\alice\\AppData\\Local",
       })
     ),
-    paths("C:\\Users\\alice\\AppData\\Local\\Planview", "\\")
+    paths("C:\\Users\\alice\\AppData\\Local\\plansplease", "\\")
   );
 });
 
@@ -100,7 +100,7 @@ test("uses the safe Windows local-data fallback when LOCALAPPDATA is absent or r
   for (const env of [{}, { LOCALAPPDATA: "relative-data" }]) {
     assert.deepEqual(
       resolveAppDataPaths(dependencies("win32", "C:\\Users\\alice", env)),
-      paths("C:\\Users\\alice\\AppData\\Local\\Planview", "\\")
+      paths("C:\\Users\\alice\\AppData\\Local\\plansplease", "\\")
     );
   }
 });
@@ -108,7 +108,7 @@ test("uses the safe Windows local-data fallback when LOCALAPPDATA is absent or r
 test("uses the POSIX data fallback for other Unix-like platforms", () => {
   assert.deepEqual(
     resolveAppDataPaths(dependencies("freebsd", "/home/alice", { XDG_DATA_HOME: "/srv/data" })),
-    paths("/srv/data/planview")
+    paths("/srv/data/plansplease")
   );
 });
 

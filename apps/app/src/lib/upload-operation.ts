@@ -21,7 +21,7 @@ export function fingerprintUpload(input: {
   const fingerprint = createHash("sha256")
     .update(
       JSON.stringify([
-        "planview-upload-v1",
+        "plansplease-upload-v1",
         input.title,
         input.contentType,
         input.bytes.byteLength,

@@ -9,7 +9,7 @@ import {
   resolveAppDataPaths,
   validateProfileName,
   type AppDataPathDependencies,
-} from "@planview/core";
+} from "@plansplease/core";
 import { resolveDaemonPaths, type DaemonConfig } from "./configuration.js";
 
 export const PROFILE_SCAN_LIMIT = 256;
@@ -331,7 +331,7 @@ export const createProfileOperations = (
     validateProfileName(profile);
     if (!managed && profile !== name)
       throw new Error(
-        "This profile uses a custom storage/runtime override. Discover and select other profiles from a terminal without PLANVIEW_APP_DATA_DIR, PLANVIEW_DATA_DIR or PLANVIEW_RUNTIME_DIR overrides."
+        "This profile uses a custom storage/runtime override. Discover and select other profiles from a terminal without PLANSPLEASE_APP_DATA_DIR, PLANSPLEASE_DATA_DIR or PLANSPLEASE_RUNTIME_DIR overrides."
       );
     const appDataDir = managed ? managedPath(profile) : canonical(config.appDataDir);
     if (managed) {

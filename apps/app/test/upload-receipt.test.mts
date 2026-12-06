@@ -121,7 +121,7 @@ test("key conflicts on same-length content, title, or content type; account and 
     key: operationKey,
     origin,
     title: "t",
-    contentType: "application/vnd.planview.bundle",
+    contentType: "application/vnd.plansplease.bundle",
     bytes: exactBytes,
   });
   assert.notEqual(a.fingerprint, b.fingerprint);
@@ -549,7 +549,7 @@ test("lost admission response cannot misreport a different existing fingerprint 
 test("authenticated capability discovery binds the configured origin/account and leaves admission untouched", async (t) => {
   const f = await fixture(t);
   const request = new Request(`${origin}/api/documents/upload`, {
-    headers: { "Planview-Upload-Protocol": "1" },
+    headers: { "Plansplease-Upload-Protocol": "1" },
   });
   const answer = await f.lookup({ request });
   assert.equal(answer.status, 200);
@@ -566,7 +566,7 @@ test("authenticated capability discovery binds the configured origin/account and
     (
       await f.lookup({
         request: new Request("https://foreign.example/api/documents/upload", {
-          headers: { "Planview-Upload-Protocol": "1" },
+          headers: { "Plansplease-Upload-Protocol": "1" },
         }),
       })
     ).status,

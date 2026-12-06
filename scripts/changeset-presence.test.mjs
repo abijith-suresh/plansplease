@@ -7,11 +7,11 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("./changeset-presence.mjs", import.meta.url));
-const packageName = "@abijith-suresh/planview";
+const packageName = "@abijith-suresh/plansplease";
 const changeset = (bump, name = packageName) => `---\n"${name}": ${bump}\n---\n\nA CLI change.\n`;
 
 function repository(t, baseline = {}) {
-  const root = mkdtempSync(join(tmpdir(), "planview-changeset-presence-"));
+  const root = mkdtempSync(join(tmpdir(), "plansplease-changeset-presence-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -120,7 +120,7 @@ test("requires a valid Changeset for the public CLI package", (t) => {
   const repo = repository(t);
   repo.write("apps/cli/package.json", JSON.stringify({ name: packageName, version: "1.0.0" }));
   repo.write(".changeset/malformed.md", '---\n"invalid": [patch\n---\n');
-  repo.write(".changeset/private.md", changeset("patch", "@planview/local"));
+  repo.write(".changeset/private.md", changeset("patch", "@plansplease/local"));
   repo.write(".changeset/no-bump.md", changeset("none"));
   repo.write(".changeset/.hidden.md", changeset("patch"));
   repo.write(".changeset/README.md", changeset("patch"));
@@ -128,6 +128,6 @@ test("requires a valid Changeset for the public CLI package", (t) => {
 
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stderr, /malformed\.md/);
-  assert.match(result.stderr, /@abijith-suresh\/planview/);
+  assert.match(result.stderr, /@abijith-suresh\/plansplease/);
   assert.match(result.stderr, /npx changeset/);
 });

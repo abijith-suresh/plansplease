@@ -1,5 +1,5 @@
 import type { FileHandle } from "node:fs/promises";
-import { cloudDocumentMaxBytes } from "@planview/core/cloud-policy";
+import { cloudDocumentMaxBytes } from "@plansplease/core/cloud-policy";
 
 export const MAX_HTML_SIZE_BYTES = cloudDocumentMaxBytes;
 const READ_CHUNK_SIZE_BYTES = 64 * 1024;

@@ -25,7 +25,7 @@ import {
   createBundleHeader,
   type DocumentId,
   encodeBundleManifest,
-} from "@planview/core";
+} from "@plansplease/core";
 import { Effect, Exit, Scope } from "effect";
 import type { DocumentFileStore, StagedDocumentFileHandle } from "../dist/index.js";
 import {
@@ -74,7 +74,7 @@ const errorCode = (error: unknown): string | undefined => {
 const withTempDirectory = async <T,>(
   callback: (directory: string) => T | PromiseLike<T>
 ): Promise<T> => {
-  const directory = await mkdtemp(join(tmpdir(), "planview-document-files-"));
+  const directory = await mkdtemp(join(tmpdir(), "plansplease-document-files-"));
   try {
     return await callback(directory);
   } finally {
@@ -248,7 +248,7 @@ test("rejects malformed extensions, directories, and symlinks", () =>
   }));
 
 test("rejects a FIFO in a bounded child process without opening it blocking", async (t) => {
-  const probe = join(tmpdir(), `planview-fifo-probe-${process.pid}-${Date.now()}`);
+  const probe = join(tmpdir(), `plansplease-fifo-probe-${process.pid}-${Date.now()}`);
   const fifoAvailable = await createFifo(probe);
   await rm(probe, { force: true });
   if (!fifoAvailable) {
@@ -348,7 +348,7 @@ test("out-of-model hostile external staged-path replacement is retained during c
 
 test("rejects symlinked or replaced storage parents before using them", async () => {
   await withTempDirectory(async (directory) => {
-    const outside = await mkdtemp(join(tmpdir(), "planview-outside-"));
+    const outside = await mkdtemp(join(tmpdir(), "plansplease-outside-"));
     const linkedParent = join(directory, "linked-parent");
     await symlink(outside, linkedParent);
     assert.throws(
@@ -366,7 +366,7 @@ test("rejects symlinked or replaced storage parents before using them", async ()
 
   await withStore(async ({ directory, store }) => {
     const documents = join(directory, "documents");
-    const outside = await mkdtemp(join(tmpdir(), "planview-replaced-"));
+    const outside = await mkdtemp(join(tmpdir(), "plansplease-replaced-"));
     await rm(documents, { recursive: true, force: true });
     await symlink(outside, documents);
     await assert.rejects(
@@ -474,7 +474,7 @@ test("recovers a crash-stale finalization lock", () =>
     assert.deepEqual(await readdir(join(directory, "staging")), []);
   }));
 
-test("concurrent Planview stale-lock recovery has one atomic winner", async () => {
+test("concurrent plansplease stale-lock recovery has one atomic winner", async () => {
   await withTempDirectory(async (directory) => {
     const documentsDir = join(directory, "documents");
     const stagingDir = join(directory, "staging");
@@ -817,7 +817,7 @@ test("out-of-model hostile external target replacement is retained during deleti
     }
   }));
 
-test("concurrent Planview finalization of one id has one atomic winner", () =>
+test("concurrent plansplease finalization of one id has one atomic winner", () =>
   withTempDirectory(async (directory) => {
     const documentsDir = join(directory, "documents");
     const stagingDir = join(directory, "staging");

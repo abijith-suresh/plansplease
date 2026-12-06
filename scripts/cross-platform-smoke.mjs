@@ -56,7 +56,7 @@ const pack = (destination) => {
     [
       "pack",
       "--workspace",
-      "@abijith-suresh/planview",
+      "@abijith-suresh/plansplease",
       "--pack-destination",
       destination,
       "--json",
@@ -101,7 +101,7 @@ const runSmoke = async () => {
     rmSync(resolve(root, directory), { force: true, recursive: true });
   }
 
-  const workspace = mkdtempSync(join(tmpdir(), "planview-cross-platform-"));
+  const workspace = mkdtempSync(join(tmpdir(), "plansplease-cross-platform-"));
   const packageDestination = join(workspace, "package");
   const installPrefix = join(workspace, "installed CLI é");
   mkdirSync(packageDestination);
@@ -109,10 +109,10 @@ const runSmoke = async () => {
   // Keep using the legacy default root, including for a pre-existing named profile.
   const dataRoot =
     process.platform === "win32"
-      ? join(home, "AppData", "Local", "Planview")
+      ? join(home, "AppData", "Local", "plansplease")
       : process.platform === "darwin"
-        ? join(home, "Library", "Application Support", "Planview")
-        : join(home, ".local", "share", "planview");
+        ? join(home, "Library", "Application Support", "plansplease")
+        : join(home, ".local", "share", "plansplease");
   const appData = join(dataRoot, "profiles", "branding");
   const source = join(workspace, "fixture.html");
   const port = await freePort();
@@ -123,21 +123,21 @@ const runSmoke = async () => {
     NODE_ENV: "test",
     XDG_DATA_HOME: join(home, ".local", "share"),
     LOCALAPPDATA: join(home, "AppData", "Local"),
-    PLANVIEW_TEST_DAEMON_PORT: String(port),
+    PLANSPLEASE_TEST_DAEMON_PORT: String(port),
   };
 
   // Do not let inherited overrides redirect the compatibility fixture elsewhere.
-  delete environment.PLANVIEW_APP_DATA_DIR;
-  delete environment.PLANVIEW_DATA_DIR;
-  delete environment.PLANVIEW_RUNTIME_DIR;
+  delete environment.PLANSPLEASE_APP_DATA_DIR;
+  delete environment.PLANSPLEASE_DATA_DIR;
+  delete environment.PLANSPLEASE_RUNTIME_DIR;
   let execute;
   try {
     const tarball = pack(packageDestination);
     run(npm, ["install", "--global", "--prefix", installPrefix, "--ignore-scripts", tarball]);
     const installedRoot =
       process.platform === "win32"
-        ? join(installPrefix, "node_modules", "@abijith-suresh", "planview")
-        : join(installPrefix, "lib", "node_modules", "@abijith-suresh", "planview");
+        ? join(installPrefix, "node_modules", "@abijith-suresh", "plansplease")
+        : join(installPrefix, "lib", "node_modules", "@abijith-suresh", "plansplease");
     const manifest = JSON.parse(readFileSync(join(installedRoot, "package.json"), "utf8"));
     assert.deepEqual(manifest.bin, { plansplease: "./dist/index.js" });
     assert.equal(
@@ -191,7 +191,7 @@ const runSmoke = async () => {
 
     assert.ok(
       existsSync(join(appData, "metadata.sqlite")),
-      "CLI uses the existing Planview profile path"
+      "CLI uses the existing plansplease profile path"
     );
     const running = execute(["status", "--json"]);
     assertSuccessful(running, "running packed CLI status");
@@ -305,7 +305,7 @@ const runSmoke = async () => {
       headers: {
         ...managerHeaders,
         "Content-Type": "application/octet-stream",
-        "x-planview-filename": "installed.html",
+        "x-plansplease-filename": "installed.html",
       },
       body: importedBytes,
     });
@@ -341,7 +341,7 @@ const runSmoke = async () => {
       interrupted.once("error", reject);
     });
     interrupted.write(
-      `POST /api/import HTTP/1.1\r\nHost: 127.0.0.1:${managerPort}\r\nOrigin: ${manager.origin}\r\nAuthorization: Bearer ${session.token}\r\nContent-Type: application/octet-stream\r\nx-planview-filename: interrupted.html\r\nContent-Length: 10485760\r\n\r\n<`
+      `POST /api/import HTTP/1.1\r\nHost: 127.0.0.1:${managerPort}\r\nOrigin: ${manager.origin}\r\nAuthorization: Bearer ${session.token}\r\nContent-Type: application/octet-stream\r\nx-plansplease-filename: interrupted.html\r\nContent-Length: 10485760\r\n\r\n<`
     );
     const stopped = execute(["stop"]);
     interrupted.destroy();

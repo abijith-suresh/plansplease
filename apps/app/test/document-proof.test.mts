@@ -45,7 +45,7 @@ test("create and abandon proofs bind every stored metadata field", async () => {
     { title: "Other document" },
     { storageProvider: "filesystem" },
     { storageKey: "another-key" },
-    { contentType: "application/vnd.planview.bundle" },
+    { contentType: "application/vnd.plansplease.bundle" },
     { sizeBytes: 43 },
   ]) {
     assert.equal(

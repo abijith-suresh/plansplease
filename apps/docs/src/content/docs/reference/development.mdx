@@ -22,7 +22,7 @@ Publishing is disabled until maintainers explicitly enable it.
 ## Manual candidate preparation
 
 The separate manual `prepare-prerelease` workflow prepares one
-`@abijith-suresh/planview` CLI candidate from an exact source SHA. It accepts only
+`@abijith-suresh/plansplease` CLI candidate from an exact source SHA. It accepts only
 trusted-main dev/alpha dispatches. `publish=true` always fails. No source version,
 lockfile, Changeset, version PR, registry tag or GitHub Release is changed.
 
@@ -70,7 +70,7 @@ and preserves accounts, sessions, metadata, and bytes across restarts.
 
 On Documents, choose **Upload document**. Drop one `.html` file or use the file
 picker, edit the title, and choose **Save document**. You can also select a
-`.planview` artifact bundle. Uploads share the hosted 8 MiB limit and account quota.
+`.plansplease` artifact bundle. Uploads share the hosted 8 MiB limit and account quota.
 Use the CLI to upload a folder. Open a document title for its sandboxed preview;
 its actions menu provides deletion. Background deletion removes stored bytes and
 releases quota, and can wait until the next restart if the app is stopped.
@@ -100,7 +100,7 @@ CLI upload credentials cannot be used as MCP access tokens.
 
 ### Data and development
 
-The ignored `.planview-local/` directory contains the backend database, immutable
+The ignored `.plansplease-local/` directory contains the backend database, immutable
 filesystem objects, generated development secrets, and isolated environment
 configuration. Back it up while stopped to preserve the dataset. The runner does
 not load or overwrite existing source `.env.local` files or select a cloud backend.
@@ -132,11 +132,11 @@ These are development services for this computer; do not expose them publicly.
 ## Work on the docs
 
 ```sh
-npm run dev --workspace @planview/docs
-npm run typecheck --workspace @planview/docs
-npm test --workspace @planview/docs
-npm run build --workspace @planview/docs
-npm start --workspace @planview/docs
+npm run dev --workspace @plansplease/docs
+npm run typecheck --workspace @plansplease/docs
+npm test --workspace @plansplease/docs
+npm run build --workspace @plansplease/docs
+npm start --workspace @plansplease/docs
 ```
 
 Public URL configuration is read at build time. `PUBLIC_DOCS_URL` selects the
@@ -158,7 +158,7 @@ npx convex dev --once
 Then return to the repository root:
 
 ```sh
-npm run dev --workspace @planview/app
+npm run dev --workspace @plansplease/app
 ```
 
 Use `apps/app/.env.example` and the app README for configuration. App and Convex

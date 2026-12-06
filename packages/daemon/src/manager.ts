@@ -1,8 +1,8 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { V1_MAX_HTML_SIZE_BYTES } from "@planview/core";
-import { validateSnapshotListOptions, validateSnapshotSelection } from "@planview/storage";
+import { V1_MAX_HTML_SIZE_BYTES } from "@plansplease/core";
+import { validateSnapshotListOptions, validateSnapshotSelection } from "@plansplease/storage";
 import type { DaemonApplication } from "./application.js";
 import { createDaemonHttpServer, type DaemonHttpServer } from "./http-server.js";
 
@@ -235,7 +235,7 @@ export const openManager = async (options: ManagerOptions) => {
           try {
             if (req.headers["content-type"] !== "application/octet-stream")
               throw new Error("Expected raw HTML bytes.");
-            const encoded = req.headers["x-planview-filename"];
+            const encoded = req.headers["x-plansplease-filename"];
             if (typeof encoded !== "string") throw new Error("An HTML filename is required.");
             const filename = decodeURIComponent(encoded);
             const bytes = await body(req, V1_MAX_HTML_SIZE_BYTES, signal);

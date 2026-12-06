@@ -41,7 +41,7 @@ import {
   cloudDocumentMaxBytes,
   cloudDocumentTitleMaxLength,
   cloudDocumentTitleMinLength,
-} from "@planview/core/cloud-policy";
+} from "@plansplease/core/cloud-policy";
 
 const uploadThingLocatorPrefix = (ownerId: string) => `uploadthing-custom-id:${ownerId}:`;
 const maxHtmlSizeBytes = cloudDocumentMaxBytes;
@@ -147,7 +147,8 @@ export const verifyUploadInput = async (ownerId: string, args: CreateArgs) => {
         isFilesystemKey(args.storageKey, ownerId);
   if (
     !validLocator ||
-    (args.contentType !== "text/html" && args.contentType !== "application/vnd.planview.bundle") ||
+    (args.contentType !== "text/html" &&
+      args.contentType !== "application/vnd.plansplease.bundle") ||
     args.title.trim().length < cloudDocumentTitleMinLength ||
     args.title.length > cloudDocumentTitleMaxLength ||
     !Number.isSafeInteger(args.sizeBytes) ||

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Effect } from "effect";
-import { cloudUploadFingerprint } from "@planview/core";
+import { cloudUploadFingerprint } from "@plansplease/core";
 import { CURRENT_SCHEMA_VERSION, openStorage } from "../dist/index.js";
 
 test("v2 to v3 preserves immutable generation and receipts persist independently across reopen", async () => {

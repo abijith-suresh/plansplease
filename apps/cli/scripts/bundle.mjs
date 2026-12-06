@@ -3,8 +3,8 @@ import { build } from "esbuild";
 
 const metadata = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const define = {
-  __PLANVIEW_VERSION__: JSON.stringify(metadata.version),
-  __PLANVIEW_BUILD__: JSON.stringify(metadata.planviewBuild ?? null),
+  __PLANSPLEASE_VERSION__: JSON.stringify(metadata.version),
+  __PLANSPLEASE_BUILD__: JSON.stringify(metadata.planspleaseBuild ?? null),
 };
 
 await build({

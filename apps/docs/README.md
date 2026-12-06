@@ -11,11 +11,11 @@ With mise active in your shell, run these commands from the repository root.
 ```sh
 mise install
 npm ci
-npm run dev --workspace @planview/docs
-npm run typecheck --workspace @planview/docs
-npm test --workspace @planview/docs
-npm run build --workspace @planview/docs
-npm start --workspace @planview/docs
+npm run dev --workspace @plansplease/docs
+npm run typecheck --workspace @plansplease/docs
+npm test --workspace @plansplease/docs
+npm run build --workspace @plansplease/docs
+npm start --workspace @plansplease/docs
 ```
 
 The tests build root and prefixed sites, validate generated links and search

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createBundleHeader, encodeBundleManifest } from "@planview/core/bundle-format";
+import { createBundleHeader, encodeBundleManifest } from "@plansplease/core/bundle-format";
 import { readBoundedResponseBytes } from "../src/lib/bounded-response.ts";
 import { createBundleAssetHandler } from "../src/lib/bundle-asset-handler.ts";
 import {
@@ -83,6 +83,7 @@ test("asset reads verify capability before metadata and authorize every request 
   let backendReads = 0,
     byteReads = 0;
   let active = true;
+  let contentType: string = cloudBundleContentType;
   const handler = createBundleAssetHandler({
     secret: () => secret,
     now: () => now,
@@ -90,7 +91,7 @@ test("asset reads verify capability before metadata and authorize every request 
       backendReads += 1;
       return active
         ? {
-            contentType: cloudBundleContentType,
+            contentType,
             storageProvider: claims.storageProvider,
             storageKey: claims.storageKey,
           }
@@ -120,10 +121,12 @@ test("asset reads verify capability before metadata and authorize every request 
   assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.ok(!response.headers.get("content-security-policy")!.includes("allow-same-origin"));
+  contentType = "application/vnd.planview.bundle";
+  assert.equal(await (await handler(event)).text(), files[1]!.content);
   active = false;
   assert.equal((await handler(event)).status, 404);
-  assert.equal(backendReads, 2);
-  assert.equal(byteReads, 1);
+  assert.equal(backendReads, 3);
+  assert.equal(byteReads, 2);
 });
 
 test("asset reads reject locator changes, deletion, bad paths, and hide provider failures", async () => {

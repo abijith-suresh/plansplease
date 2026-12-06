@@ -170,9 +170,9 @@ test("base-path normalization prefixes exact internal asset and home-link output
   withBuild(
     {
       outputDirectory: "dist-base",
-      basePath: "//planview///",
+      basePath: "//plansplease///",
     },
-    (output) => assertHomepage(output, "/planview")
+    (output) => assertHomepage(output, "/plansplease")
   );
 });
 

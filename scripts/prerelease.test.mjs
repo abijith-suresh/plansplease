@@ -49,10 +49,10 @@ function fixture(directory) {
   const bytes = Buffer.from("bounded test archive");
   const metadata = Buffer.from(
     JSON.stringify({
-      name: "@abijith-suresh/planview",
+      name: "@abijith-suresh/plansplease",
       version: build.version,
       private: true,
-      planviewBuild: build,
+      planspleaseBuild: build,
       dependencies: { effect: "4.0.6" },
     })
   );
@@ -65,7 +65,7 @@ function fixture(directory) {
     runtime,
     packages: [
       {
-        name: "@abijith-suresh/planview",
+        name: "@abijith-suresh/plansplease",
         version: build.version,
         filename: "candidate.tgz",
         sha256: sha256(bytes),
@@ -149,7 +149,7 @@ test("bounded manifest and hashes reject tampering before install/tool execution
 test("installed per-file hashes, exact graph and symlink refusal precede execution", async () =>
   scope((dir) => {
     const { manifest, metadata } = fixture(dir);
-    const home = join(dir, "node_modules/@abijith-suresh/planview"),
+    const home = join(dir, "node_modules/@abijith-suresh/plansplease"),
       effect = join(dir, "node_modules/effect");
     mkdirSync(home, { recursive: true });
     mkdirSync(effect);

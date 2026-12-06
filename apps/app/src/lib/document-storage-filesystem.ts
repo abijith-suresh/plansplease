@@ -2,7 +2,7 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto
 import { constants } from "node:fs";
 import { link, lstat, mkdir, open, unlink } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { cloudDocumentMaxBytes } from "@planview/core/cloud-policy";
+import { cloudDocumentMaxBytes } from "@plansplease/core/cloud-policy";
 
 import { isFilesystemKey, isLocalDevelopment } from "../../convex/localMode.ts";
 import type { DocumentStorageAdapter } from "./document-storage.ts";
@@ -10,7 +10,7 @@ import type { DocumentStorageAdapter } from "./document-storage.ts";
 export function localStorageConfiguration() {
   if (!isLocalDevelopment(process.env))
     throw new Error("Local storage requires local development mode");
-  const root = process.env["PLANVIEW_LOCAL_STORAGE_DIR"];
+  const root = process.env["PLANSPLEASE_LOCAL_STORAGE_DIR"];
   const secret = process.env["LOCAL_STORAGE_SECRET"];
   if (!root || !isAbsolute(root) || !secret || secret.length < 32)
     throw new Error("Local storage is not configured");

@@ -77,14 +77,14 @@ export function validateBuildIdentity(input: unknown, expectedVersion?: string):
 
 // Replaced by the CLI bundler for both installed entrypoints. Private library
 // source builds have no public artifact identity.
-declare const __PLANVIEW_BUILD__: unknown;
-declare const __PLANVIEW_VERSION__: string;
+declare const __PLANSPLEASE_BUILD__: unknown;
+declare const __PLANSPLEASE_VERSION__: string;
 export const RUNTIME_VERSION =
-  typeof __PLANVIEW_VERSION__ === "undefined" ? "source" : __PLANVIEW_VERSION__;
+  typeof __PLANSPLEASE_VERSION__ === "undefined" ? "source" : __PLANSPLEASE_VERSION__;
 export const RUNTIME_BUILD: BuildIdentity | null =
-  typeof __PLANVIEW_BUILD__ === "undefined" || __PLANVIEW_BUILD__ === null
+  typeof __PLANSPLEASE_BUILD__ === "undefined" || __PLANSPLEASE_BUILD__ === null
     ? null
-    : validateBuildIdentity(__PLANVIEW_BUILD__, RUNTIME_VERSION);
+    : validateBuildIdentity(__PLANSPLEASE_BUILD__, RUNTIME_VERSION);
 export function matchesCandidateBuild(
   build: BuildIdentity | null,
   version: string,

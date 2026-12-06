@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createLocalApplication } from "@planview/local";
+import { createLocalApplication } from "@plansplease/local";
 import { Effect } from "effect";
 import { runInventoryCommand } from "../dist/commands/local.js";
 

@@ -11,7 +11,7 @@ import {
   validateBundlePath,
   validateSourceFileExtension,
   validateSourceFileSize,
-} from "@planview/core";
+} from "@plansplease/core";
 
 const NO_FOLLOW = process.platform === "win32" ? 0 : (constants.O_NOFOLLOW ?? 0);
 
@@ -189,7 +189,7 @@ const prepareBundle = async (root: string, maxBytes: number): Promise<PreparedPu
     dataOffset += file.contents.byteLength;
   }
 
-  const temporaryDirectory = await mkdtemp(join(tmpdir(), "planview-bundle-"));
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "plansplease-bundle-"));
   const temporaryPath = join(temporaryDirectory, "bundle.html");
   try {
     await writeFile(temporaryPath, bundle, { mode: 0o600 });

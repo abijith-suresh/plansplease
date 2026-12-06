@@ -265,8 +265,8 @@ test("forwards each Better Auth cookie as a separate Set-Cookie header", async (
 });
 
 test("recognizes the sign-in marker without matching unrelated cookies", () => {
-  assert.equal(hasAuthAttemptCookie("theme=dark; planview_auth_attempt=1"), true);
-  assert.equal(hasAuthAttemptCookie("planview_auth_attempted=1"), false);
+  assert.equal(hasAuthAttemptCookie("theme=dark; plansplease_auth_attempt=1"), true);
+  assert.equal(hasAuthAttemptCookie("plansplease_auth_attempted=1"), false);
 });
 
 test("maps a successful response without a redirect to AUTH_REDIRECT_MISSING", async () => {

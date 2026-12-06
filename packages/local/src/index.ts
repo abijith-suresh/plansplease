@@ -1,4 +1,4 @@
-import { DEFAULT_PROFILE_NAME, type DocumentId, type BuildIdentity } from "@planview/core";
+import { DEFAULT_PROFILE_NAME, type DocumentId, type BuildIdentity } from "@plansplease/core";
 import {
   createProfileOperations,
   type ProfileCatalog,
@@ -24,7 +24,7 @@ import {
   retrieveDocument,
   startDetachedDaemon,
   stopDaemon,
-} from "@planview/daemon";
+} from "@plansplease/daemon";
 import type {
   SharePrepare,
   ShareAttempt,
@@ -37,7 +37,7 @@ import type {
   SnapshotDeleteResult,
   SnapshotPinResult,
   DocumentCleanupResult,
-} from "@planview/storage";
+} from "@plansplease/storage";
 import { Data, Effect } from "effect";
 import { preparePublishSource } from "./publish-source.js";
 import { parseDocumentReferenceDetails } from "./reference.js";
@@ -192,7 +192,7 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
     if (options.config !== undefined) {
       return options.config;
     }
-    const { NODE_ENV, PLANVIEW_TEST_DAEMON_PORT: configuredTestPort } = process.env;
+    const { NODE_ENV, PLANSPLEASE_TEST_DAEMON_PORT: configuredTestPort } = process.env;
     const profile = options.profile === undefined ? {} : { profile: options.profile };
     return NODE_ENV === "test" && configuredTestPort !== undefined
       ? resolveDaemonConfigForTest({ ...profile, port: Number(configuredTestPort) })
@@ -381,7 +381,7 @@ export {
   normalizeMacosSystemPath,
   resolveAppDataPaths,
   validateProfileName,
-} from "@planview/core";
+} from "@plansplease/core";
 export {
   parseDocumentReference,
   parseDocumentReferenceDetails,
@@ -399,6 +399,6 @@ export type {
   SnapshotUsage,
   SnapshotDeleteResult,
   SnapshotPinResult,
-} from "@planview/storage";
+} from "@plansplease/storage";
 
-export type { ProfileCatalog, ProfilePlan, ProfileLocation } from "@planview/daemon";
+export type { ProfileCatalog, ProfilePlan, ProfileLocation } from "@plansplease/daemon";

@@ -1,14 +1,14 @@
 import { shareSnapshot } from "./share.js";
-import { isValidDocumentId, RUNTIME_BUILD } from "@planview/core";
+import { isValidDocumentId, resolveAppDataPaths, RUNTIME_BUILD } from "@plansplease/core";
 import { spawn } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createLocalApplication,
   type LocalApplication,
   parseDocumentReference,
-} from "@planview/local";
+} from "@plansplease/local";
 import { Effect } from "effect";
 import packageJson from "../package.json" with { type: "json" };
 import {
@@ -64,8 +64,10 @@ const SEMVER_PATTERN =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 
 const packageVersion = packageJson.version;
-if (packageJson.name !== "@abijith-suresh/planview" || !SEMVER_PATTERN.test(packageVersion)) {
-  throw new Error(`Invalid planview package metadata version: ${JSON.stringify(packageVersion)}`);
+if (packageJson.name !== "@abijith-suresh/plansplease" || !SEMVER_PATTERN.test(packageVersion)) {
+  throw new Error(
+    `Invalid plansplease package metadata version: ${JSON.stringify(packageVersion)}`
+  );
 }
 
 export const VERSION = packageVersion;
@@ -442,15 +444,21 @@ const command = (args: readonly string[], stdout: StdoutWriter): Effect.Effect<n
     )
   );
 
-export const run = (
+const runCommand = (
   args: readonly string[],
-  stdout = writeStdout,
-  stderr = writeStderr
+  stdout: StdoutWriter,
+  stderr: typeof writeStderr,
+  notice?: string
 ): Effect.Effect<number, CliError> =>
   command(args, stdout).pipe(
+    Effect.tap(() =>
+      Effect.sync(() => {
+        if (notice !== undefined) stderr(`${notice}\n`);
+      })
+    ),
     Effect.tapError((error) =>
       Effect.try({
-        try: () => stderr(formatError(error, outputFormatFromArgs(args))),
+        try: () => stderr(formatError(error, outputFormatFromArgs(args), notice)),
         catch: (cause) =>
           new OutputCommandError({
             cause,
@@ -459,6 +467,9 @@ export const run = (
       })
     )
   );
+
+export const run = (args: readonly string[], stdout = writeStdout, stderr = writeStderr) =>
+  runCommand(args, stdout, stderr);
 
 const boundary = (program: Effect.Effect<number, CliError>) =>
   program.pipe(
@@ -498,7 +509,22 @@ const isMain = (() => {
 })();
 
 if (isMain) {
-  const result = main();
+  let oldDataDir: string | undefined;
+  try {
+    oldDataDir = join(
+      dirname(resolveAppDataPaths().appDataDir),
+      process.platform === "win32" || process.platform === "darwin" ? "Planview" : "planview"
+    );
+  } catch {
+    // An unavailable home path does not prevent commands such as --version.
+  }
+  const notice =
+    oldDataDir && existsSync(oldDataDir)
+      ? `The old default data directory ${JSON.stringify(oldDataDir)} is no longer used and can be deleted.`
+      : undefined;
+  const result = Effect.runPromise(
+    boundary(runCommand(process.argv.slice(2), writeStdout, writeStderr, notice))
+  );
   if (result instanceof Promise) {
     result.then((code) => {
       process.exitCode = code;

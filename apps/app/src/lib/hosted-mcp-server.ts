@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   cloudDocumentTitleMaxLength,
   cloudDocumentTitleMinLength,
-} from "@planview/core/cloud-policy";
+} from "@plansplease/core/cloud-policy";
 
 import { presentMcpUpload } from "./mcp-document-links.ts";
 
@@ -46,7 +46,7 @@ const runTool = async (name: string, operation: () => Promise<unknown>) => {
 
 export const createHostedMcpServer = (documents: HostedMcpDocuments, previewBaseUrl: string) => {
   const server = new McpServer(
-    { name: "planview-cloud", version: "0.1.0" },
+    { name: "plansplease-cloud", version: "0.1.0" },
     { maxToolInputElements: MCP_MAX_TOOL_INPUT_ELEMENTS }
   );
 

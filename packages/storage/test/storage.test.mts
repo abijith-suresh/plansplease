@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
-import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@planview/core";
+import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Effect, Exit } from "effect";
 import type { DocumentMetadata, MetadataStore } from "../dist/index.js";
 import {
@@ -45,7 +45,7 @@ const withTempDirectory = async <T,>(
 };
 
 const withStorage = <T,>(callback: (environment: StorageEnvironment) => T | PromiseLike<T>) =>
-  withTempDirectory("planview-storage-", async (directory) => {
+  withTempDirectory("plansplease-storage-", async (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
     let storage: MetadataStore | undefined;
     try {
@@ -108,7 +108,7 @@ const createDatabase = (databasePath: string, schema: string, version = 1) => {
 };
 
 test("scoped metadata storage closes after the using effect fails", async () =>
-  withTempDirectory("planview-storage-scope-", async (directory) => {
+  withTempDirectory("plansplease-storage-scope-", async (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
     let scopedStorage: MetadataStore | undefined;
     const exit = Effect.runSyncExit(
@@ -176,7 +176,7 @@ test("accounts document bytes and metadata before atomically admitting a publica
   }));
 
 test("serializes concurrent quota admission across storage instances", () =>
-  withTempDirectory("planview-storage-quota-race-", async (directory) => {
+  withTempDirectory("plansplease-storage-quota-race-", async (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
     const workers = ["left", "right"].map(
       (id) =>
@@ -222,7 +222,7 @@ test("retention deletion releases the fixed metadata quota charge", () =>
   }));
 
 test("migrates populated v1 metadata to v2 and creates a generation for each row", () =>
-  withTempDirectory("planview-storage-v1-migration-", (directory) => {
+  withTempDirectory("plansplease-storage-v1-migration-", (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
     createDatabase(
       databasePath,
@@ -293,7 +293,7 @@ test("migrates populated v1 metadata to v2 and creates a generation for each row
   }));
 
 test("serializes concurrent v0 openers and lets both observe the committed migration", () =>
-  withTempDirectory("planview-storage-concurrent-", async (directory) => {
+  withTempDirectory("plansplease-storage-concurrent-", async (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
     createDatabase(databasePath, "", 0);
 
@@ -331,7 +331,7 @@ test("serializes concurrent v0 openers and lets both observe the committed migra
   }));
 
 test("rejects a claimed v1 database whose schema omits required semantics without repair", () =>
-  withTempDirectory("planview-storage-schema-", (directory) => {
+  withTempDirectory("plansplease-storage-schema-", (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
     const incompatibleSchema = `
       CREATE TABLE documents (
@@ -368,7 +368,7 @@ test("rejects a claimed v1 database whose schema omits required semantics withou
   }));
 
 test("rejects a claimed v1 database with a trigger that could bypass monotonic access", () =>
-  withTempDirectory("planview-storage-trigger-", (directory) => {
+  withTempDirectory("plansplease-storage-trigger-", (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
     const schemaWithTrigger = `
       CREATE TABLE documents (
@@ -464,7 +464,7 @@ test("deletes only the generation belonging to the deleted document", () =>
   }));
 
 test("persists metadata across close and reopen", () =>
-  withTempDirectory("planview-storage-persistence-", (directory) => {
+  withTempDirectory("plansplease-storage-persistence-", (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
     let first: MetadataStore | undefined;
     let second: MetadataStore | undefined;
@@ -533,7 +533,7 @@ test("reports clear typed errors for invalid and unavailable database paths", ()
     (error) => error instanceof StoragePathError
   );
 
-  return withTempDirectory("planview-storage-path-", (directory) => {
+  return withTempDirectory("plansplease-storage-path-", (directory) => {
     assert.throws(
       () => Effect.runSync(openStorage(join(directory, "missing", "metadata.sqlite"))),
       (error) =>

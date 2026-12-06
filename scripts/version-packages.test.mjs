@@ -17,10 +17,10 @@ import { fileURLToPath } from "node:url";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const publicPackageName = "@abijith-suresh/planview";
+const publicPackageName = "@abijith-suresh/plansplease";
 
 const copyRepository = () => {
-  const root = mkdtempSync(join(tmpdir(), "planview-version-packages-"));
+  const root = mkdtempSync(join(tmpdir(), "plansplease-version-packages-"));
   const ignoredDirectories = new Set([".git", "node_modules", "dist"]);
 
   cpSync(repositoryRoot, root, {
@@ -99,7 +99,7 @@ test("version-packages applies a major bump and refreshes the lockfile without l
       link: true,
     });
     assert.equal(
-      lockfile.packages["node_modules/planview"],
+      lockfile.packages["node_modules/plansplease"],
       undefined,
       "the lockfile must not introduce an unscoped public package"
     );

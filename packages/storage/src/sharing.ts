@@ -8,7 +8,7 @@ import {
   uploadOperationKey,
   validateDocumentId,
   type CloudUploadReceipt,
-} from "@planview/core";
+} from "@plansplease/core";
 import { type SnapshotRetention, validateSnapshotSelection } from "./management.js";
 
 export type ShareAttempt = Readonly<{
@@ -19,7 +19,7 @@ export type ShareAttempt = Readonly<{
   origin: string;
   accountId: string;
   title: string;
-  contentType: "text/html" | "application/vnd.planview.bundle";
+  contentType: "text/html" | "application/vnd.plansplease.bundle";
   size: number;
   contentSha256: string;
   fingerprint: string;
@@ -64,7 +64,7 @@ export function parseShareAttempt(value: unknown): ShareAttempt {
     typeof row.title !== "string" ||
     !row.title ||
     row.title.length > 200 ||
-    !["text/html", "application/vnd.planview.bundle"].includes(row.contentType) ||
+    !["text/html", "application/vnd.plansplease.bundle"].includes(row.contentType) ||
     !["unknown", "committed", "failed"].includes(row.status) ||
     row.fingerprint !==
       cloudUploadFingerprint(row.title, row.contentType, row.size, row.contentSha256)

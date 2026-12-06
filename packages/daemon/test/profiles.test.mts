@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resolveAppDataPaths } from "@planview/core";
+import { resolveAppDataPaths } from "@plansplease/core";
 import { createProfileOperations, PROFILE_SCAN_LIMIT } from "../dist/profiles.js";
 
 async function fixture(

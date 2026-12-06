@@ -1,16 +1,15 @@
 ---
-name: planview
+name: plansplease
 description: Preview immutable local HTML snapshots and save or retrieve cloud documents through plansplease CLI and hosted MCP.
 metadata:
-  author: planview
+  author: plansplease
   version: "0.2"
 ---
 
 # plansplease
 
-Use plansplease to give agent-generated HTML a local URL or save a standalone page to
-plansplease. The command is `plansplease`; the installed skill directory remains
-`planview`. Choose the workflow that matches where the page needs to live.
+Use `plansplease` to give agent-generated HTML a local URL or save a standalone
+page to the cloud workspace.
 
 ## Local preview
 
@@ -57,7 +56,7 @@ permit uploads only. `get` reads local snapshots, not cloud documents. To list o
 read cloud documents, use hosted MCP or the workspace. `plansplease logout` revokes the
 credential and requires a connection.
 
-Use `PLANVIEW_CLOUD_URL` or `plansplease login --cloud-url <origin>` for a different app.
+Use `PLANSPLEASE_CLOUD_URL` or `plansplease login --cloud-url <origin>` for a different app.
 The selected cloud URL and credential are saved in the active CLI profile.
 
 ## Hosted MCP

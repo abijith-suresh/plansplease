@@ -118,7 +118,7 @@ Options:
   -h, --help             Show this help message
   --cloud-url <url>      Sign in to a specific cloud app origin
 
-Set PLANVIEW_CLOUD_URL or use --cloud-url to select an app origin. Use the local
+Set PLANSPLEASE_CLOUD_URL or use --cloud-url to select an app origin. Use the local
 workspace URL when testing locally.
 `,
   logout: `Usage: plansplease logout

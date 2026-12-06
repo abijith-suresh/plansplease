@@ -29,9 +29,9 @@ export async function testInstalledRetention({ root, installed, workspace }) {
   const environment = {
     ...process.env,
     NODE_ENV: "test",
-    PLANVIEW_TEST_DAEMON_PORT: String(port),
-    PLANVIEW_APP_DATA_DIR: data,
-    PLANVIEW_RUNTIME_DIR: join(data, "runtime"),
+    PLANSPLEASE_TEST_DAEMON_PORT: String(port),
+    PLANSPLEASE_APP_DATA_DIR: data,
+    PLANSPLEASE_RUNTIME_DIR: join(data, "runtime"),
   };
   const args = (...values) => [installed, ...values, "--json"];
   const command = (...values) => {
@@ -143,7 +143,7 @@ export async function testInstalledRetention({ root, installed, workspace }) {
         Origin: manager.origin,
         Authorization: `Bearer ${session.token}`,
         "Content-Type": "application/octet-stream",
-        "x-planview-filename": "new.html",
+        "x-plansplease-filename": "new.html",
       },
       body: "new",
     });
@@ -274,7 +274,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
             run([
               "pack",
               "--workspace",
-              "@abijith-suresh/planview",
+              "@abijith-suresh/plansplease",
               "--ignore-scripts",
               "--pack-destination",
               workspace,
@@ -288,7 +288,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const installed = join(
       prefix,
       process.platform === "win32" ? "node_modules" : "lib/node_modules",
-      "@abijith-suresh/planview/dist/index.js"
+      "@abijith-suresh/plansplease/dist/index.js"
     );
     await testInstalledRetention({ root, installed, workspace });
     process.stdout.write(`Installed offline retention passed on ${process.platform}.\n`);

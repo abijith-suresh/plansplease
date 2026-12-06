@@ -35,7 +35,7 @@ import {
   validateDocumentId,
   validateSourceFileExtension,
   validateSourceFileSize,
-} from "@planview/core";
+} from "@plansplease/core";
 import { Effect } from "effect";
 import {
   acquireFinalizationLock,
@@ -288,7 +288,7 @@ const makePrivateDirectory = (path: string) => {
           if (errorCode(mkdirCause) !== "EEXIST") {
             throw mkdirCause;
           }
-          // Another Planview process may have created this directory after our
+          // Another plansplease process may have created this directory after our
           // lstat. Re-check the raced path with the same trust rules instead
           // of treating the expected race as an initialization failure.
           created = lstatSync(current);
@@ -1492,7 +1492,7 @@ const createStore = ({
         targetLockState = "absent";
         if (targetCommit === undefined) {
           // Preserve the legacy direct-finalization boundary for callers that
-          // do not have metadata to commit. The Planview coordinator uses the
+          // do not have metadata to commit. The plansplease coordinator uses the
           // callback above, which keeps this sync inside the publication fence.
           await syncPostPublicationStaging();
         }

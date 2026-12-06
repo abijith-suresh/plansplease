@@ -23,14 +23,14 @@ import {
   type DocumentId,
   encodeBundleManifest,
   validateDocumentId,
-} from "@planview/core";
-import type { MetadataStore } from "@planview/storage";
+} from "@plansplease/core";
+import type { MetadataStore } from "@plansplease/storage";
 import {
   createDocumentPublicationCoordinator,
   openDocumentFileStore,
   openStorage,
   V1_CLEANUP_ITEM_BUDGET,
-} from "@planview/storage";
+} from "@plansplease/storage";
 import { Effect } from "effect";
 import * as daemon from "../dist/index.js";
 
@@ -190,9 +190,9 @@ const startChild = (
     env: {
       ...process.env,
       NODE_ENV: "test",
-      PLANVIEW_APP_DATA_DIR: appDataDir,
-      PLANVIEW_RUNTIME_DIR: runtimeDir,
-      PLANVIEW_TEST_DAEMON_PORT: String(port),
+      PLANSPLEASE_APP_DATA_DIR: appDataDir,
+      PLANSPLEASE_RUNTIME_DIR: runtimeDir,
+      PLANSPLEASE_TEST_DAEMON_PORT: String(port),
       ...environment,
     },
     stdio: "ignore",
@@ -322,8 +322,8 @@ const descriptorAt = (runtimeDir: string): DaemonDescriptor | undefined => {
 
 const waitForReady = async (port: number, secret: string) =>
   waitFor(async () => {
-    const response = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-      headers: { "x-planview-secret": secret },
+    const response = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+      headers: { "x-plansplease-secret": secret },
     });
     if (response.status !== 200) {
       return undefined;
@@ -333,12 +333,12 @@ const waitForReady = async (port: number, secret: string) =>
   });
 
 test("public configuration fixes 4777, while test injection is explicit and contained", () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-config-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-config-"));
   const appDataDir = join(fixture, "app-data");
   try {
     const publicConfig = daemon.resolveDaemonConfig(
       { appDataDir },
-      { PLANVIEW_DAEMON_PORT: "4999", PLANVIEW_PORT: "4998" }
+      { PLANSPLEASE_DAEMON_PORT: "4999", PLANSPLEASE_PORT: "4998" }
     );
     assert.equal(publicConfig.port, daemon.DAEMON_PORT);
     assert.equal(publicConfig.port, 4777);
@@ -360,13 +360,13 @@ test("public configuration fixes 4777, while test injection is explicit and cont
   }
 });
 
-test("detached daemon environments contain Planview settings and safe runtime plumbing", () => {
+test("detached daemon environments contain plansplease settings and safe runtime plumbing", () => {
   const environment = daemon.resolveDaemonEnvironment(
-    { appDataDir: "/tmp/planview-app-data", runtimeDir: "/tmp/planview-runtime", port: 4777 },
+    { appDataDir: "/tmp/plansplease-app-data", runtimeDir: "/tmp/plansplease-runtime", port: 4777 },
     "lifecycle-token",
     {
       NODE_ENV: "test",
-      PLANVIEW_TEST_DAEMON_PUBLISH_PAUSE_MS: "250",
+      PLANSPLEASE_TEST_DAEMON_PUBLISH_PAUSE_MS: "250",
       NPM_TOKEN: "should-not-be-forwarded",
       NODE_OPTIONS: "--not-a-real-node-option",
       PATH: "/unrelated/path",
@@ -377,27 +377,27 @@ test("detached daemon environments contain Planview settings and safe runtime pl
   );
 
   assert.deepEqual(environment, {
-    PLANVIEW_APP_DATA_DIR: "/tmp/planview-app-data",
-    PLANVIEW_PROFILE: "default",
-    PLANVIEW_RUNTIME_DIR: "/tmp/planview-runtime",
-    PLANVIEW_DAEMON_STRICT_PORT: "false",
-    PLANVIEW_DAEMON_LIFECYCLE_TOKEN: "lifecycle-token",
+    PLANSPLEASE_APP_DATA_DIR: "/tmp/plansplease-app-data",
+    PLANSPLEASE_PROFILE: "default",
+    PLANSPLEASE_RUNTIME_DIR: "/tmp/plansplease-runtime",
+    PLANSPLEASE_DAEMON_STRICT_PORT: "false",
+    PLANSPLEASE_DAEMON_LIFECYCLE_TOKEN: "lifecycle-token",
     PATH: "/unrelated/path",
     HOME: "/home/test-user",
     USERPROFILE: "C:\\Users\\test-user",
     SystemRoot: "C:\\Windows",
     NODE_ENV: "test",
-    PLANVIEW_TEST_DAEMON_PORT: "4777",
-    PLANVIEW_TEST_DAEMON_PUBLISH_PAUSE_MS: "250",
+    PLANSPLEASE_TEST_DAEMON_PORT: "4777",
+    PLANSPLEASE_TEST_DAEMON_PUBLISH_PAUSE_MS: "250",
   });
 });
 
 test("a production fallback configuration does not inherit test-only port plumbing", () => {
   const environment = daemon.resolveDaemonEnvironment(
     {
-      appDataDir: "/tmp/planview-app-data",
+      appDataDir: "/tmp/plansplease-app-data",
       profile: "work",
-      runtimeDir: "/tmp/planview-runtime",
+      runtimeDir: "/tmp/plansplease-runtime",
       port: daemon.DAEMON_PORT,
       strictPort: false,
       testOnly: false,
@@ -407,12 +407,12 @@ test("a production fallback configuration does not inherit test-only port plumbi
   );
 
   assert.equal(environment["NODE_ENV"], undefined);
-  assert.equal(environment["PLANVIEW_TEST_DAEMON_PORT"], undefined);
-  assert.equal(environment["PLANVIEW_DAEMON_STRICT_PORT"], "false");
+  assert.equal(environment["PLANSPLEASE_TEST_DAEMON_PORT"], undefined);
+  assert.equal(environment["PLANSPLEASE_DAEMON_STRICT_PORT"], "false");
 });
 
 test("binds the next available port and publishes that port in every daemon response", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-port-fallback-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-port-fallback-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const preferredPort = await freePort();
@@ -438,7 +438,7 @@ test("binds the next available port and publishes that port in every daemon resp
 
     const response = await fetch(
       `http://${started.descriptor.host}:${started.descriptor.port}${daemon.DAEMON_STATUS_PATH}`,
-      { headers: { "x-planview-secret": started.descriptor.secret } }
+      { headers: { "x-plansplease-secret": started.descriptor.secret } }
     );
     assert.equal(response.status, 200);
     const status = (await response.json()) as Readonly<{ readonly port?: unknown }>;
@@ -459,7 +459,7 @@ test("binds the next available port and publishes that port in every daemon resp
 });
 
 test("reports an exhausted production fallback range as a typed port error", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-port-exhausted-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-port-exhausted-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const occupied: Server[] = [];
@@ -494,11 +494,11 @@ test("reports an exhausted production fallback range as a typed port error", asy
 });
 
 test("a detached daemon keeps the selected profile in its descriptor", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-profile-child-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-profile-child-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
-  const child = startChild(appDataDir, runtimeDir, port, { PLANVIEW_PROFILE: "work" });
+  const child = startChild(appDataDir, runtimeDir, port, { PLANSPLEASE_PROFILE: "work" });
 
   try {
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
@@ -510,7 +510,7 @@ test("a detached daemon keeps the selected profile in its descriptor", async () 
 });
 
 test("a detached child failure is observed and the starter releases its lifecycle lock", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-start-failure-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-start-failure-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const config = daemon.resolveDaemonConfigForTest({
@@ -536,7 +536,7 @@ test("a detached child failure is observed and the starter releases its lifecycl
 });
 
 test("startup failure diagnostics include stderr written before child close", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-startup-diagnostics-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-startup-diagnostics-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const failedEntry = join(fixture, "failed-daemon-entry.mjs");
@@ -565,7 +565,7 @@ test("startup failure diagnostics include stderr written before child close", as
 });
 
 test("a stale protected malformed lifecycle lock is recovered only after its conservative lease", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-lock-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-lock-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
@@ -590,7 +590,7 @@ test("a stale protected malformed lifecycle lock is recovered only after its con
 });
 
 test("reclaims an old well-formed lock whose local owner is dead", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-dead-lock-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-dead-lock-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
@@ -625,7 +625,7 @@ test("reclaims an old well-formed lock whose local owner is dead", async () => {
 });
 
 test("does not reclaim an old well-formed lock whose local owner is alive", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-live-lock-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-live-lock-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
@@ -660,7 +660,7 @@ test("does not reclaim an old well-formed lock whose local owner is alive", asyn
 });
 
 test("status and stop surface corrupt and insecure descriptors as typed errors", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-descriptor-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-descriptor-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const config = daemon.resolveDaemonConfigForTest({
@@ -707,7 +707,7 @@ test("status and stop surface corrupt and insecure descriptors as typed errors",
 });
 
 test("lifecycle and status reject a descriptor endpoint mismatch with a typed error", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-endpoint-mismatch-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-endpoint-mismatch-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const config = daemon.resolveDaemonConfig({ appDataDir, runtimeDir });
@@ -748,7 +748,7 @@ test("lifecycle and status reject a descriptor endpoint mismatch with a typed er
 });
 
 test("lifecycle rejects a descriptor from another profile", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-profile-mismatch-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-profile-mismatch-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const config = daemon.resolveDaemonConfig({ appDataDir, runtimeDir, profile: "work" });
@@ -780,15 +780,15 @@ test("lifecycle rejects a descriptor from another profile", async () => {
   }
 });
 
-test("exact management paths do not shadow a published id beginning with __planview", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-document-route-"));
+test("exact management paths do not shadow a published id beginning with __plansplease", async () => {
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-document-route-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const documentsDir = join(appDataDir, "documents");
   const stagingDir = join(appDataDir, "staging");
   const port = await freePort();
   const sourcePath = join(fixture, "source.html");
-  const documentId = validateDocumentId("__planviewabcdefghijk");
+  const documentId = validateDocumentId("__planspleaseabcdefgh");
   writeFileSync(sourcePath, "<!doctype html><p>private-looking id</p>");
   mkdirSync(appDataDir, { recursive: true, mode: 0o700 });
 
@@ -807,8 +807,8 @@ test("exact management paths do not shadow a published id beginning with __planv
   try {
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
     await waitFor(async () => {
-      const ready = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-        headers: { "x-planview-secret": descriptor.secret },
+      const ready = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+        headers: { "x-plansplease-secret": descriptor.secret },
       });
       return ready.status === 200 ? true : undefined;
     });
@@ -816,10 +816,10 @@ test("exact management paths do not shadow a published id beginning with __planv
     assert.equal(document.status, 200);
     assert.equal(await document.text(), "<!doctype html><p>private-looking id</p>");
 
-    const management = await fetch(`http://127.0.0.1:${port}/__planview/status`);
+    const management = await fetch(`http://127.0.0.1:${port}/__plansplease/status`);
     assert.equal(management.status, 401);
-    const authorized = await fetch(`http://127.0.0.1:${port}/__planview/status`, {
-      headers: { "x-planview-secret": descriptor.secret },
+    const authorized = await fetch(`http://127.0.0.1:${port}/__plansplease/status`, {
+      headers: { "x-plansplease-secret": descriptor.secret },
     });
     assert.equal(authorized.status, 200);
   } finally {
@@ -829,7 +829,7 @@ test("exact management paths do not shadow a published id beginning with __planv
 });
 
 test("serves a page bundle root and its asset entries", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-page-bundle-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-page-bundle-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
@@ -869,7 +869,7 @@ test("serves a page bundle root and its asset entries", async () => {
 });
 
 test("the daemon is a private, graceful process with POSIX ownership checks", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-process-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-process-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
@@ -892,12 +892,12 @@ test("the daemon is a private, graceful process with POSIX ownership checks", as
     await waitForReady(port, descriptor.secret);
     const root = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(root.status, 200);
-    assert.match(await root.text(), /Planview daemon running/);
+    assert.match(await root.text(), /plansplease daemon running/);
 
-    const unauthorized = await fetch(`http://127.0.0.1:${port}/__planview/ready`);
+    const unauthorized = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`);
     assert.equal(unauthorized.status, 401);
-    const ready = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-      headers: { "x-planview-secret": descriptor.secret },
+    const ready = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+      headers: { "x-plansplease-secret": descriptor.secret },
     });
     assert.equal(ready.status, 200);
     const readyPayload = (await ready.json()) as Readonly<{ readonly ready?: unknown }>;
@@ -915,7 +915,7 @@ test("the daemon is a private, graceful process with POSIX ownership checks", as
 });
 
 test("concurrent starts, stops, and restarts share one lifecycle lock", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-stress-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-stress-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const config = daemon.resolveDaemonConfigForTest({
@@ -950,7 +950,7 @@ test("concurrent starts, stops, and restarts share one lifecycle lock", async ()
 });
 
 test("a stalled raw-socket read does not block publish or clean", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-read-concurrency-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-read-concurrency-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
@@ -967,15 +967,15 @@ test("a stalled raw-socket read does not block publish or clean", async () => {
     child = startChild(appDataDir, runtimeDir, port);
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
     await waitFor(async () => {
-      const ready = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-        headers: { "x-planview-secret": descriptor.secret },
+      const ready = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+        headers: { "x-plansplease-secret": descriptor.secret },
       });
       return ready.status === 200 ? true : undefined;
     });
     socket = await openStalledDocument(port, documentId);
     const inventoryResponse = await within(
-      fetch(`http://127.0.0.1:${port}/__planview/snapshots?limit=1`, {
-        headers: { "x-planview-secret": descriptor.secret },
+      fetch(`http://127.0.0.1:${port}/__plansplease/snapshots?limit=1`, {
+        headers: { "x-plansplease-secret": descriptor.secret },
       }),
       2_000
     );
@@ -986,9 +986,9 @@ test("a stalled raw-socket read does not block publish or clean", async () => {
     const selection = inventory.snapshots.find((row) => row.id === documentId);
     assert.ok(selection);
     const selectedDelete = await within(
-      fetch(`http://127.0.0.1:${port}/__planview/delete`, {
+      fetch(`http://127.0.0.1:${port}/__plansplease/delete`, {
         method: "POST",
-        headers: { "x-planview-secret": descriptor.secret, "content-type": "application/json" },
+        headers: { "x-plansplease-secret": descriptor.secret, "content-type": "application/json" },
         body: JSON.stringify({ id: selection.id, generation: selection.generation }),
       }),
       2_000
@@ -1001,10 +1001,10 @@ test("a stalled raw-socket read does not block publish or clean", async () => {
     const publishSource = join(fixture, "unrelated.html");
     writeFileSync(publishSource, "unrelated publish");
     const publishResponse = await within(
-      fetch(`http://127.0.0.1:${port}/__planview/publish`, {
+      fetch(`http://127.0.0.1:${port}/__plansplease/publish`, {
         method: "POST",
         headers: {
-          "x-planview-secret": descriptor.secret,
+          "x-plansplease-secret": descriptor.secret,
           "content-type": "application/json",
         },
         body: JSON.stringify({ sourcePath: publishSource }),
@@ -1013,9 +1013,9 @@ test("a stalled raw-socket read does not block publish or clean", async () => {
     );
     assert.equal(publishResponse.status, 201);
     const cleanResponse = await within(
-      fetch(`http://127.0.0.1:${port}/__planview/clean`, {
+      fetch(`http://127.0.0.1:${port}/__plansplease/clean`, {
         method: "POST",
-        headers: { "x-planview-secret": descriptor.secret },
+        headers: { "x-plansplease-secret": descriptor.secret },
       }),
       2_000
     );
@@ -1030,7 +1030,7 @@ test("a stalled raw-socket read does not block publish or clean", async () => {
 });
 
 test("shutdown aborts a stalled document read before closing storage", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-read-shutdown-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-read-shutdown-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
@@ -1042,8 +1042,8 @@ test("shutdown aborts a stalled document read before closing storage", async () 
     child = startChild(appDataDir, runtimeDir, port);
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
     await waitFor(async () => {
-      const ready = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-        headers: { "x-planview-secret": descriptor.secret },
+      const ready = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+        headers: { "x-plansplease-secret": descriptor.secret },
       });
       return ready.status === 200 ? true : undefined;
     });
@@ -1064,7 +1064,7 @@ test("shutdown aborts a stalled document read before closing storage", async () 
 });
 
 test("shutdown waits for a manual cleanup before closing storage", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-clean-shutdown-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-clean-shutdown-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const documentsDir = join(appDataDir, "documents");
@@ -1074,8 +1074,8 @@ test("shutdown waits for a manual cleanup before closing storage", async () => {
   try {
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
     await waitFor(async () => {
-      const ready = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-        headers: { "x-planview-secret": descriptor.secret },
+      const ready = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+        headers: { "x-plansplease-secret": descriptor.secret },
       });
       return ready.status === 200 ? true : undefined;
     });
@@ -1094,9 +1094,9 @@ test("shutdown waits for a manual cleanup before closing storage", async () => {
         size: 1,
       });
     }
-    const cleanResponsePromise = fetch(`http://127.0.0.1:${port}/__planview/clean`, {
+    const cleanResponsePromise = fetch(`http://127.0.0.1:${port}/__plansplease/clean`, {
       method: "POST",
-      headers: { "x-planview-secret": descriptor.secret },
+      headers: { "x-plansplease-secret": descriptor.secret },
     });
     await waitFor(() => {
       const remaining = currentMetadataStore.getDocumentAggregate().count;
@@ -1125,28 +1125,28 @@ test("shutdown waits for a manual cleanup before closing storage", async () => {
 });
 
 test("shutdown cancels a slow request-originated publication before staging", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-publish-shutdown-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-publish-shutdown-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
   const sourcePath = join(fixture, "slow.html");
   writeFileSync(sourcePath, "slow publication");
   const child = startChild(appDataDir, runtimeDir, port, {
-    PLANVIEW_TEST_DAEMON_PUBLISH_PAUSE_MS: "10000",
+    PLANSPLEASE_TEST_DAEMON_PUBLISH_PAUSE_MS: "10000",
   });
   let metadataStore: MetadataStore | undefined;
   try {
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
     await waitFor(async () => {
-      const ready = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-        headers: { "x-planview-secret": descriptor.secret },
+      const ready = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+        headers: { "x-plansplease-secret": descriptor.secret },
       });
       return ready.status === 200 ? true : undefined;
     });
-    const publishPromise = fetch(`http://127.0.0.1:${port}/__planview/publish`, {
+    const publishPromise = fetch(`http://127.0.0.1:${port}/__plansplease/publish`, {
       method: "POST",
       headers: {
-        "x-planview-secret": descriptor.secret,
+        "x-plansplease-secret": descriptor.secret,
         "content-type": "application/json",
       },
       body: JSON.stringify({ sourcePath }),
@@ -1171,23 +1171,23 @@ test("shutdown cancels a slow request-originated publication before staging", as
 });
 
 test("closing a publish response cancels the request before it reaches the gate", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-publish-response-close-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-publish-response-close-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
   const sourcePath = join(fixture, "response-close.html");
   writeFileSync(sourcePath, "response closed publication");
   const child = startChild(appDataDir, runtimeDir, port, {
-    PLANVIEW_TEST_DAEMON_PUBLISH_PAUSE_MS: "10000",
-    PLANVIEW_TEST_DAEMON_PUBLISH_PAUSE_ONCE: "1",
+    PLANSPLEASE_TEST_DAEMON_PUBLISH_PAUSE_MS: "10000",
+    PLANSPLEASE_TEST_DAEMON_PUBLISH_PAUSE_ONCE: "1",
   });
   let metadataStore: MetadataStore | undefined;
   let socket: Socket | undefined;
   try {
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
     await waitFor(async () => {
-      const ready = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-        headers: { "x-planview-secret": descriptor.secret },
+      const ready = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+        headers: { "x-plansplease-secret": descriptor.secret },
       });
       return ready.status === 200 ? true : undefined;
     });
@@ -1201,8 +1201,8 @@ test("closing a publish response cancels the request before it reaches the gate"
     });
     await new Promise<void>((resolve, reject) => {
       connection.write(
-        `POST /__planview/publish HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n` +
-          `x-planview-secret: ${descriptor.secret}\r\ncontent-type: application/json\r\n` +
+        `POST /__plansplease/publish HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n` +
+          `x-plansplease-secret: ${descriptor.secret}\r\ncontent-type: application/json\r\n` +
           `content-length: ${Buffer.byteLength(body)}\r\nConnection: keep-alive\r\n\r\n${body}`,
         (error?: Error | null) => (error ? reject(error) : resolve())
       );
@@ -1213,10 +1213,10 @@ test("closing a publish response cancels the request before it reaches the gate"
     const sourceForSecondPublish = join(fixture, "second.html");
     writeFileSync(sourceForSecondPublish, "second publication");
     const second = await within(
-      fetch(`http://127.0.0.1:${port}/__planview/publish`, {
+      fetch(`http://127.0.0.1:${port}/__plansplease/publish`, {
         method: "POST",
         headers: {
-          "x-planview-secret": descriptor.secret,
+          "x-plansplease-secret": descriptor.secret,
           "content-type": "application/json",
         },
         body: JSON.stringify({ sourcePath: sourceForSecondPublish }),
@@ -1237,29 +1237,29 @@ test("closing a publish response cancels the request before it reaches the gate"
 });
 
 test("an uncooperative operation is terminated before descriptor recovery", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-uncooperative-shutdown-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-uncooperative-shutdown-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();
   const sourcePath = join(fixture, "uncooperative.html");
   writeFileSync(sourcePath, "uncooperative publication");
   const child = startChild(appDataDir, runtimeDir, port, {
-    PLANVIEW_TEST_DAEMON_PUBLISH_PAUSE_MS: "10000",
-    PLANVIEW_TEST_DAEMON_UNCOOPERATIVE_PUBLISH: "1",
+    PLANSPLEASE_TEST_DAEMON_PUBLISH_PAUSE_MS: "10000",
+    PLANSPLEASE_TEST_DAEMON_UNCOOPERATIVE_PUBLISH: "1",
   });
   let metadataStore: MetadataStore | undefined;
   try {
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
     await waitFor(async () => {
-      const ready = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-        headers: { "x-planview-secret": descriptor.secret },
+      const ready = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+        headers: { "x-plansplease-secret": descriptor.secret },
       });
       return ready.status === 200 ? true : undefined;
     });
-    const publishPromise = fetch(`http://127.0.0.1:${port}/__planview/publish`, {
+    const publishPromise = fetch(`http://127.0.0.1:${port}/__plansplease/publish`, {
       method: "POST",
       headers: {
-        "x-planview-secret": descriptor.secret,
+        "x-plansplease-secret": descriptor.secret,
         "content-type": "application/json",
       },
       body: JSON.stringify({ sourcePath }),
@@ -1285,21 +1285,21 @@ test("an uncooperative operation is terminated before descriptor recovery", asyn
 });
 
 test("shutdown cancels a large cleanup at a deterministic fault seam", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-clean-cancel-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-clean-cancel-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const documentsDir = join(appDataDir, "documents");
   const port = await freePort();
   const documents = V1_CLEANUP_ITEM_BUDGET + 1;
   const child = startChild(appDataDir, runtimeDir, port, {
-    PLANVIEW_TEST_DAEMON_CLEANUP_PAUSE_MS: "10000",
+    PLANSPLEASE_TEST_DAEMON_CLEANUP_PAUSE_MS: "10000",
   });
   let metadataStore: MetadataStore | undefined;
   try {
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
     await waitFor(async () => {
-      const ready = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-        headers: { "x-planview-secret": descriptor.secret },
+      const ready = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+        headers: { "x-plansplease-secret": descriptor.secret },
       });
       return ready.status === 200 ? true : undefined;
     });
@@ -1314,9 +1314,9 @@ test("shutdown cancels a large cleanup at a deterministic fault seam", async () 
         size: 1,
       });
     }
-    const cleanPromise = fetch(`http://127.0.0.1:${port}/__planview/clean`, {
+    const cleanPromise = fetch(`http://127.0.0.1:${port}/__plansplease/clean`, {
       method: "POST",
-      headers: { "x-planview-secret": descriptor.secret },
+      headers: { "x-plansplease-secret": descriptor.secret },
     });
     cleanPromise.catch(() => undefined);
     await new Promise<void>((resolve) => setTimeout(resolve, 100));
@@ -1337,7 +1337,7 @@ test("shutdown cancels a large cleanup at a deterministic fault seam", async () 
 });
 
 test("automatic cleanup drains resumable work after a bounded manual slice", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-clean-drain-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-clean-drain-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const documentsDir = join(appDataDir, "documents");
@@ -1347,8 +1347,8 @@ test("automatic cleanup drains resumable work after a bounded manual slice", asy
   try {
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
     await waitFor(async () => {
-      const ready = await fetch(`http://127.0.0.1:${port}/__planview/ready`, {
-        headers: { "x-planview-secret": descriptor.secret },
+      const ready = await fetch(`http://127.0.0.1:${port}/__plansplease/ready`, {
+        headers: { "x-plansplease-secret": descriptor.secret },
       });
       return ready.status === 200 ? true : undefined;
     });
@@ -1367,9 +1367,9 @@ test("automatic cleanup drains resumable work after a bounded manual slice", asy
       });
     }
     const startedAt = Date.now();
-    const cleanResponse = await fetch(`http://127.0.0.1:${port}/__planview/clean`, {
+    const cleanResponse = await fetch(`http://127.0.0.1:${port}/__plansplease/clean`, {
       method: "POST",
-      headers: { "x-planview-secret": descriptor.secret },
+      headers: { "x-plansplease-secret": descriptor.secret },
     });
     assert.equal(cleanResponse.status, 200);
     assert.equal(Date.now() - startedAt < 4_000, true);
@@ -1389,7 +1389,7 @@ test("automatic cleanup drains resumable work after a bounded manual slice", asy
 });
 
 test("shutdown force-closes an idle connection by its deadline", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "planview-daemon-shutdown-"));
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-shutdown-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const port = await freePort();

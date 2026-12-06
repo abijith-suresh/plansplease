@@ -20,7 +20,7 @@ export function isLoopbackOrigin(value: string | undefined): boolean {
 
 export function isLocalDevelopment(env: Record<string, string | undefined>): boolean {
   return (
-    env["PLANVIEW_LOCAL"] === "true" &&
+    env["PLANSPLEASE_LOCAL"] === "true" &&
     env["NODE_ENV"] !== "production" &&
     isLoopbackOrigin(env["SITE_URL"]) &&
     isLoopbackOrigin(env["CONVEX_CLOUD_URL"] ?? env["CONVEX_URL"] ?? env["VITE_CONVEX_URL"])

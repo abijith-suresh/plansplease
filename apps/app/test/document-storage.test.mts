@@ -69,7 +69,9 @@ test("bundle uploads preserve encoded bytes, MIME and the reserved provider loca
     });
   });
   const result = await adapter.upload({
-    file: new File([new Uint8Array(bytes)], "artifact.planview", { type: cloudBundleContentType }),
+    file: new File([new Uint8Array(bytes)], "artifact.plansplease", {
+      type: cloudBundleContentType,
+    }),
     objectId,
     deadlineAt,
   });

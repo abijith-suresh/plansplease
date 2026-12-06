@@ -16,8 +16,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { cloudDocumentTitleMaxLength } from "@planview/core/cloud-policy";
-import { resolveAppDataPaths } from "@planview/local";
+import { cloudDocumentTitleMaxLength } from "@plansplease/core/cloud-policy";
+import { resolveAppDataPaths } from "@plansplease/local";
 import { loginToCloud, removeCloudCredentials, uploadCloudDocument } from "../dist/cloud.js";
 import { MAX_HTML_SIZE_BYTES, readBoundedCloudFile } from "../dist/cloud-file.js";
 
@@ -64,7 +64,7 @@ const waitForTestEvent = async (event: Promise<void>, description: string) => {
 };
 
 const withIsolatedAppData = async (run: (root: string) => Promise<void>) => {
-  const root = mkdtempSync(join(tmpdir(), "planview-cloud-test-"));
+  const root = mkdtempSync(join(tmpdir(), "plansplease-cloud-test-"));
   const envKeys = ["HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_DATA_HOME"] as const;
   const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
   Object.assign(process.env, {
@@ -266,7 +266,7 @@ test("cloud login callback and upload preserve the local protocol", async () => 
         url: `${cloudUrl}/api/documents/folder%2Fdocument%20id`,
       });
       assert.equal(uploadRequests.length, 1);
-      assert.equal(uploadRequests[0]?.headers.authorization, "Bearer planview_cli_test-token");
+      assert.equal(uploadRequests[0]?.headers.authorization, "Bearer plansplease_cli_test-token");
       assert.match(
         uploadRequests[0]?.headers["content-type"] ?? "",
         /^multipart\/form-data; boundary=/
@@ -307,9 +307,9 @@ test("cloud login callback and upload preserve the local protocol", async () => 
         resolveAppDataPaths({ profile: "cloud-test" }).appDataDir,
         "cloud-credentials.json"
       );
-      assert.ok(readFileSync(credentialsPath, "utf8").includes("planview_cli_test-token"));
+      assert.ok(readFileSync(credentialsPath, "utf8").includes("plansplease_cli_test-token"));
       await removeCloudCredentials("cloud-test");
-      assert.deepEqual(revokedTokens, ["Bearer planview_cli_test-token"]);
+      assert.deepEqual(revokedTokens, ["Bearer plansplease_cli_test-token"]);
       assert.equal(existsSync(credentialsPath), false);
     } finally {
       server.closeAllConnections();
@@ -335,8 +335,8 @@ test("logout retains a credential when server revocation fails", async () => {
 
 test("login defaults to the current plansplease staging origin", async () => {
   await withIsolatedAppData(async () => {
-    const previousUrl = process.env["PLANVIEW_CLOUD_URL"];
-    delete process.env["PLANVIEW_CLOUD_URL"];
+    const previousUrl = process.env["PLANSPLEASE_CLOUD_URL"];
+    delete process.env["PLANSPLEASE_CLOUD_URL"];
     try {
       const result = await loginToCloud({
         profile: "staging-default",
@@ -360,8 +360,8 @@ test("login defaults to the current plansplease staging origin", async () => {
       });
       assert.deepEqual(result, { cloudUrl: "https://plansplease-app-staging.up.railway.app" });
     } finally {
-      if (previousUrl === undefined) delete process.env["PLANVIEW_CLOUD_URL"];
-      else process.env["PLANVIEW_CLOUD_URL"] = previousUrl;
+      if (previousUrl === undefined) delete process.env["PLANSPLEASE_CLOUD_URL"];
+      else process.env["PLANSPLEASE_CLOUD_URL"] = previousUrl;
     }
   });
 });
@@ -381,7 +381,7 @@ test("saved staging credentials revoke through the confirmed replacement origin"
       assert.equal(init.method, "DELETE");
       assert.equal(
         new Headers(init.headers).get("Authorization"),
-        "Bearer planview_cli_security-test-token"
+        "Bearer plansplease_cli_security-test-token"
       );
       return Response.json({ success: true });
     });
@@ -435,11 +435,11 @@ test("login and logout can repair a private but invalid credentials file", async
     writeFileSync(path, "{invalid json");
     await assert.rejects(uploadCloudDocument("unused.html", profile), /credentials are invalid/);
     await saveTestCredentials(profile, "https://cloud.example.test", "replacement-token");
-    assert.match(readFileSync(path, "utf8"), /planview_cli_replacement-token/);
+    assert.match(readFileSync(path, "utf8"), /plansplease_cli_replacement-token/);
 
     writeFileSync(
       path,
-      JSON.stringify({ version: 1, cloudUrl: "not a URL", token: "planview_cli_bad" })
+      JSON.stringify({ version: 1, cloudUrl: "not a URL", token: "plansplease_cli_bad" })
     );
     await removeCloudCredentials(profile);
     assert.equal(existsSync(path), false);
@@ -468,8 +468,8 @@ test("login refuses to replace a credentials file shared with other users", {
         saveTestCredentials(profile, cloudUrl, "replacement"),
         /not private to the current user/
       );
-      assert.match(readFileSync(path, "utf8"), /planview_cli_previous/);
-      assert.deepEqual(revokedTokens, ["Bearer planview_cli_replacement"]);
+      assert.match(readFileSync(path, "utf8"), /plansplease_cli_previous/);
+      assert.deepEqual(revokedTokens, ["Bearer plansplease_cli_replacement"]);
     } finally {
       server.closeAllConnections();
       await close(server);
@@ -488,7 +488,7 @@ test("signing in again revokes the old credential and retains it when rotation f
       }
       const authorization = request.headers.authorization ?? "";
       revokedTokens.push(authorization);
-      if (failSecondRevocation && authorization === "Bearer planview_cli_second") {
+      if (failSecondRevocation && authorization === "Bearer plansplease_cli_second") {
         sendJson(response, 503, { error: "unavailable" });
         return;
       }
@@ -500,17 +500,23 @@ test("signing in again revokes the old credential and retains it when rotation f
     try {
       await saveTestCredentials("rotation", cloudUrl, "first");
       await saveTestCredentials("rotation", cloudUrl, "second");
-      assert.deepEqual(revokedTokens, ["Bearer planview_cli_first"]);
-      assert.match(readFileSync(cloudCredentialsPath("rotation"), "utf8"), /planview_cli_second/);
+      assert.deepEqual(revokedTokens, ["Bearer plansplease_cli_first"]);
+      assert.match(
+        readFileSync(cloudCredentialsPath("rotation"), "utf8"),
+        /plansplease_cli_second/
+      );
 
       failSecondRevocation = true;
       await assert.rejects(saveTestCredentials("rotation", cloudUrl, "third"), /could not revoke/);
       assert.deepEqual(revokedTokens, [
-        "Bearer planview_cli_first",
-        "Bearer planview_cli_second",
-        "Bearer planview_cli_third",
+        "Bearer plansplease_cli_first",
+        "Bearer plansplease_cli_second",
+        "Bearer plansplease_cli_third",
       ]);
-      assert.match(readFileSync(cloudCredentialsPath("rotation"), "utf8"), /planview_cli_second/);
+      assert.match(
+        readFileSync(cloudCredentialsPath("rotation"), "utf8"),
+        /plansplease_cli_second/
+      );
     } finally {
       server.closeAllConnections();
       await close(server);
@@ -681,7 +687,7 @@ test("cloud upload refuses credentials stored through a symbolic link on POSIX",
       JSON.stringify({
         version: 1,
         cloudUrl: "https://cloud.example.test",
-        token: "planview_cli_security-test-token",
+        token: "plansplease_cli_security-test-token",
       })
     );
     rmSync(credentialsPath);
@@ -706,9 +712,9 @@ test("cloud upload packs an artifact folder and rejects unsupported entries befo
       }).formData();
       const file = form.get("file");
       assert.ok(file instanceof File);
-      assert.equal(file.type, "application/vnd.planview.bundle");
+      assert.equal(file.type, "application/vnd.plansplease.bundle");
       assert.equal(form.get("title"), "artifact");
-      const { parseCloudBundle, cloudBundleEntry } = await import("@planview/core/cloud-bundle");
+      const { parseCloudBundle, cloudBundleEntry } = await import("@plansplease/core/cloud-bundle");
       const bundle = parseCloudBundle(new Uint8Array(await file.arrayBuffer()));
       assert.deepEqual(
         Buffer.from(cloudBundleEntry(bundle, "pixel.png").bytes),

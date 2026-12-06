@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { preparePublishSource } from "../dist/publish-source.js";
 
 test("preparation rejects a child directory replaced while collecting entries", async (t) => {
-  const root = await fs.mkdtemp(join(tmpdir(), "planview-changing-folder-"));
+  const root = await fs.mkdtemp(join(tmpdir(), "plansplease-changing-folder-"));
   const assets = join(root, "assets");
   await fs.mkdir(assets);
   await fs.writeFile(join(root, "index.html"), "<h1>Page</h1>");
@@ -36,7 +36,7 @@ test("preparation rejects a child directory replaced while collecting entries", 
 });
 
 test("preparation enforces total cloud byte limit including manifest and cleanup removes its temporary object", async () => {
-  const root = await fs.mkdtemp(join(tmpdir(), "planview-bounded-folder-"));
+  const root = await fs.mkdtemp(join(tmpdir(), "plansplease-bounded-folder-"));
   try {
     await fs.writeFile(join(root, "index.html"), "<h1>Page</h1>");
     await assert.rejects(preparePublishSource(root, { maxBytes: 20 }), /including its manifest/);

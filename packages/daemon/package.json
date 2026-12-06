@@ -1,5 +1,5 @@
 {
-  "name": "@planview/daemon",
+  "name": "@plansplease/daemon",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -16,8 +16,8 @@
     "typecheck:test": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@planview/core": "0.1.0",
-    "@planview/storage": "0.1.0",
+    "@plansplease/core": "0.1.0",
+    "@plansplease/storage": "0.1.0",
     "effect": "4.0.6"
   },
   "devDependencies": {

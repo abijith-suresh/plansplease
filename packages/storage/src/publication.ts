@@ -7,7 +7,7 @@ import {
   UnsupportedSourceExtensionError,
   validateDocumentId,
   validateSourceFileSize,
-} from "@planview/core";
+} from "@plansplease/core";
 import { Effect } from "effect";
 import {
   DocumentFileAlreadyExistsError,

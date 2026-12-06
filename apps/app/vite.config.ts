@@ -7,7 +7,7 @@ import { appNitroPlugin } from "./local-nitro.ts";
 const resolveUriEsm = fileURLToPath(import.meta.resolve("@jridgewell/resolve-uri/package.json"));
 
 export default defineConfig(async ({ command }) => ({
-  envDir: process.env["PLANVIEW_ENV_DIR"] ?? process.cwd(),
+  envDir: process.env["PLANSPLEASE_ENV_DIR"] ?? process.cwd(),
   plugins: [
     solidStart({ middleware: "./src/middleware.ts" }),
     await appNitroPlugin(fileURLToPath(new URL(".", import.meta.url)), command),

@@ -4,7 +4,7 @@ import {
   resolveAppDataPaths,
   V1_PORT,
   validateProfileName,
-} from "@planview/core";
+} from "@plansplease/core";
 import { Data } from "effect";
 
 export const DAEMON_HOST = "127.0.0.1" as const;
@@ -13,14 +13,14 @@ export const DAEMON_PORT = V1_PORT;
 export const DAEMON_DESCRIPTOR_NAME = "daemon.json";
 export const DAEMON_LOCK_NAME = "lifecycle.lock";
 
-const TEST_PORT_ENV = "PLANVIEW_TEST_DAEMON_PORT";
-export const LIFECYCLE_TOKEN_ENV = "PLANVIEW_DAEMON_LIFECYCLE_TOKEN";
-const STRICT_PORT_ENV = "PLANVIEW_DAEMON_STRICT_PORT";
-export const TEST_ADOPTION_PAUSE_ENV = "PLANVIEW_TEST_DAEMON_ADOPTION_PAUSE_MS";
-export const TEST_PUBLISH_PAUSE_ENV = "PLANVIEW_TEST_DAEMON_PUBLISH_PAUSE_MS";
-export const TEST_PUBLISH_PAUSE_ONCE_ENV = "PLANVIEW_TEST_DAEMON_PUBLISH_PAUSE_ONCE";
-export const TEST_UNCOOPERATIVE_PUBLISH_ENV = "PLANVIEW_TEST_DAEMON_UNCOOPERATIVE_PUBLISH";
-export const TEST_CLEANUP_PAUSE_ENV = "PLANVIEW_TEST_DAEMON_CLEANUP_PAUSE_MS";
+const TEST_PORT_ENV = "PLANSPLEASE_TEST_DAEMON_PORT";
+export const LIFECYCLE_TOKEN_ENV = "PLANSPLEASE_DAEMON_LIFECYCLE_TOKEN";
+const STRICT_PORT_ENV = "PLANSPLEASE_DAEMON_STRICT_PORT";
+export const TEST_ADOPTION_PAUSE_ENV = "PLANSPLEASE_TEST_DAEMON_ADOPTION_PAUSE_MS";
+export const TEST_PUBLISH_PAUSE_ENV = "PLANSPLEASE_TEST_DAEMON_PUBLISH_PAUSE_MS";
+export const TEST_PUBLISH_PAUSE_ONCE_ENV = "PLANSPLEASE_TEST_DAEMON_PUBLISH_PAUSE_ONCE";
+export const TEST_UNCOOPERATIVE_PUBLISH_ENV = "PLANSPLEASE_TEST_DAEMON_UNCOOPERATIVE_PUBLISH";
+export const TEST_CLEANUP_PAUSE_ENV = "PLANSPLEASE_TEST_DAEMON_CLEANUP_PAUSE_MS";
 
 // Detached daemons inherit platform variables needed by Node and native tools,
 // but not credentials or Node flags.
@@ -95,9 +95,9 @@ export const resolveDaemonEnvironment = (
   source: Readonly<Record<string, string | undefined>> = process.env
 ) => {
   const environment: Record<string, string> = {
-    PLANVIEW_APP_DATA_DIR: config.appDataDir,
-    PLANVIEW_PROFILE: config.profile ?? DEFAULT_PROFILE_NAME,
-    PLANVIEW_RUNTIME_DIR: config.runtimeDir,
+    PLANSPLEASE_APP_DATA_DIR: config.appDataDir,
+    PLANSPLEASE_PROFILE: config.profile ?? DEFAULT_PROFILE_NAME,
+    PLANSPLEASE_RUNTIME_DIR: config.runtimeDir,
     [STRICT_PORT_ENV]: String(config.strictPort ?? false),
     [LIFECYCLE_TOKEN_ENV]: lifecycleToken,
   };
@@ -177,16 +177,16 @@ export const resolveDaemonPaths = (options: DaemonPathOptions = {}) => {
       resolveAppDataPaths({
         ...(options.profile === undefined ? {} : { profile: options.profile }),
       }).appDataDir,
-    "The Planview app-data directory"
+    "The plansplease app-data directory"
   );
   const runtimeDir = validateAbsolutePath(
     options.runtimeDir ?? join(appDataDir, "runtime"),
-    "The Planview runtime directory"
+    "The plansplease runtime directory"
   );
   if (!isContainedPath(appDataDir, runtimeDir)) {
     throw new DaemonPathError({
       path: runtimeDir,
-      message: "The Planview runtime directory must be contained below app-data.",
+      message: "The plansplease runtime directory must be contained below app-data.",
     });
   }
 
@@ -205,11 +205,11 @@ const resolveConfig = (
   testOnly: boolean
 ) => {
   const profile = validateProfileName(
-    options.profile ?? envValue(env, "PLANVIEW_PROFILE") ?? DEFAULT_PROFILE_NAME
+    options.profile ?? envValue(env, "PLANSPLEASE_PROFILE") ?? DEFAULT_PROFILE_NAME
   );
   const appDataDir =
-    options.appDataDir ?? envValue(env, "PLANVIEW_APP_DATA_DIR", "PLANVIEW_DATA_DIR");
-  const runtimeDir = options.runtimeDir ?? envValue(env, "PLANVIEW_RUNTIME_DIR");
+    options.appDataDir ?? envValue(env, "PLANSPLEASE_APP_DATA_DIR", "PLANSPLEASE_DATA_DIR");
+  const runtimeDir = options.runtimeDir ?? envValue(env, "PLANSPLEASE_RUNTIME_DIR");
   const paths = resolveDaemonPaths({
     appDataDir: appDataDir ?? resolveAppDataPaths({ profile, env }).appDataDir,
     profile,

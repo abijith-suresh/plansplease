@@ -7,13 +7,13 @@ import {
   validateDocumentId,
   V1_STORAGE_QUOTA_BYTES,
   type CloudUploadReceipt,
-} from "@planview/core";
+} from "@plansplease/core";
 import type {
   LocalApplication,
   ShareAttempt,
   ShareInspection,
   SharePrepared,
-} from "@planview/local";
+} from "@plansplease/local";
 import { Effect } from "effect";
 import { requireCloudCredentials, type Credentials } from "./cloud.js";
 
@@ -220,7 +220,7 @@ export async function shareSnapshot(
         "file",
         new File(
           [bytes],
-          attempt.contentType === "text/html" ? "snapshot.html" : "artifact.planview",
+          attempt.contentType === "text/html" ? "snapshot.html" : "artifact.plansplease",
           { type: attempt.contentType }
         )
       );

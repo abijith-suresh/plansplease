@@ -4,8 +4,8 @@ import {
   cloudUploadFingerprint,
   isBundleHeader,
   validateDocumentId,
-} from "@planview/core";
-import { parseCloudBundle } from "@planview/core/cloud-bundle";
+} from "@plansplease/core";
+import { parseCloudBundle } from "@plansplease/core/cloud-bundle";
 import {
   snapshotRetention,
   validateShareScope,
@@ -14,7 +14,7 @@ import {
   type SharePrepare,
   type SharePrepared,
   type ShareAttempt,
-} from "@planview/storage";
+} from "@plansplease/storage";
 import { Effect } from "effect";
 import type { OperationGate } from "./operation-gate.js";
 
@@ -111,7 +111,9 @@ export function createDaemonSharing({
           throw new Error("Snapshot generation changed during capture.");
         const bytes = Buffer.concat(chunks);
         const contentSha256 = createHash("sha256").update(bytes).digest("hex");
-        const contentType = isBundleHeader(bytes) ? "application/vnd.planview.bundle" : "text/html";
+        const contentType = isBundleHeader(bytes)
+          ? "application/vnd.plansplease.bundle"
+          : "text/html";
         let failureCode: "CLOUD_SIZE_LIMIT" | "CLOUD_FORMAT_REFUSED" | undefined;
         if (size > cloudDocumentMaxBytes) failureCode = "CLOUD_SIZE_LIMIT";
         else if (contentType !== "text/html") {

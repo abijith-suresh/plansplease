@@ -1,5 +1,5 @@
 import type { ReadStream } from "node:fs";
-import type { DocumentId, DocumentIdRandomBytes } from "@planview/core";
+import type { DocumentId, DocumentIdRandomBytes } from "@plansplease/core";
 import { Data } from "effect";
 import type { Effect } from "effect";
 import type { DocumentFileStore } from "./document-files.js";

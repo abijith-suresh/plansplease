@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { Effect } from "effect";
-import { DaemonPortInUseError, resolveDaemonConfigForTest } from "@planview/daemon";
+import { DaemonPortInUseError, resolveDaemonConfigForTest } from "@plansplease/daemon";
 import {
   createLocalApplication,
   LocalApplicationError,
@@ -48,13 +48,13 @@ test("parses ids and local URLs with an optional expected port", () => {
   for (const suffix of ["?download=1", "#section", "?", "#", "/"]) {
     assert.throws(
       () => parseDocumentReference(`http://localhost:${port}/${id}${suffix}`, port),
-      /valid 21-character id or an exact local Planview URL/
+      /valid 21-character id or an exact local plansplease URL/
     );
   }
 });
 
 test("local application publishes, retrieves, cleans, restarts, and stops", async () => {
-  const runtimeRoot = mkdtempSync(join(tmpdir(), "planview-local-api-test-"));
+  const runtimeRoot = mkdtempSync(join(tmpdir(), "plansplease-local-api-test-"));
   const appDataDir = join(runtimeRoot, "data");
   const runtimeDir = join(appDataDir, "runtime");
   const source = "<!doctype html><html><body>local api</body></html>\n";
@@ -130,7 +130,7 @@ test("local application publishes, retrieves, cleans, restarts, and stops", asyn
 });
 
 test("invalid get references fail before the local daemon starts", async () => {
-  const runtimeRoot = mkdtempSync(join(tmpdir(), "planview-local-reference-test-"));
+  const runtimeRoot = mkdtempSync(join(tmpdir(), "plansplease-local-reference-test-"));
   const appDataDir = join(runtimeRoot, "data");
   const runtimeDir = join(appDataDir, "runtime");
   const application = createLocalApplication({
@@ -159,7 +159,7 @@ test("invalid get references fail before the local daemon starts", async () => {
 });
 
 test("local application keeps daemon error tags available to callers", async () => {
-  const runtimeRoot = mkdtempSync(join(tmpdir(), "planview-local-error-test-"));
+  const runtimeRoot = mkdtempSync(join(tmpdir(), "plansplease-local-error-test-"));
   const port = await freePort();
   const owner = createServer((socket) => socket.end());
   await new Promise<void>((resolvePromise, rejectPromise) => {

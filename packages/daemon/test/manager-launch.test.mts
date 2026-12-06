@@ -58,7 +58,7 @@ const createLauncher = new Function(
 
 for (const failClose of [false, true]) {
   test(`a cancelled first manager launch can retry${failClose ? " after cleanup fails" : ""}`, async () => {
-    const directory = await mkdtemp(join(tmpdir(), "planview-manager-launch-"));
+    const directory = await mkdtemp(join(tmpdir(), "plansplease-manager-launch-"));
     const gate = createOperationGate();
     const servers: ManagerServer[] = [];
     const controller = new AbortController();

@@ -11,17 +11,17 @@ const packageVersion = packageJson.version;
 const packageName = packageJson.name;
 const tarballName = `${packageName.replace(/^@/, "").replace("/", "-")}-${packageVersion}.tgz`;
 const tarball = resolve(repositoryRoot, process.argv[2] ?? tarballName);
-const publishMode = process.env.PLANVIEW_NPM_PUBLISH ?? "disabled";
-const registry = process.env.PLANVIEW_NPM_REGISTRY?.trim() ?? "";
+const publishMode = process.env.PLANSPLEASE_NPM_PUBLISH ?? "disabled";
+const registry = process.env.PLANSPLEASE_NPM_REGISTRY?.trim() ?? "";
 
-if (packageName !== "@abijith-suresh/planview" || typeof packageVersion !== "string") {
+if (packageName !== "@abijith-suresh/plansplease" || typeof packageVersion !== "string") {
   throw new Error("The verified package metadata is invalid.");
 }
 if (!existsSync(tarball) || !statSync(tarball).isFile()) {
   throw new Error(`The verified package tarball does not exist: ${tarball}`);
 }
 if (!["disabled", "dry-run", "enabled"].includes(publishMode)) {
-  throw new Error('PLANVIEW_NPM_PUBLISH must be "disabled", "dry-run", or "enabled".');
+  throw new Error('PLANSPLEASE_NPM_PUBLISH must be "disabled", "dry-run", or "enabled".');
 }
 
 if (publishMode === "disabled") {
@@ -36,14 +36,16 @@ if (registry !== "") {
   try {
     parsedRegistry = new URL(registry);
   } catch (error) {
-    throw new Error(`PLANVIEW_NPM_REGISTRY is not a valid URL: ${registry}`, { cause: error });
+    throw new Error(`PLANSPLEASE_NPM_REGISTRY is not a valid URL: ${registry}`, { cause: error });
   }
   if (parsedRegistry.protocol !== "https:" || parsedRegistry.username || parsedRegistry.password) {
-    throw new Error("PLANVIEW_NPM_REGISTRY must be an HTTPS URL without embedded credentials.");
+    throw new Error("PLANSPLEASE_NPM_REGISTRY must be an HTTPS URL without embedded credentials.");
   }
 }
 if (publishMode === "enabled" && registry === "") {
-  throw new Error("Publishing is disabled until PLANVIEW_NPM_REGISTRY is explicitly configured.");
+  throw new Error(
+    "Publishing is disabled until PLANSPLEASE_NPM_REGISTRY is explicitly configured."
+  );
 }
 if (publishMode === "enabled" && !process.env.NPM_TOKEN && !process.env.NODE_AUTH_TOKEN) {
   throw new Error("Publishing is disabled until NPM_TOKEN or NODE_AUTH_TOKEN is configured.");

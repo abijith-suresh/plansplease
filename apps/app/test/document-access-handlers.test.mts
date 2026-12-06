@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { cloudBundleContentType } from "../src/lib/cloud-bundle.ts";
 
 import {
   createDocumentDeleteHandler,
@@ -143,6 +144,23 @@ test("authorizes before returning a direct browser preview without server byte f
   assert.ok(html.includes("https://storage.example/document.html"));
   assert.deepEqual(calls.events, ["authenticate", "get-document", "get-storage", "get-read-url"]);
   assert.deepEqual(calls.fetches, []);
+});
+
+test("previews stored bundles with the current and previous media types", async () => {
+  for (const contentType of [cloudBundleContentType, "application/vnd.planview.bundle"]) {
+    const document = { ...storedDocument, contentType };
+    const { calls, preview } = createHandlers({
+      getDocument: async () => document,
+      bundlePreview: async (id, record) => {
+        assert.equal(id, documentId);
+        assert.equal(record, document);
+        return new Response("bundle preview");
+      },
+    });
+    const response = await preview(event());
+    assert.equal(await response.text(), "bundle preview");
+    assert.deepEqual(calls.events, ["authenticate"]);
+  }
 });
 
 test("proxies legacy Convex-backed documents with the authenticated token", async () => {

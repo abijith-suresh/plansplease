@@ -1,4 +1,4 @@
-import { isValidProfileName } from "@planview/local";
+import { isValidProfileName } from "@plansplease/local";
 import { Data, Effect } from "effect";
 import { COMMANDS, type Command, formatHelp, type HelpTopic } from "./help.js";
 

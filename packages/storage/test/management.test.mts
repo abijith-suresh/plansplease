@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { DocumentId } from "@planview/core";
+import type { DocumentId } from "@plansplease/core";
 import { join } from "node:path";
 import { rm, writeFile, rename } from "node:fs/promises";
 import { test } from "node:test";
@@ -22,7 +22,7 @@ import {
 
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 const fixture = <T,>(fn: (env: StorageTestEnvironment) => Promise<T>, options = {}) =>
-  withStorageTestEnvironment("planview-management-", fn, options);
+  withStorageTestEnvironment("plansplease-management-", fn, options);
 const publish = async (
   env: StorageTestEnvironment,
   character = "a",

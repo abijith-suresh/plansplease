@@ -3,10 +3,15 @@ import {
   cloudDocumentMaxBytes,
   cloudDocumentTitleMaxLength,
   cloudDocumentTitleMinLength,
-} from "@planview/core/cloud-policy";
+} from "@plansplease/core/cloud-policy";
 import type { Id } from "../../convex/_generated/dataModel";
 import { readBoundedResponseBytes } from "./bounded-response.ts";
-import { cloudBundleContentType, cloudBundleMime, packCloudBundle } from "./cloud-bundle.ts";
+import {
+  cloudBundleContentType,
+  cloudBundleMime,
+  isStoredCloudBundle,
+  packCloudBundle,
+} from "./cloud-bundle.ts";
 import { api, getUnauthedConvexClient } from "./convex-server";
 import { createAbandonDocumentProof, createDocumentProof } from "./document-mutation-proof";
 import { createDocumentReadCache } from "./document-read-cache";
@@ -41,7 +46,7 @@ const present = (document: {
   title: document.title,
   sizeBytes: document.sizeBytes,
   createdAt: document.createdAt,
-  ...(document.contentType === cloudBundleContentType ? { kind: "bundle" as const } : {}),
+  ...(isStoredCloudBundle(document.contentType) ? { kind: "bundle" as const } : {}),
 });
 
 const readBoundedHtml = async (response: Response) => {
@@ -103,7 +108,7 @@ export function createMcpDocumentService(ownerId: string) {
       metadata: input,
       file: new File(
         [bytes],
-        contentType === cloudBundleContentType ? "document.planview" : "document.html",
+        contentType === cloudBundleContentType ? "document.plansplease" : "document.html",
         { type: contentType }
       ),
       objectId,
@@ -158,7 +163,7 @@ export function createMcpDocumentService(ownerId: string) {
       });
       if (!result) return null;
       const { document, legacyReadUrl } = result;
-      if (document.contentType === cloudBundleContentType) {
+      if (isStoredCloudBundle(document.contentType)) {
         if (!document.storageProvider || !document.storageKey)
           throw new Error("Bundle storage is unavailable");
         const bundle = await loadStoredBundle(document.storageProvider, document.storageKey);
@@ -215,7 +220,7 @@ export function createMcpDocumentService(ownerId: string) {
       if (!result) return null;
       const { document } = result;
       if (
-        document.contentType !== cloudBundleContentType ||
+        !isStoredCloudBundle(document.contentType) ||
         !document.storageProvider ||
         !document.storageKey
       )

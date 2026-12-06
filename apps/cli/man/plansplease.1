@@ -11,10 +11,6 @@ plansplease \- publish and upload immutable HTML snapshots
 [\fIcommand\fR]
 .SH DESCRIPTION
 .B plansplease
-uses the existing local profiles, documents, credentials, and daemon.
-The npm package, local data paths, and PLANVIEW environment settings retain their existing names.
-.PP
-.B plansplease
 publishes an HTML file or page folder to a local daemon and returns a stable
 localhost URL. It can also upload an HTML file or artifact folder to the cloud workspace.
 A page folder must contain
@@ -24,9 +20,9 @@ and is published with its assets.
 Use
 .B --profile name
 before the command to use an isolated set of documents and daemon state.
-The default profile keeps the existing Planview data directory. Named profiles
+The default profile uses the plansplease data directory. Named profiles
 are stored below
-.B planview/profiles/name
+.B plansplease/profiles/name
 .
 .PP
 The
@@ -108,11 +104,11 @@ plansplease stop shuts down both listeners. No cloud action occurs.
 .B help [command]
 Show help for the whole CLI or for one command.
 .SH AGENT SKILLS
-Install Planview's skills with the Vercel Skills CLI from a project directory:
+Install plansplease's skills with the Vercel Skills CLI from a project directory:
 .EX
 npx skills add https://github.com/abijith-suresh/plansplease/tree/main/apps/cli/skills
 .EE
-From a Planview checkout, use
+From a plansplease checkout, use
 .B npx skills add ./apps/cli/skills
 instead. Skills CLI installs to the project by default; use
 .B \-g
@@ -147,7 +143,7 @@ Select the cloud app origin for
 .B login
 .
 .TP
-.B PLANVIEW_CLOUD_URL
+.B PLANSPLEASE_CLOUD_URL
 Environment variable selecting the default cloud app origin for
 .B login
 .
@@ -197,10 +193,10 @@ command does not accept
 because its output is the stored document itself.
 .SH FILES
 .TP
-.B ~/.local/share/planview
+.B ~/.local/share/plansplease
 Default application data directory on supported Unix systems.
 .TP
-.B ~/.local/share/planview/profiles/name
+.B ~/.local/share/plansplease/profiles/name
 Application data directory for a named profile on supported Unix systems.
 .SH EXIT STATUS
 .TP

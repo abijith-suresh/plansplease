@@ -36,13 +36,13 @@ export async function checkInstalledPrerelease(installation, manifest, options =
   const env = {
     ...process.env,
     NODE_ENV: "test",
-    PLANVIEW_APP_DATA_DIR: data,
-    PLANVIEW_RUNTIME_DIR: join(data, "runtime"),
-    PLANVIEW_TEST_DAEMON_PORT: String(port),
-    PLANVIEW_DAEMON_STRICT_PORT: "false",
+    PLANSPLEASE_APP_DATA_DIR: data,
+    PLANSPLEASE_RUNTIME_DIR: join(data, "runtime"),
+    PLANSPLEASE_TEST_DAEMON_PORT: String(port),
+    PLANSPLEASE_DAEMON_STRICT_PORT: "false",
   };
-  delete env.PLANVIEW_PROFILE;
-  delete env.PLANVIEW_DATA_DIR;
+  delete env.PLANSPLEASE_PROFILE;
+  delete env.PLANSPLEASE_DATA_DIR;
   const command = (...args) =>
     spawnSync(process.execPath, [installation.cli, ...args], {
       cwd: workspace,
@@ -62,15 +62,15 @@ export async function checkInstalledPrerelease(installation, manifest, options =
   try {
     assert.equal(execute("--version").trim(), `plansplease ${manifest.build.version}`);
     assert.deepEqual(JSON.parse(execute("build-info", "--json")), {
-      name: "@abijith-suresh/planview",
+      name: "@abijith-suresh/plansplease",
       version: manifest.build.version,
       build: manifest.build,
     });
     assert.match(execute("--help"), /Usage: plansplease/);
     assert.match(execute("share", "--help"), /local-id/);
     assert.equal(existsSync(data), false, "Version, help and build identity remain offline");
-    const home = join(installation.directory, "node_modules/@abijith-suresh/planview");
-    assert.match(readFileSync(join(home, "skills/planview/SKILL.md"), "utf8"), /plansplease/);
+    const home = join(installation.directory, "node_modules/@abijith-suresh/plansplease");
+    assert.match(readFileSync(join(home, "skills/plansplease/SKILL.md"), "utf8"), /plansplease/);
     assert.match(readFileSync(join(home, "man/plansplease.1"), "utf8"), /build-info/);
     if (process.platform === "win32") {
       const result = spawnSync(
@@ -80,11 +80,11 @@ export async function checkInstalledPrerelease(installation, manifest, options =
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          "& $env:PLANVIEW_CANDIDATE_LAUNCHER build-info; exit $LASTEXITCODE",
+          "& $env:PLANSPLEASE_CANDIDATE_LAUNCHER build-info; exit $LASTEXITCODE",
         ],
         {
           cwd: workspace,
-          env: { ...env, PLANVIEW_CANDIDATE_LAUNCHER: installation.executable },
+          env: { ...env, PLANSPLEASE_CANDIDATE_LAUNCHER: installation.executable },
           encoding: "utf8",
           windowsHide: true,
           timeout: 15000,
@@ -136,7 +136,7 @@ export async function checkInstalledPrerelease(installation, manifest, options =
     ]) {
       execFileSync(process.execPath, [join(root, "scripts", script)], {
         cwd: workspace,
-        env: { ...process.env, PLANVIEW_TEST_VERIFIED_CLI: installation.cli },
+        env: { ...process.env, PLANSPLEASE_TEST_VERIFIED_CLI: installation.cli },
         stdio: "inherit",
         windowsHide: true,
         timeout: 180000,

@@ -16,7 +16,7 @@ link requires the owning account to sign in. Anonymous sharing is not available.
 ## Install the local skills
 
 Use the [Vercel Skills CLI](https://github.com/vercel-labs/skills) to install
-Planview's skills. From a project directory, the default installs them into that
+plansplease's skills. From a project directory, the default installs them into that
 project:
 
 ```sh
@@ -28,7 +28,7 @@ for optional user-wide installation across projects. Select an agent with
 `-a codex` (or another supported agent); add `-y` to skip prompts.
 
 The bundled `create-html` skill helps the agent write a usable standalone page.
-The `planview` skill explains publication, cloud uploads, and MCP tools. Your
+The `plansplease` skill explains publication, cloud uploads, and MCP tools. Your
 agent needs to discover project Agent Skills; support varies by client.
 
 For a local plan:
