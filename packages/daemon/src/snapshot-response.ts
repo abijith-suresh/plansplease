@@ -1,4 +1,4 @@
-import { validateDocumentId } from "@planview/core";
+import { validateDocumentId } from "@plansplease/core";
 import {
   validateSnapshotSelection,
   type SnapshotDeleteResult,
@@ -6,7 +6,7 @@ import {
   type SnapshotPinResult,
   type SnapshotInventory,
   type SnapshotUsage,
-} from "@planview/storage";
+} from "@plansplease/storage";
 
 const record = (value: unknown): Record<string, unknown> => {
   if (value === null || typeof value !== "object" || Array.isArray(value))

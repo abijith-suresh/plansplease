@@ -32,7 +32,7 @@ const memoryDelta = (value, baseline) => ({
 const documentIdFor = (index) => `b${index.toString(36).padStart(20, "0")}`;
 
 const runProbe = async (count) => {
-  const directory = await mkdtemp(join(tmpdir(), "planview-cleanup-benchmark-"));
+  const directory = await mkdtemp(join(tmpdir(), "plansplease-cleanup-benchmark-"));
   const documentsDir = join(directory, "documents");
   const stagingDir = join(directory, "staging");
   const databasePath = join(directory, "metadata.sqlite");
@@ -115,7 +115,7 @@ const runProbe = async (count) => {
 };
 
 const runRetainedPhysicalFileProbe = async (count) => {
-  const directory = await mkdtemp(join(tmpdir(), "planview-cleanup-file-pages-"));
+  const directory = await mkdtemp(join(tmpdir(), "plansplease-cleanup-file-pages-"));
   const documentsDir = join(directory, "documents");
   const stagingDir = join(directory, "staging");
   const databasePath = join(directory, "metadata.sqlite");

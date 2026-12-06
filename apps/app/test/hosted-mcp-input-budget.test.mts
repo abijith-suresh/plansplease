@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { cloudBundleMaxBytes, packCloudBundle } from "@planview/core/cloud-bundle";
+import { cloudBundleMaxBytes, packCloudBundle } from "@plansplease/core/cloud-bundle";
 
 import { createHostedMcpServer } from "../src/lib/hosted-mcp-server.ts";
 

@@ -1,6 +1,6 @@
 import { isLocalDevelopment } from "../../convex/localMode.ts";
 import { initializeDocumentPreview, readPreviewDocument } from "./document-preview-client.ts";
-import { cloudDocumentMaxBytes } from "@planview/core/cloud-policy";
+import { cloudDocumentMaxBytes } from "@plansplease/core/cloud-policy";
 
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (character) => {

@@ -3,7 +3,7 @@ import {
   cloudDocumentMaxBytes,
   cloudDocumentTitleMaxLength,
   cloudDocumentTitleMinLength,
-} from "@planview/core/cloud-policy";
+} from "@plansplease/core/cloud-policy";
 import type { UploadOperation } from "../../convex/documentProof.ts";
 import { validateReceiptLookup, type UploadReceipt } from "../../convex/uploadReceipt.ts";
 import { fingerprintUpload, uploadWithReceipt } from "./upload-operation.ts";
@@ -150,7 +150,7 @@ export function createDocumentUploadHandler<Client>(
       const bundle =
         file instanceof File &&
         file.type === cloudBundleContentType &&
-        file.name.toLowerCase().endsWith(".planview");
+        file.name.toLowerCase().endsWith(".plansplease");
       if (
         files.length !== 1 ||
         typeof File === "undefined" ||

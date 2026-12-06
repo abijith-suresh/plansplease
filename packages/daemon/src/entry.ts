@@ -2,7 +2,7 @@ import { resolveDaemonConfig, resolveDaemonConfigForTest, runDaemon } from "./in
 import { Effect } from "effect";
 
 try {
-  const { NODE_ENV, PLANVIEW_TEST_DAEMON_PORT: configuredTestPort } = process.env;
+  const { NODE_ENV, PLANSPLEASE_TEST_DAEMON_PORT: configuredTestPort } = process.env;
   const testPort = NODE_ENV === "test" ? configuredTestPort : undefined;
   const config =
     testPort === undefined
@@ -11,7 +11,7 @@ try {
   await Effect.runPromise(runDaemon(config));
 } catch (cause) {
   process.stderr.write(
-    `Planview daemon failed: ${cause instanceof Error ? cause.message : String(cause)}\n`
+    `plansplease daemon failed: ${cause instanceof Error ? cause.message : String(cause)}\n`
   );
   process.exitCode = 1;
 }

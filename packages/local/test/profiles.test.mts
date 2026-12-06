@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Effect } from "effect";
-import { resolveDaemonConfigForTest } from "@planview/daemon";
+import { resolveDaemonConfigForTest } from "@plansplease/daemon";
 import { createLocalApplication } from "../dist/index.js";
 
 test("current-profile status never starts a service and distinguishes missing, malformed, mismatched, live-unavailable and stale descriptors", async () => {

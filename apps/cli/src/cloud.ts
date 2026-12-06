@@ -3,17 +3,17 @@ import { constants } from "node:fs";
 import { chmod, type FileHandle, lstat, mkdir, open, rename, unlink } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { basename, join } from "node:path";
-import { parseCloudBundle } from "@planview/core/cloud-bundle";
+import { parseCloudBundle } from "@plansplease/core/cloud-bundle";
 import {
   cloudDocumentTitleMaxLength,
   cloudDocumentTitleMinLength,
-} from "@planview/core/cloud-policy";
-import { preparePublishSource, resolveAppDataPaths } from "@planview/local";
+} from "@plansplease/core/cloud-policy";
+import { preparePublishSource, resolveAppDataPaths } from "@plansplease/local";
 import { MAX_HTML_SIZE_BYTES, readBoundedCloudFile } from "./cloud-file.js";
 
 const DEFAULT_CLOUD_URL = "https://plansplease-app-staging.up.railway.app";
 const LEGACY_STAGING_CLOUD_URL = "https://app-staging-a39a.up.railway.app";
-const CLI_CREDENTIAL_PREFIX = "planview_cli_";
+const CLI_CREDENTIAL_PREFIX = "plansplease_cli_";
 const CREDENTIALS_NAME = "cloud-credentials.json";
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const PRIVATE_FILE_MODE = 0o600;
@@ -95,12 +95,12 @@ const prepareCredentialsDirectory = async (profile?: string) => {
   const stats = await lstat(directory);
 
   if (stats.isSymbolicLink() || !stats.isDirectory()) {
-    throw new Error("Refusing to save cloud credentials in an unsafe Planview data directory.");
+    throw new Error("Refusing to save cloud credentials in an unsafe plansplease data directory.");
   }
 
   if (process.platform !== "win32") {
     if (process.getuid?.() !== undefined && stats.uid !== process.getuid()) {
-      throw new Error("The Planview data directory must be owned by the current user.");
+      throw new Error("The plansplease data directory must be owned by the current user.");
     }
     await chmod(directory, PRIVATE_DIRECTORY_MODE);
   }
@@ -291,7 +291,7 @@ export const loginToCloud = async (options: {
   writeStatus: (message: string) => void | Promise<void>;
 }) => {
   const cloudUrl = normalizedCloudUrl(
-    options.cloudUrl ?? process.env["PLANVIEW_CLOUD_URL"] ?? DEFAULT_CLOUD_URL
+    options.cloudUrl ?? process.env["PLANSPLEASE_CLOUD_URL"] ?? DEFAULT_CLOUD_URL
   );
   const state = randomBytes(32).toString("base64url");
   let tokenResolve: (token: string) => void = () => undefined;
@@ -502,8 +502,8 @@ export const uploadCloudDocument = async (
   }
 
   if (options.bundle) parseCloudBundle(bytes);
-  const file = new File([bytes], options.bundle ? "artifact.planview" : basename(sourcePath), {
-    type: options.bundle ? "application/vnd.planview.bundle" : "text/html",
+  const file = new File([bytes], options.bundle ? "artifact.plansplease" : basename(sourcePath), {
+    type: options.bundle ? "application/vnd.plansplease.bundle" : "text/html",
     lastModified: openedStats.mtimeMs,
   });
   const candidateTitle = (options.title ?? basename(sourcePath).replace(/\.html$/i, ""))

@@ -1,5 +1,5 @@
 import type { ReadStream } from "node:fs";
-import { type DocumentId, validateDocumentId } from "@planview/core";
+import { type DocumentId, validateDocumentId } from "@plansplease/core";
 import { Data, Effect } from "effect";
 import type {
   DocumentFileFormat,

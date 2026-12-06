@@ -22,7 +22,7 @@ import {
 const objectId = "owner:3a8954ec-ac2f-4d30-8a6e-e0fbe12dc888";
 const key = `filesystem:${objectId}`;
 const localEnv = {
-  PLANVIEW_LOCAL: "true",
+  PLANSPLEASE_LOCAL: "true",
   SITE_URL: "http://127.0.0.1:3000",
   CONVEX_CLOUD_URL: "http://127.0.0.1:3210",
 };
@@ -30,7 +30,7 @@ const localEnv = {
 test("local auth and storage require an explicit flag, development, and both loopback origins", () => {
   assert.equal(isLocalDevelopment(localEnv), true);
   for (const env of [
-    { ...localEnv, PLANVIEW_LOCAL: undefined },
+    { ...localEnv, PLANSPLEASE_LOCAL: undefined },
     { ...localEnv, NODE_ENV: "production" },
     { ...localEnv, SITE_URL: "https://app.example" },
     { ...localEnv, CONVEX_CLOUD_URL: "https://cloud.convex.cloud" },
@@ -147,7 +147,7 @@ test("Convex accepts signed local locators only for their owner in local mode", 
       verifyUploadInput("other", { ...input, proof }),
       /Invalid document metadata/
     );
-    process.env["PLANVIEW_LOCAL"] = "false";
+    process.env["PLANSPLEASE_LOCAL"] = "false";
     await assert.rejects(
       verifyUploadInput("owner", { ...input, proof }),
       /Invalid document metadata/

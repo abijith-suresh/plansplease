@@ -1,5 +1,5 @@
 {
-  "name": "@abijith-suresh/planview",
+  "name": "@abijith-suresh/plansplease",
   "version": "0.1.7",
   "description": "Turn an HTML file into a durable, immutable localhost URL.",
   "type": "module",
@@ -27,16 +27,16 @@
     "README.md"
   ],
   "scripts": {
-    "build": "npm run build --workspace @planview/local && tsc --project tsconfig.json && node scripts/bundle.mjs && node scripts/make-executable.mjs dist/index.js && npm run build:manager",
+    "build": "npm run build --workspace @plansplease/local && tsc --project tsconfig.json && node scripts/bundle.mjs && node scripts/make-executable.mjs dist/index.js && npm run build:manager",
     "prepack": "npm run build",
-    "typecheck": "npm run build --workspace @planview/local && tsc --project tsconfig.json --noEmit && tsc --project ui/tsconfig.json",
+    "typecheck": "npm run build --workspace @plansplease/local && tsc --project tsconfig.json --noEmit && tsc --project ui/tsconfig.json",
     "test": "npm run build && npm run typecheck:test && node ../../scripts/node-test.mjs \"test/**/*.test.mts\"",
     "typecheck:test": "tsc --project tsconfig.test.json",
     "build:manager": "tsc --project ui/tsconfig.json && vite build --config ui/vite.config.ts"
   },
   "devDependencies": {
-    "@planview/core": "0.1.0",
-    "@planview/local": "0.1.0",
+    "@plansplease/core": "0.1.0",
+    "@plansplease/local": "0.1.0",
     "@types/node": "24.19.2",
     "esbuild": "0.28.2",
     "solid-js": "1.9.17",

@@ -1,6 +1,7 @@
 import type { DocumentStorageAdapter } from "./document-storage.js";
 import { documentPreviewResponse, localDocumentPreviewResponse } from "./document-preview.ts";
 import { isConvexConfigurationError } from "./convex-configuration-error.ts";
+import { isStoredCloudBundle } from "./cloud-bundle.ts";
 
 export type DocumentAccessRecord = Readonly<{
   readonly contentType: string;
@@ -53,7 +54,7 @@ export function createDocumentPreviewHandler<Client>(
         return new Response("Not found", { status: 404 });
       }
 
-      if (document.contentType === "application/vnd.planview.bundle") {
+      if (isStoredCloudBundle(document.contentType)) {
         if (!dependencies.bundlePreview) return new Response("Not found", { status: 404 });
         return dependencies.bundlePreview(params.id, document);
       }

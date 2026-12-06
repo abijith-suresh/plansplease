@@ -17,8 +17,7 @@ export type AppDataPaths = {
   readonly stagingDir: string;
 };
 
-const APP_DIRECTORY = "planview";
-const WINDOWS_APP_DIRECTORY = "Planview";
+const APP_DIRECTORY = "plansplease";
 const LOCAL_APP_DATA_KEY = "LOCALAPPDATA";
 const XDG_DATA_HOME_KEY = "XDG_DATA_HOME";
 export const DEFAULT_PROFILE_NAME = "default";
@@ -49,7 +48,7 @@ export const isValidProfileName = (value: string) => PROFILE_NAME_PATTERN.test(v
 export const validateProfileName = (value: string) => {
   if (!isValidProfileName(value)) {
     throw new Error(
-      "The Planview profile name must start with a lowercase letter or number and contain only lowercase letters, numbers, hyphens, and underscores (up to 32 characters)."
+      "The plansplease profile name must start with a lowercase letter or number and contain only lowercase letters, numbers, hyphens, and underscores (up to 32 characters)."
     );
   }
   return value;
@@ -78,12 +77,12 @@ const resolveAppDataRoot = ({ platform, env, homeDir }: AppDataPathDependencies)
     const localAppData = absoluteEnvironmentPath(env[LOCAL_APP_DATA_KEY], pathApi);
     return pathApi.join(
       localAppData ?? pathApi.join(absoluteHomeDir, "AppData", "Local"),
-      WINDOWS_APP_DIRECTORY
+      APP_DIRECTORY
     );
   }
 
   if (platform === "darwin") {
-    return pathApi.join(absoluteHomeDir, "Library", "Application Support", WINDOWS_APP_DIRECTORY);
+    return pathApi.join(absoluteHomeDir, "Library", "Application Support", APP_DIRECTORY);
   }
 
   const xdgDataHome = absoluteEnvironmentPath(env[XDG_DATA_HOME_KEY], pathApi);

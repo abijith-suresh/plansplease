@@ -1,5 +1,5 @@
 import { finished } from "node:stream/promises";
-import { validateDocumentId, V1_STORAGE_QUOTA_BYTES } from "@planview/core";
+import { validateDocumentId, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Data, Effect } from "effect";
 import { V1_RETENTION_MILLISECONDS } from "./cleanup.js";
 import { DocumentFileDeleteError, type DocumentFileStore } from "./document-files.js";

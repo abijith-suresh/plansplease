@@ -25,7 +25,7 @@ export interface DocumentStorageAdapter {
 
 export function isDocumentStorageConfigured() {
   return isLocalDevelopment(process.env)
-    ? Boolean(process.env["PLANVIEW_LOCAL_STORAGE_DIR"] && process.env["LOCAL_STORAGE_SECRET"])
+    ? Boolean(process.env["PLANSPLEASE_LOCAL_STORAGE_DIR"] && process.env["LOCAL_STORAGE_SECRET"])
     : Boolean(process.env["UPLOADTHING_TOKEN"]);
 }
 

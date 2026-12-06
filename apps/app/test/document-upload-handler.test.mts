@@ -1,6 +1,6 @@
 import { cloudBundleContentType, packCloudBundle } from "../src/lib/cloud-bundle.ts";
 import { ConvexError } from "convex/values";
-import { cloudDocumentMaxBytes } from "@planview/core/cloud-policy";
+import { cloudDocumentMaxBytes } from "@plansplease/core/cloud-policy";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -381,7 +381,7 @@ test("bundle multipart uploads validate before quota admission and preserve exac
   const response = await handler({
     request: createUploadRequest({
       files: [
-        new File([new Uint8Array(bytes)], "artifact.planview", { type: cloudBundleContentType }),
+        new File([new Uint8Array(bytes)], "artifact.plansplease", { type: cloudBundleContentType }),
       ],
     }),
   });
@@ -395,7 +395,7 @@ test("bundle multipart uploads validate before quota admission and preserve exac
     (
       await invalid.handler({
         request: createUploadRequest({
-          files: [new File(["invalid"], "artifact.planview", { type: cloudBundleContentType })],
+          files: [new File(["invalid"], "artifact.plansplease", { type: cloudBundleContentType })],
         }),
       })
     ).status,

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { watch, watchFile, unwatchFile } from "node:fs";
+import { existsSync, watch, watchFile, unwatchFile } from "node:fs";
 import { createServer } from "node:net";
 import {
   chmod,
@@ -19,7 +19,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const state = join(root, ".planview-local");
+export const state = join(root, ".plansplease-local");
 const backend = join(state, "backend");
 const envDirectory = join(state, "env");
 const deploymentFile = join(backend, "deployment.env");
@@ -47,7 +47,7 @@ export function localEnvironment(inherited, secrets) {
   const env = Object.fromEntries(
     Object.entries(inherited).filter(
       ([key]) =>
-        !/^(CONVEX_|VITE_|PUBLIC_|GITHUB_|UPLOADTHING_|BETTER_AUTH_|DOCUMENT_MUTATION_|CIMD_|MCP_|PLANVIEW_|LOCAL_STORAGE_|SITE_URL$|BASE_PATH$|PORT$|NODE_ENV$)/.test(
+        !/^(CONVEX_|VITE_|PUBLIC_|GITHUB_|UPLOADTHING_|BETTER_AUTH_|DOCUMENT_MUTATION_|CIMD_|MCP_|PLANSPLEASE_|LOCAL_STORAGE_|SITE_URL$|BASE_PATH$|PORT$|NODE_ENV$)/.test(
           key
         )
     )
@@ -57,9 +57,9 @@ export function localEnvironment(inherited, secrets) {
     ...secrets,
     NODE_ENV: "development",
     CONVEX_AGENT_MODE: "anonymous",
-    PLANVIEW_LOCAL: "true",
-    PLANVIEW_ENV_DIR: envDirectory,
-    PLANVIEW_LOCAL_STORAGE_DIR: join(state, "storage"),
+    PLANSPLEASE_LOCAL: "true",
+    PLANSPLEASE_ENV_DIR: envDirectory,
+    PLANSPLEASE_LOCAL_STORAGE_DIR: join(state, "storage"),
     SITE_URL: origin(ports.app),
     CONVEX_URL: origin(ports.convex),
     VITE_CONVEX_URL: origin(ports.convex),
@@ -87,7 +87,7 @@ const running = async () => {
     throw error;
   }
   if (!Number.isSafeInteger(pid) || pid <= 0)
-    throw new Error("Invalid local runner lock. Inspect .planview-local/runner.pid.");
+    throw new Error("Invalid local runner lock. Inspect .plansplease-local/runner.pid.");
   try {
     process.kill(pid, 0);
     return true;
@@ -98,6 +98,12 @@ const running = async () => {
 };
 
 async function checkState() {
+  const oldState = join(root, ".planview-local");
+  if (existsSync(oldState))
+    console.error(
+      "The old local workspace directory .planview-local is no longer used and can be deleted."
+    );
+
   try {
     const info = await lstat(state);
     if (
@@ -105,7 +111,7 @@ async function checkState() {
       info.isSymbolicLink() ||
       (await readFile(join(state, "kind"), "utf8")) !== marker
     )
-      throw new Error("Refusing to use an unrecognized .planview-local directory");
+      throw new Error("Refusing to use an unrecognized .plansplease-local directory");
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
     await mkdir(state, { mode: 0o700 });
@@ -305,7 +311,7 @@ async function prepare() {
   ]) {
     if (typeof secrets[name] !== "string" || !/^[a-f0-9]{96}$/.test(secrets[name]))
       throw new Error(
-        "Invalid generated local secrets. Restore .planview-local or explicitly reset it."
+        "Invalid generated local secrets. Restore .plansplease-local or explicitly reset it."
       );
   }
   await writeFile(
@@ -376,7 +382,7 @@ async function prepare() {
   const env = localEnvironment(process.env, secrets);
   const backendEnv = Object.fromEntries(
     [
-      "PLANVIEW_LOCAL",
+      "PLANSPLEASE_LOCAL",
       "SITE_URL",
       "BETTER_AUTH_SECRET",
       "DOCUMENT_MUTATION_SECRET",
@@ -418,7 +424,7 @@ export async function runLocal() {
     const npm = (label, args, cwd = root) =>
       start(label, process.execPath, [npmCli, ...args], cwd, env);
     await finished(
-      npm("build CLI", ["run", "build", "--workspace", "@abijith-suresh/planview"]),
+      npm("build CLI", ["run", "build", "--workspace", "@abijith-suresh/plansplease"]),
       "CLI build"
     );
     await finished(
@@ -476,7 +482,7 @@ export async function runLocal() {
       "run",
       "dev",
       "--workspace",
-      "@planview/app",
+      "@plansplease/app",
       "--",
       "--host",
       "127.0.0.1",
@@ -503,7 +509,7 @@ export async function runLocal() {
       "run",
       "dev",
       "--workspace",
-      "@planview/docs",
+      "@plansplease/docs",
       "--",
       "--ignore-lock",
       "--host",

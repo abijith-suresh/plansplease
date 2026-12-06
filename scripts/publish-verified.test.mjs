@@ -11,7 +11,7 @@ const script = fileURLToPath(new URL("./publish-verified.mjs", import.meta.url))
 const packageMetadata = JSON.parse(readFileSync(join(root, "apps/cli/package.json"), "utf8"));
 
 const withTarball = (environment, callback) => {
-  const directory = mkdtempSync(join(tmpdir(), "planview-publish-verified-"));
+  const directory = mkdtempSync(join(tmpdir(), "plansplease-publish-verified-"));
   const tarball = join(directory, "verified.tgz");
   writeFileSync(tarball, "not a real tarball; the publisher only checks the verified path");
   try {
@@ -25,7 +25,7 @@ const withTarball = (environment, callback) => {
 };
 
 test("scoped publishing is explicitly disabled by default", () => {
-  const result = withTarball({ PLANVIEW_NPM_PUBLISH: "disabled" }, (tarball, env) =>
+  const result = withTarball({ PLANSPLEASE_NPM_PUBLISH: "disabled" }, (tarball, env) =>
     spawnSync(process.execPath, [script, tarball], {
       cwd: root,
       env,
@@ -41,7 +41,7 @@ test("scoped publishing is explicitly disabled by default", () => {
 
 test("enabled publishing fails closed until npm authentication is configured", () => {
   const result = withTarball(
-    { PLANVIEW_NPM_PUBLISH: "enabled", PLANVIEW_NPM_REGISTRY: "https://registry.npmjs.org" },
+    { PLANSPLEASE_NPM_PUBLISH: "enabled", PLANSPLEASE_NPM_REGISTRY: "https://registry.npmjs.org" },
     (tarball, env) => {
       delete env.NPM_TOKEN;
       delete env.NODE_AUTH_TOKEN;
@@ -59,9 +59,9 @@ test("enabled publishing fails closed until npm authentication is configured", (
 
 test("enabled publishing fails closed until the registry is configured", () => {
   const result = withTarball(
-    { PLANVIEW_NPM_PUBLISH: "enabled", NPM_TOKEN: "test-only-token" },
+    { PLANSPLEASE_NPM_PUBLISH: "enabled", NPM_TOKEN: "test-only-token" },
     (tarball, env) => {
-      delete env.PLANVIEW_NPM_REGISTRY;
+      delete env.PLANSPLEASE_NPM_REGISTRY;
       return spawnSync(process.execPath, [script, tarball], {
         cwd: root,
         env,
@@ -71,5 +71,5 @@ test("enabled publishing fails closed until the registry is configured", () => {
   );
 
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /PLANVIEW_NPM_REGISTRY/);
+  assert.match(result.stderr, /PLANSPLEASE_NPM_REGISTRY/);
 });

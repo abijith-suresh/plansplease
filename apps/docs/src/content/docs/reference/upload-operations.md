@@ -26,11 +26,11 @@ After the existing HTML/bundle, title and 8 MiB checks, the server hashes the
 exact file bytes with SHA-256. The v1 fingerprint is SHA-256 of UTF-8 JSON:
 
 ```text
-["planview-upload-v1", trimmedTitle, contentType, byteLength, contentSha256]
+["plansplease-upload-v1", trimmedTitle, contentType, byteLength, contentSha256]
 ```
 
 The hash uses lowercase hexadecimal. Content type is `text/html` or
-`application/vnd.planview.bundle`. Bundle bytes include the encoded manifest.
+`application/vnd.plansplease.bundle`. Bundle bytes include the encoded manifest.
 Filenames and multipart encoding are excluded; changing either does not change
 an otherwise identical operation. Changing bytes, title or content type does.
 The server computes both hashes and signs the account, operation, fingerprint
@@ -117,7 +117,7 @@ without resending bytes. `not_found` is not a cancellation fence. Local success
 survives cloud refusal or uncertainty; local and cloud deletion stay independent.
 
 Before admission the CLI sends authenticated `GET /api/documents/upload` without
-an operation key and with `Planview-Upload-Protocol: 1`. A compatible server returns
+an operation key and with `Plansplease-Upload-Protocol: 1`. A compatible server returns
 `{version:1, accountId, origin, maxBytes:8388608, receipts:true}` from its configured
 origin. This discovery performs no admission. The CLI validates identity/protocol
 and uses the captured credential for subsequent requests, with redirects refused.

@@ -29,16 +29,16 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
     XDG_DATA_HOME: join(home, "data"),
     LOCALAPPDATA: join(home, "local"),
     NODE_ENV: "test",
-    PLANVIEW_DAEMON_STRICT_PORT: "false",
+    PLANSPLEASE_DAEMON_STRICT_PORT: "false",
   };
   for (const key of [
-    "PLANVIEW_APP_DATA_DIR",
-    "PLANVIEW_DATA_DIR",
-    "PLANVIEW_RUNTIME_DIR",
-    "PLANVIEW_PROFILE",
+    "PLANSPLEASE_APP_DATA_DIR",
+    "PLANSPLEASE_DATA_DIR",
+    "PLANSPLEASE_RUNTIME_DIR",
+    "PLANSPLEASE_PROFILE",
   ])
     delete env[key];
-  env.PLANVIEW_TEST_DAEMON_PORT = String(
+  env.PLANSPLEASE_TEST_DAEMON_PORT = String(
     await new Promise((accept, reject) => {
       const server = createServer();
       server.once("error", reject);
@@ -154,7 +154,7 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
       profile: "research",
       pid: process.pid,
       host: "127.0.0.1",
-      port: Number(env.PLANVIEW_TEST_DAEMON_PORT),
+      port: Number(env.PLANSPLEASE_TEST_DAEMON_PORT),
       secret: "x".repeat(43),
       startedAt: 1,
     };
@@ -304,16 +304,16 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
     assert.notEqual(secretA, secretB);
     assert.equal(
       (
-        await fetch(`http://127.0.0.1:${statusB.port}/__planview/usage`, {
-          headers: { "x-planview-secret": secretA },
+        await fetch(`http://127.0.0.1:${statusB.port}/__plansplease/usage`, {
+          headers: { "x-plansplease-secret": secretA },
         })
       ).status,
       401
     );
     assert.equal(
       (
-        await fetch(`http://127.0.0.1:${statusA.port}/__planview/usage`, {
-          headers: { "x-planview-secret": secretB },
+        await fetch(`http://127.0.0.1:${statusA.port}/__plansplease/usage`, {
+          headers: { "x-plansplease-secret": secretB },
         })
       ).status,
       401
@@ -398,7 +398,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
             run([
               "pack",
               "--workspace",
-              "@abijith-suresh/planview",
+              "@abijith-suresh/plansplease",
               "--ignore-scripts",
               "--pack-destination",
               workspace,
@@ -414,7 +414,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       installed: join(
         prefix,
         process.platform === "win32" ? "node_modules" : "lib/node_modules",
-        "@abijith-suresh/planview/dist/index.js"
+        "@abijith-suresh/plansplease/dist/index.js"
       ),
       workspace,
     });

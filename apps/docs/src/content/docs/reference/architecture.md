@@ -11,21 +11,20 @@ description: The boundaries between applications, local packages, authentication
 | `apps/docs` | Static Astro + Starlight guides and search |
 | `apps/cli` | The `plansplease` command and bundled local runtime |
 
-Site and docs have independent builds and deployments. They link to the app;
-they do not host its sessions or import its server implementation. The public
-product is named plansplease while repository and package identifiers stay planview.
+Site and docs have independent builds and deployments. They link to the app's
+public origin. The app owns its sessions and server implementation.
 
 ## Local packages
 
-The CLI calls `@planview/local`, which coordinates publication and daemon
+The CLI calls `@plansplease/local`, which coordinates publication and daemon
 lifecycle through typed Effect operations.
 
 | Package | Owns |
 | --- | --- |
-| `@planview/core` | Document IDs, paths, validation, bundle format, fixed local policy |
-| `@planview/local` | Local application API and preparing file/folder snapshots |
-| `@planview/daemon` | Detached loopback process, authenticated lifecycle management, HTTP delivery |
-| `@planview/storage` | SQLite metadata, immutable files, publication staging/finalization |
+| `@plansplease/core` | Document IDs, paths, validation, bundle format, fixed local policy |
+| `@plansplease/local` | Local application API and preparing file/folder snapshots |
+| `@plansplease/daemon` | Detached loopback process, authenticated lifecycle management, HTTP delivery |
+| `@plansplease/storage` | SQLite metadata, immutable files, publication staging/finalization |
 
 Storage does not own URLs or HTTP behavior. Core performs no filesystem or cloud
 I/O; its narrow defaults read platform paths and generate IDs. The public CLI

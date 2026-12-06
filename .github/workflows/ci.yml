@@ -164,11 +164,11 @@ jobs:
           npm exec -- biome format apps/cli packages scripts package.json tsconfig*.json biome.json
           npm exec -- biome lint apps/cli packages scripts package.json tsconfig*.json biome.json
       - name: Typecheck CLI and packages
-        run: npm run typecheck --workspace @abijith-suresh/planview --workspace ./packages
+        run: npm run typecheck --workspace @abijith-suresh/plansplease --workspace ./packages
       - name: Test shared tooling
         run: node scripts/node-test.mjs 'scripts/**/*.test.mjs'
       - name: Test CLI and packages
-        run: npm test --workspace @abijith-suresh/planview --workspace ./packages
+        run: npm test --workspace @abijith-suresh/plansplease --workspace ./packages
       - name: Build CLI and check package contents
         run: npm run pack:check
 
@@ -188,7 +188,7 @@ jobs:
         run: node scripts/cross-platform-smoke.mjs
       - name: Test installed sharing with daemon and production protocol fixtures
         env:
-          PLANVIEW_TEST_PACK_BUILT: "1"
+          PLANSPLEASE_TEST_PACK_BUILT: "1"
         run: npm run test:upload:installed
       - name: Test cloud CLI flow
         run: node --test apps/cli/test/cloud.test.mts
@@ -217,12 +217,12 @@ jobs:
       - *install
       - &build
         name: Build CLI
-        run: npm run build --workspace @abijith-suresh/planview
+        run: npm run build --workspace @abijith-suresh/plansplease
       - &pack
         name: Create CLI tarball from the build
         id: pack
         run: |
-          npm pack --ignore-scripts --workspace @abijith-suresh/planview --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/pack.json"
+          npm pack --ignore-scripts --workspace @abijith-suresh/plansplease --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/pack.json"
           tarball="$(node --input-type=module -e '
             import { readFileSync } from "node:fs";
             import { npmPackFilename } from "./scripts/npm-pack-result.mjs";
@@ -275,18 +275,18 @@ jobs:
           npm install --global npm@11
           test "$(node --version)" = v24.19.0
           [[ "$(npm --version)" == 11.* ]]
-          install_dir="$RUNNER_TEMP/planview-smoke"
+          install_dir="$RUNNER_TEMP/plansplease-smoke"
           cd "$RUNNER_TEMP"
           npm install --global --prefix "$install_dir" --ignore-scripts "$TARBALL"
           "$install_dir/bin/plansplease" --help
           "$install_dir/bin/plansplease" --version
       - name: Test skill installation
         run: |
-          skills_project="$RUNNER_TEMP/planview-skills-project"
+          skills_project="$RUNNER_TEMP/plansplease-skills-project"
           mkdir -p "$skills_project"
           cd "$skills_project"
           DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx --yes skills add "$GITHUB_WORKSPACE/apps/cli/skills" -a codex -y --copy
-          test -f "$skills_project/.agents/skills/planview/SKILL.md"
+          test -f "$skills_project/.agents/skills/plansplease/SKILL.md"
           test -f "$skills_project/.agents/skills/create-html/SKILL.md"
           test -f "$skills_project/.agents/skills/create-html/references/browser-native-patterns.md"
 
@@ -309,9 +309,9 @@ jobs:
         run: |
           npm exec -- biome format apps/app
           npm exec -- biome lint apps/app
-          npm run typecheck --workspace @planview/app
-          npm test --workspace @planview/app
-          npm run build --workspace @planview/app
+          npm run typecheck --workspace @plansplease/app
+          npm test --workspace @plansplease/app
+          npm run build --workspace @plansplease/app
 
   site-checks:
     name: site-checks
@@ -330,9 +330,9 @@ jobs:
         run: |
           npm exec -- biome format apps/site
           npm exec -- biome lint apps/site
-          npm run typecheck --workspace @planview/site
-          npm test --workspace @planview/site
-          npm run build --workspace @planview/site
+          npm run typecheck --workspace @plansplease/site
+          npm test --workspace @plansplease/site
+          npm run build --workspace @plansplease/site
 
   docs-checks:
     name: docs-checks
@@ -351,9 +351,9 @@ jobs:
         run: |
           npm exec -- biome format apps/docs
           npm exec -- biome lint apps/docs
-          npm run typecheck --workspace @planview/docs
-          npm test --workspace @planview/docs
-          npm run build --workspace @planview/docs
+          npm run typecheck --workspace @plansplease/docs
+          npm test --workspace @plansplease/docs
+          npm run build --workspace @plansplease/docs
 
   # The shared gate rejects skipped dependencies. These jobs verify that
   # each required check either succeeded or was skipped according to its condition.

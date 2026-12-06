@@ -1,12 +1,12 @@
 import { retentionFromPayload } from "./snapshot-response.js";
-import { validateDocumentId } from "@planview/core";
+import { validateDocumentId } from "@plansplease/core";
 import {
   parseShareAttempt,
   validateSnapshotSelection,
   SHARE_INSPECTION_LIMIT,
   type SharePrepared,
   type ShareInspection,
-} from "@planview/storage";
+} from "@plansplease/storage";
 const record = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("Invalid daemon share response.");

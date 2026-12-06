@@ -12,7 +12,7 @@ const base = normalizeBasePath(process.env["BASE_PATH"]);
 const environment = {
   ...loadEnv(
     process.env["NODE_ENV"] ?? "production",
-    process.env["PLANVIEW_ENV_DIR"] ?? process.cwd(),
+    process.env["PLANSPLEASE_ENV_DIR"] ?? process.cwd(),
     "PUBLIC_"
   ),
   ...process.env,
@@ -20,7 +20,7 @@ const environment = {
 
 export default defineConfig({
   output: "static",
-  vite: { envDir: process.env["PLANVIEW_ENV_DIR"] ?? process.cwd() },
+  vite: { envDir: process.env["PLANSPLEASE_ENV_DIR"] ?? process.cwd() },
   site: readSiteOrigin(environment["PUBLIC_SITE_URL"]),
   base,
 });

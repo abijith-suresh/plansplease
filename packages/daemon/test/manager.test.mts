@@ -6,13 +6,13 @@ import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { Effect } from "effect";
-import { BUNDLE_MAGIC_BYTES } from "@planview/core";
+import { BUNDLE_MAGIC_BYTES } from "@plansplease/core";
 import {
   openStorage,
   openDocumentFileStore,
   createDocumentPublicationCoordinator,
   createSnapshotManagement,
-} from "@planview/storage";
+} from "@plansplease/storage";
 import { createDaemonApplication } from "../dist/application.js";
 import { openManager, MANAGER_CODE_TTL_MS, MANAGER_SESSION_TTL_MS } from "../dist/manager.js";
 import { createOperationGate } from "../dist/operation-gate.js";
@@ -28,7 +28,7 @@ const fixture = async (
     clock: (delta: number) => void;
   }) => Promise<void>
 ) => {
-  const directory = await mkdtemp(join(tmpdir(), "planview-manager-test-"));
+  const directory = await mkdtemp(join(tmpdir(), "plansplease-manager-test-"));
   await mkdir(join(directory, "assets"));
   await writeFile(
     join(directory, "index.html"),
@@ -122,7 +122,7 @@ test("manager shell is public but data requires an independent one-use session w
           method: "POST",
           headers: {
             Origin: origin,
-            Cookie: `planview=${token}`,
+            Cookie: `plansplease=${token}`,
             "Content-Type": "application/json",
           },
           body: "{}",
@@ -240,7 +240,7 @@ test("bounded HTML import uses exact immutable publication bytes, remains off th
         Origin: origin,
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/octet-stream",
-        "x-planview-filename": "report.html",
+        "x-plansplease-filename": "report.html",
       },
       body: original,
     });
@@ -262,7 +262,7 @@ test("bounded HTML import uses exact immutable publication bytes, remains off th
             Origin: origin,
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/octet-stream",
-            "x-planview-filename": "..%2Foutside.html",
+            "x-plansplease-filename": "..%2Foutside.html",
           },
           body: original,
         })
@@ -277,7 +277,7 @@ test("bounded HTML import uses exact immutable publication bytes, remains off th
             Origin: origin,
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/octet-stream",
-            "x-planview-filename": "bundle.html",
+            "x-plansplease-filename": "bundle.html",
           },
           body: Buffer.from(BUNDLE_MAGIC_BYTES),
         })
@@ -313,7 +313,7 @@ test("manager enforces raw and JSON request byte limits before publication", () 
         Origin: origin,
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/octet-stream",
-        "x-planview-filename": "large.html",
+        "x-plansplease-filename": "large.html",
       },
       body: Buffer.alloc(10 * 1024 * 1024 + 1, 60),
     });

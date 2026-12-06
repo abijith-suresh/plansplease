@@ -4,14 +4,14 @@ import { convertToTSX } from "@astrojs/compiler/sync";
 import ts from "typescript";
 
 const allowedDependencies = new Map([
-  ["@planview/core", []],
-  ["@planview/storage", ["@planview/core"]],
-  ["@planview/daemon", ["@planview/core", "@planview/storage"]],
-  ["@planview/local", ["@planview/core", "@planview/storage", "@planview/daemon"]],
-  ["@abijith-suresh/planview", ["@planview/core", "@planview/local"]],
-  ["@planview/app", ["@planview/core"]],
-  ["@planview/site", []],
-  ["@planview/docs", []],
+  ["@plansplease/core", []],
+  ["@plansplease/storage", ["@plansplease/core"]],
+  ["@plansplease/daemon", ["@plansplease/core", "@plansplease/storage"]],
+  ["@plansplease/local", ["@plansplease/core", "@plansplease/storage", "@plansplease/daemon"]],
+  ["@abijith-suresh/plansplease", ["@plansplease/core", "@plansplease/local"]],
+  ["@plansplease/app", ["@plansplease/core"]],
+  ["@plansplease/site", []],
+  ["@plansplease/docs", []],
 ]);
 const dependencyFields = [
   "dependencies",

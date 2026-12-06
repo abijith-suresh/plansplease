@@ -1,5 +1,5 @@
-import { isValidDocumentId } from "@planview/core";
-import type { LocalApplication, LocalDaemonStatus } from "@planview/local";
+import { isValidDocumentId } from "@plansplease/core";
+import type { LocalApplication, LocalDaemonStatus } from "@plansplease/local";
 import { Effect } from "effect";
 import { parseOptions } from "../arguments.js";
 import { formatHelp, type Command, type HelpTopic } from "../help.js";

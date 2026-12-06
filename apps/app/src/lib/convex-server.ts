@@ -25,7 +25,7 @@ export async function getAuthedConvexClient(request: Request) {
 
   // CLI credentials are accepted only by the upload route. They must never
   // become a Better Auth session or a Convex JWT on other app routes.
-  if (/^Bearer\s+planview_cli_/i.test(request.headers.get("authorization") ?? "")) {
+  if (/^Bearer\s+plansplease_cli_/i.test(request.headers.get("authorization") ?? "")) {
     return { client: getUnauthedConvexClient(), token: null };
   }
 

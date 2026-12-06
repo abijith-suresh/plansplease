@@ -36,7 +36,7 @@ const runCommand = (command, args, environment) => {
   }
 };
 
-const isolatedHome = mkdtempSync(join(tmpdir(), "planview-release-home-"));
+const isolatedHome = mkdtempSync(join(tmpdir(), "plansplease-release-home-"));
 const safeEnvironment = {
   ...withoutCredentials(inheritedEnvironment),
   HOME: isolatedHome,

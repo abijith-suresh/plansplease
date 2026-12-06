@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Readable } from "node:stream";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { formatHelp, main, openUrl } from "../dist/index.js";
 
@@ -43,10 +43,21 @@ type PipedChild = ChildProcessByStdio<null, Readable, Readable>;
 const removeFixture = (path: string): Promise<void> =>
   rm(path, { force: true, recursive: true, maxRetries: 10, retryDelay: 50 });
 
+const homeEnvironment = (home: string) => ({
+  ...process.env,
+  HOME: home,
+  USERPROFILE: home,
+  LOCALAPPDATA: join(home, "AppData", "Local"),
+  XDG_DATA_HOME: join(home, ".local", "share"),
+});
+
+const testHome = mkdtempSync(join(tmpdir(), "plansplease-cli-test-"));
+after(() => removeFixture(testHome));
+
 const temporaryBundleDirectories = () =>
   new Set(
     readdirSync(tmpdir(), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name.startsWith("planview-bundle-"))
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith("plansplease-bundle-"))
       .map((entry) => entry.name)
   );
 
@@ -99,6 +110,7 @@ const waitForExit = (child: ChildProcess, timeout = 10_000): Promise<ChildExit> 
 const execute = (...args: string[]) =>
   spawnSync(process.execPath, [cli, ...args], {
     encoding: "utf8",
+    env: homeEnvironment(testHome),
   });
 
 const readDocumentMetadata = (database: DatabaseSync, id: string): DocumentMetadata | undefined => {
@@ -223,7 +235,7 @@ test("browser opening uses the platform launcher", async () => {
 
 test("the public declaration does not reference private workspace packages", () => {
   const declaration = readFileSync(resolve(packageRoot, "dist/index.d.ts"), "utf8");
-  assert.doesNotMatch(declaration, /@planview\//);
+  assert.doesNotMatch(declaration, /@plansplease\//);
 });
 
 test("--version and -v follow the Changesets-managed package version", () => {
@@ -251,6 +263,43 @@ test("programmatic help and version output await asynchronous writers", async ()
   const versionOutput = outputs[1];
   assert.ok(versionOutput);
   assert.match(versionOutput, /^plansplease \d+\.\d+\.\d+\n$/);
+});
+
+test("the CLI reports the previous data directory once on stderr", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "plansplease-old-data-test-"));
+  t.after(() => removeFixture(home));
+  const env = homeEnvironment(home);
+  const previousData =
+    process.platform === "win32"
+      ? join(env.LOCALAPPDATA, "Planview")
+      : process.platform === "darwin"
+        ? join(home, "Library", "Application Support", "Planview")
+        : join(env.XDG_DATA_HOME, "planview");
+  mkdirSync(previousData, { recursive: true });
+  const result = spawnSync(process.execPath, [cli, "--version"], {
+    encoding: "utf8",
+    env,
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, `plansplease ${packageJson.version}\n`);
+  const notice = `The old default data directory ${JSON.stringify(previousData)} is no longer used and can be deleted.`;
+  assert.equal(result.stderr, `${notice}\n`);
+  assert.ok(existsSync(previousData));
+
+  const error = spawnSync(process.execPath, [cli, "publish", "--json", "--unknown"], {
+    encoding: "utf8",
+    env,
+  });
+  assert.equal(error.status, 1);
+  assert.deepEqual(JSON.parse(error.stderr), {
+    error: {
+      code: "UnknownOptionError",
+      message: "Unknown option: --unknown",
+      option: "--unknown",
+    },
+    notice,
+  });
 });
 
 test("unknown options fail with a useful error", () => {
@@ -332,7 +381,7 @@ test("importing the entrypoint does not execute the command", () => {
 test("a starter crash after daemon lock adoption does not strand lifecycle commands", async () => {
   const { runtimeDir, environment, executeInFixture, cleanup } = await createLocalFixture(
     "daemon-adoption",
-    { PLANVIEW_TEST_DAEMON_ADOPTION_PAUSE_MS: "2000" }
+    { PLANSPLEASE_TEST_DAEMON_ADOPTION_PAUSE_MS: "2000" }
   );
   const starter = spawn(process.execPath, [cli, "start"], {
     env: environment,
@@ -369,18 +418,16 @@ test("a starter crash after daemon lock adoption does not strand lifecycle comma
 });
 
 test("profiles run side by side, keep separate documents, and return their actual ports", async () => {
-  const home = mkdtempSync(join(tmpdir(), "planview-profile-cli-test-"));
+  const home = mkdtempSync(join(tmpdir(), "plansplease-profile-cli-test-"));
   const dataHome = join(home, "data");
   const environment: NodeJS.ProcessEnv = {
-    ...process.env,
-    HOME: home,
-    USERPROFILE: home,
+    ...homeEnvironment(home),
     XDG_DATA_HOME: dataHome,
     NODE_ENV: "production",
   };
-  delete environment["PLANVIEW_APP_DATA_DIR"];
-  delete environment["PLANVIEW_RUNTIME_DIR"];
-  delete environment["PLANVIEW_TEST_DAEMON_PORT"];
+  delete environment["PLANSPLEASE_APP_DATA_DIR"];
+  delete environment["PLANSPLEASE_RUNTIME_DIR"];
+  delete environment["PLANSPLEASE_TEST_DAEMON_PORT"];
   const executeInHome = (...args: string[]) =>
     spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: environment });
   const devSource = join(home, "dev.html");
@@ -405,11 +452,11 @@ test("profiles run side by side, keep separate documents, and return their actua
 
     assert.notEqual(devDocument.url, workDocument.url);
     assert.equal(
-      existsSync(join(dataHome, "planview", "profiles", "dev", "metadata.sqlite")),
+      existsSync(join(dataHome, "plansplease", "profiles", "dev", "metadata.sqlite")),
       true
     );
     assert.equal(
-      existsSync(join(dataHome, "planview", "profiles", "work", "metadata.sqlite")),
+      existsSync(join(dataHome, "plansplease", "profiles", "work", "metadata.sqlite")),
       true
     );
 
@@ -456,15 +503,15 @@ const freePort = (): Promise<number> =>
 
 const createLocalFixture = async (name: string, overrides: NodeJS.ProcessEnv = {}) => {
   const port = await freePort();
-  const runtimeRoot = mkdtempSync(join(tmpdir(), `planview-${name}-test-`));
+  const runtimeRoot = mkdtempSync(join(tmpdir(), `plansplease-${name}-test-`));
   const appDataDir = join(runtimeRoot, "data");
   const runtimeDir = join(appDataDir, "runtime");
   const environment: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...homeEnvironment(runtimeRoot),
     NODE_ENV: "test",
-    PLANVIEW_APP_DATA_DIR: appDataDir,
-    PLANVIEW_RUNTIME_DIR: runtimeDir,
-    PLANVIEW_TEST_DAEMON_PORT: String(port),
+    PLANSPLEASE_APP_DATA_DIR: appDataDir,
+    PLANSPLEASE_RUNTIME_DIR: runtimeDir,
+    PLANSPLEASE_TEST_DAEMON_PORT: String(port),
     ...overrides,
   };
   const executeInFixture = (...args: string[]) =>
@@ -558,7 +605,7 @@ test("publish validates before startup and preserves the source file", async (t)
 });
 
 test("publish removes a prepared page bundle when daemon startup fails", async () => {
-  const runtimeRoot = mkdtempSync(join(tmpdir(), "planview-publish-cleanup-test-"));
+  const runtimeRoot = mkdtempSync(join(tmpdir(), "plansplease-publish-cleanup-test-"));
   const site = join(runtimeRoot, "site");
   mkdirSync(site);
   writeFileSync(join(site, "index.html"), "<h1>blocked</h1>");
@@ -571,11 +618,11 @@ test("publish removes a prepared page bundle when daemon startup fails", async (
   const address = blocker.address();
   assert.ok(address !== null && typeof address !== "string");
   const environment = {
-    ...process.env,
+    ...homeEnvironment(runtimeRoot),
     NODE_ENV: "test",
-    PLANVIEW_APP_DATA_DIR: join(runtimeRoot, "data"),
-    PLANVIEW_RUNTIME_DIR: join(runtimeRoot, "data", "runtime"),
-    PLANVIEW_TEST_DAEMON_PORT: String(address.port),
+    PLANSPLEASE_APP_DATA_DIR: join(runtimeRoot, "data"),
+    PLANSPLEASE_RUNTIME_DIR: join(runtimeRoot, "data", "runtime"),
+    PLANSPLEASE_TEST_DAEMON_PORT: String(address.port),
   };
   const before = temporaryBundleDirectories();
 
@@ -599,7 +646,7 @@ test("publish removes a prepared page bundle when daemon startup fails", async (
 
 test("publish budgets a slow maximum-size publication before returning its committed URL", async () => {
   const { runtimeRoot, port, environment, cleanup } = await createLocalFixture("publish-timeout", {
-    PLANVIEW_TEST_DAEMON_PUBLISH_PAUSE_MS: "1500",
+    PLANSPLEASE_TEST_DAEMON_PUBLISH_PAUSE_MS: "1500",
   });
   const sourcePath = join(runtimeRoot, "slow.html");
   writeFileSync(sourcePath, Buffer.alloc(10 * 1024 * 1024, 0x61));
@@ -673,7 +720,7 @@ test("publish starts or reuses the daemon, serves raw immutable HTML, and record
     assert.match(method.headers.get("content-type") ?? "", /^text\/html/);
     assert.match(await method.text(), /<h1>Method not allowed<\/h1>/);
 
-    const unauthorized = await fetch(`http://127.0.0.1:${port}/__planview/publish`, {
+    const unauthorized = await fetch(`http://127.0.0.1:${port}/__plansplease/publish`, {
       method: "POST",
       body: JSON.stringify({ sourcePath }),
     });
@@ -936,7 +983,7 @@ test("clean uses the authenticated daemon policy and startup reconciliation", as
     database = undefined;
 
     const descriptor = JSON.parse(readFileSync(join(runtimeDir, "daemon.json"), "utf8"));
-    const unauthorized = await fetch(`http://127.0.0.1:${port}/__planview/clean`, {
+    const unauthorized = await fetch(`http://127.0.0.1:${port}/__plansplease/clean`, {
       method: "POST",
     });
     assert.equal(unauthorized.status, 401);
@@ -1006,15 +1053,15 @@ test("inventory CLI validates input before starting and deletes only a listed ge
     assert.equal(usage.status, 0, usage.stderr);
     assert.equal(JSON.parse(usage.stdout).bytes, original.byteLength + 4096);
     for (const path of ["snapshots", "usage", "delete"]) {
-      const response = await fetch(`http://127.0.0.1:${port}/__planview/${path}`, {
+      const response = await fetch(`http://127.0.0.1:${port}/__plansplease/${path}`, {
         method: path === "delete" ? "POST" : "GET",
       });
       assert.equal(response.status, 401);
     }
     const { secret } = JSON.parse(readFileSync(join(runtimeDir, "daemon.json"), "utf8"));
     for (const query of ["limit=101", "limit=0", "after=bad", "limit=1&limit=2", "unexpected=1"]) {
-      const response = await fetch(`http://127.0.0.1:${port}/__planview/snapshots?${query}`, {
-        headers: { "x-planview-secret": secret },
+      const response = await fetch(`http://127.0.0.1:${port}/__plansplease/snapshots?${query}`, {
+        headers: { "x-plansplease-secret": secret },
       });
       assert.equal(response.status, 400);
     }
@@ -1024,9 +1071,9 @@ test("inventory CLI validates input before starting and deletes only a listed ge
       JSON.stringify({ id, generation: snapshots[0].generation, extra: true }),
       "x".repeat(17 * 1024),
     ]) {
-      const response = await fetch(`http://127.0.0.1:${port}/__planview/delete`, {
+      const response = await fetch(`http://127.0.0.1:${port}/__plansplease/delete`, {
         method: "POST",
-        headers: { "x-planview-secret": secret, "content-type": "application/json" },
+        headers: { "x-plansplease-secret": secret, "content-type": "application/json" },
         body,
       });
       assert.equal(response.status, 400);
@@ -1084,7 +1131,7 @@ test("ui help and malformed options leave both listeners stopped", async () => {
 test("build-info is bounded offline identity without resolving profile paths", () => {
   const result = spawnSync(process.execPath, [cli, "build-info", "--json"], {
     encoding: "utf8",
-    env: { ...process.env, PLANVIEW_APP_DATA_DIR: "invalid-relative-home" },
+    env: { ...homeEnvironment(testHome), PLANSPLEASE_APP_DATA_DIR: "invalid-relative-home" },
   });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), {

@@ -124,7 +124,7 @@ test("existing and pending-deletion bytes count, and other owners remain indepen
 test("commit exchanges one reservation for metadata and ambiguous success remains safe", async () =>
   withQuota(async () => {
     const database = memoryDatabase();
-    const request = await input("new", 100, "owner-a", "application/vnd.planview.bundle");
+    const request = await input("new", 100, "owner-a", "application/vnd.plansplease.bundle");
     await assert.rejects(
       database.transaction((ctx) => createForOwner(ctx, request.ownerId, request)),
       /reservation/

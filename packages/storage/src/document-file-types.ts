@@ -1,5 +1,5 @@
 import type { ReadStream, Stats } from "node:fs";
-import type { BundleManifest } from "@planview/core";
+import type { BundleManifest } from "@plansplease/core";
 import { Data } from "effect";
 
 export type DocumentFileStoreOptions = {

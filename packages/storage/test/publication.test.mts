@@ -3,8 +3,8 @@ import { renameSync } from "node:fs";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { DocumentId } from "@planview/core";
-import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@planview/core";
+import type { DocumentId } from "@plansplease/core";
+import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Effect } from "effect";
 import type {
   DocumentFileStore,
@@ -51,7 +51,7 @@ type CoordinatorOverrides = Partial<
 const withEnvironment = <T,>(
   callback: (environment: StorageTestEnvironment) => T | PromiseLike<T>,
   storeOptions: StorageTestStoreOptions = {}
-): Promise<T> => withStorageTestEnvironment("planview-publication-", callback, storeOptions);
+): Promise<T> => withStorageTestEnvironment("plansplease-publication-", callback, storeOptions);
 
 const coordinator = (
   documentFileStore: DocumentFileStore,
@@ -748,7 +748,7 @@ test("bounds repeated collisions and leaves no staged state", () =>
     }
   ));
 
-test("concurrent Planview publications keep compensation invocation-local", async () =>
+test("concurrent plansplease publications keep compensation invocation-local", async () =>
   withEnvironment(async ({ directory, documentFileStore, metadataStore, documentsDir }) => {
     const firstSource = join(directory, "first-fault.html");
     const secondSource = join(directory, "second-survivor.html");

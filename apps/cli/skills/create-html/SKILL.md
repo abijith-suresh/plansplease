@@ -2,7 +2,7 @@
 name: create-html
 description: Create accessible, self-contained HTML with browser-native platform patterns and progressive enhancement.
 metadata:
-  author: planview
+  author: plansplease
   version: "0.1"
 ---
 

@@ -1,9 +1,9 @@
-import type { BuildIdentity } from "@planview/core";
+import type { BuildIdentity } from "@plansplease/core";
 import type { createDaemonSharing } from "./sharing.js";
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
-import { DEFAULT_PROFILE_NAME, validateDocumentId, type DocumentId } from "@planview/core";
+import { DEFAULT_PROFILE_NAME, validateDocumentId, type DocumentId } from "@plansplease/core";
 import {
   validateSnapshotListOptions,
   validateSnapshotSelection,
@@ -12,7 +12,7 @@ import {
   type DocumentCleanupResult,
   type DocumentPublicationCoordinator,
   type MetadataStore,
-} from "@planview/storage";
+} from "@plansplease/storage";
 import { Effect } from "effect";
 import {
   DAEMON_HOST,
@@ -25,20 +25,20 @@ import type { DaemonHttpRequestHandler } from "./http-server.js";
 import type { DaemonApplication } from "./application.js";
 import type { ManagerLaunch } from "./manager.js";
 
-export const DAEMON_SECRET_HEADER = "x-planview-secret";
-export const DAEMON_READY_PATH = "/__planview/ready";
-export const DAEMON_STARTUP_ACK_PATH = "/__planview/startup-ack";
-export const DAEMON_STATUS_PATH = "/__planview/status";
-export const DAEMON_SHUTDOWN_PATH = "/__planview/shutdown";
-export const DAEMON_PUBLISH_PATH = "/__planview/publish";
-export const DAEMON_INVENTORY_PATH = "/__planview/snapshots";
-export const DAEMON_USAGE_PATH = "/__planview/usage";
-export const DAEMON_PIN_PATH = "/__planview/pin";
-export const DAEMON_UNPIN_PATH = "/__planview/unpin";
-export const DAEMON_DELETE_PATH = "/__planview/delete";
-export const DAEMON_SHARE_PATH = "/__planview/share";
-export const DAEMON_MANAGER_PATH = "/__planview/manager";
-export const DAEMON_CLEAN_PATH = "/__planview/clean";
+export const DAEMON_SECRET_HEADER = "x-plansplease-secret";
+export const DAEMON_READY_PATH = "/__plansplease/ready";
+export const DAEMON_STARTUP_ACK_PATH = "/__plansplease/startup-ack";
+export const DAEMON_STATUS_PATH = "/__plansplease/status";
+export const DAEMON_SHUTDOWN_PATH = "/__plansplease/shutdown";
+export const DAEMON_PUBLISH_PATH = "/__plansplease/publish";
+export const DAEMON_INVENTORY_PATH = "/__plansplease/snapshots";
+export const DAEMON_USAGE_PATH = "/__plansplease/usage";
+export const DAEMON_PIN_PATH = "/__plansplease/pin";
+export const DAEMON_UNPIN_PATH = "/__plansplease/unpin";
+export const DAEMON_DELETE_PATH = "/__plansplease/delete";
+export const DAEMON_SHARE_PATH = "/__plansplease/share";
+export const DAEMON_MANAGER_PATH = "/__plansplease/manager";
+export const DAEMON_CLEAN_PATH = "/__plansplease/clean";
 /** Slow consumers are allowed to backpressure, but not to remain completely idle forever. */
 export const DAEMON_DOCUMENT_READ_IDLE_TIMEOUT_MS = 30_000;
 /** An absolute bound prevents a peer from retaining a read lease indefinitely. */
@@ -276,7 +276,7 @@ const handlePublishedDocument = async (
     response(
       res,
       404,
-      htmlError(404, "Not found", "That Planview document does not exist."),
+      htmlError(404, "Not found", "That plansplease document does not exist."),
       "text/html"
     );
     permit.release();
@@ -302,7 +302,7 @@ const handlePublishedDocument = async (
     response(
       res,
       404,
-      htmlError(404, "Not found", "That Planview document does not exist."),
+      htmlError(404, "Not found", "That plansplease document does not exist."),
       "text/html"
     );
     permit.release();
@@ -424,7 +424,7 @@ const handleRequest = async (
     response(
       res,
       404,
-      htmlError(404, "Not found", "That Planview document does not exist."),
+      htmlError(404, "Not found", "That plansplease document does not exist."),
       "text/html"
     );
     return;
@@ -436,7 +436,7 @@ const handleRequest = async (
   }
 
   // Management routes are an exact set. Do this check before the public
-  // single-segment route so a valid document id such as __planview_________x
+  // single-segment route so a valid document id such as __plansplease_______x
   // remains public without weakening authentication on management endpoints.
   const privatePath = PRIVATE_MANAGEMENT_PATHS.has(url);
   if (!privatePath) {
@@ -454,7 +454,7 @@ const handleRequest = async (
           response(
             res,
             404,
-            htmlError(404, "Not found", "That Planview document does not exist."),
+            htmlError(404, "Not found", "That plansplease document does not exist."),
             "text/html"
           );
           return;
@@ -480,7 +480,7 @@ const handleRequest = async (
               response(
                 res,
                 404,
-                htmlError(404, "Not found", "That Planview document does not exist."),
+                htmlError(404, "Not found", "That plansplease document does not exist."),
                 "text/html"
               );
               return;
@@ -538,7 +538,7 @@ const handleRequest = async (
         response(
           res,
           405,
-          htmlError(405, "Method not allowed", "Planview documents are retrieved with GET."),
+          htmlError(405, "Method not allowed", "plansplease documents are retrieved with GET."),
           "text/html"
         );
       }
@@ -550,7 +550,7 @@ const handleRequest = async (
     response(
       res,
       isReady() ? 200 : 503,
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Planview daemon</title></head><body><h1>Planview daemon running</h1><p>Listening on ${descriptor.host}:${descriptor.port}.</p></body></html>`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>plansplease daemon</title></head><body><h1>plansplease daemon running</h1><p>Listening on ${descriptor.host}:${descriptor.port}.</p></body></html>`,
       "text/html"
     );
     return;
@@ -560,7 +560,7 @@ const handleRequest = async (
     response(
       res,
       404,
-      htmlError(404, "Not found", "That Planview document does not exist."),
+      htmlError(404, "Not found", "That plansplease document does not exist."),
       "text/html"
     );
     return;

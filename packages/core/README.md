@@ -1,4 +1,4 @@
-# @planview/core
+# @plansplease/core
 
 Private pure policy and validation primitives shared by the CLI, local runtime,
 and app. Core resolves application-data paths and validates document IDs, source

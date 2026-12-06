@@ -186,9 +186,10 @@ type JsonErrorDetails = {
   operation?: string;
 };
 
-export const formatError = (error: CliError, format: OutputFormat) => {
+export const formatError = (error: CliError, format: OutputFormat, notice?: string) => {
   if (format === "text") {
-    return error.message.endsWith("\n") ? error.message : `${error.message}\n`;
+    const message = error.message.endsWith("\n") ? error.message : `${error.message}\n`;
+    return notice === undefined ? message : `${message}${notice}\n`;
   }
 
   const details: JsonErrorDetails = {
@@ -218,5 +219,5 @@ export const formatError = (error: CliError, format: OutputFormat) => {
     details.operation = error.operation;
     if (error.sourcePath !== undefined) details.sourcePath = error.sourcePath;
   }
-  return formatJson({ error: details });
+  return formatJson({ error: details, notice });
 };

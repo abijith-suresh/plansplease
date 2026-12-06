@@ -58,7 +58,7 @@ test("local Nitro and Vite load only the generated env directory; ordinary dev k
     await writeFile(probe, script, { flag: "wx" });
     const env = Object.fromEntries(
       Object.entries(process.env).filter(
-        ([key]) => !/^(VITE_|PUBLIC_|CONVEX_|PLANVIEW_|PRIVATE_SOURCE_SENTINEL$)/.test(key)
+        ([key]) => !/^(VITE_|PUBLIC_|CONVEX_|PLANSPLEASE_|PRIVATE_SOURCE_SENTINEL$)/.test(key)
       )
     );
     Object.assign(env, {
@@ -67,12 +67,12 @@ test("local Nitro and Vite load only the generated env directory; ordinary dev k
       CONVEX_URL: "http://127.0.0.1:3210",
       VITE_CONVEX_URL: "http://127.0.0.1:3210",
       VITE_CONVEX_SITE_URL: "http://127.0.0.1:3211",
-      PLANVIEW_ENV_DIR: generated,
+      PLANSPLEASE_ENV_DIR: generated,
     });
     const run = async (local: boolean) => {
       const { stdout } = await execute(process.execPath, ["--experimental-strip-types", probe], {
         cwd: directory,
-        env: { ...env, ...(local ? { PLANVIEW_LOCAL: "true" } : {}) },
+        env: { ...env, ...(local ? { PLANSPLEASE_LOCAL: "true" } : {}) },
         timeout: 30_000,
       });
       const line = stdout.split("\n").find((value) => value.startsWith("ENV_RESULT="));

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-const prefix = "planview_cli_";
+const prefix = "plansplease_cli_";
 
 export const issueCliCredential = () => {
   const secret = randomBytes(32).toString("base64url");
@@ -12,6 +12,6 @@ export const hashCliCredential = (token: string) =>
 
 export const cliCredentialFromRequest = (request: Request) => {
   const authorization = request.headers.get("authorization");
-  const token = authorization?.match(/^Bearer\s+(planview_cli_[A-Za-z0-9_-]+)$/i)?.[1];
+  const token = authorization?.match(/^Bearer\s+(plansplease_cli_[A-Za-z0-9_-]+)$/i)?.[1];
   return token ? { tokenHash: hashCliCredential(token) } : null;
 };

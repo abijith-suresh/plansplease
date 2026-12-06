@@ -56,7 +56,7 @@ let dropResponse = false,
 let protocolSupported = true;
 const revoked = new Set();
 try {
-  const tarball = process.env.PLANVIEW_TEST_VERIFIED_CLI
+  const tarball = process.env.PLANSPLEASE_TEST_VERIFIED_CLI
     ? undefined
     : (process.env.TARBALL ??
       join(
@@ -66,17 +66,17 @@ try {
             runNpm([
               "pack",
               "--workspace",
-              "@abijith-suresh/planview",
+              "@abijith-suresh/plansplease",
               "--pack-destination",
               root,
               "--json",
-              ...(process.env.PLANVIEW_TEST_PACK_BUILT === "1" ? ["--ignore-scripts"] : []),
+              ...(process.env.PLANSPLEASE_TEST_PACK_BUILT === "1" ? ["--ignore-scripts"] : []),
             ])
           )
         )
       ));
   // Packing builds Core before these source-side fixture imports resolve it.
-  const { resolveAppDataPaths } = await import("@planview/core");
+  const { resolveAppDataPaths } = await import("@plansplease/core");
   const { cliCredentialFromRequest, hashCliCredential } = await import(
     "../apps/app/src/lib/cli-credential.ts"
   );
@@ -88,13 +88,13 @@ try {
     "../apps/app/src/lib/upload-receipt-handler.ts"
   );
   const prefix = join(root, "installed prefix ü");
-  if (!process.env.PLANVIEW_TEST_VERIFIED_CLI)
+  if (!process.env.PLANSPLEASE_TEST_VERIFIED_CLI)
     runNpm(["install", "--prefix", prefix, "--ignore-scripts", "--no-audit", "--no-fund", tarball]);
   const cli =
-    process.env.PLANVIEW_TEST_VERIFIED_CLI ??
-    join(prefix, "node_modules/@abijith-suresh/planview/dist/index.js");
+    process.env.PLANSPLEASE_TEST_VERIFIED_CLI ??
+    join(prefix, "node_modules/@abijith-suresh/plansplease/dist/index.js");
   const f = await fixture({ after: (cleanup) => cleanups.push(cleanup) });
-  const token = "planview_cli_installed-local-fixture";
+  const token = "plansplease_cli_installed-local-fixture";
   await f.database.transaction((ctx) =>
     ctx.db.insert("cliCredentials", {
       ownerId: "owner-a",
@@ -113,7 +113,7 @@ try {
       const account =
         credential?.tokenHash === hashCliCredential(token)
           ? "owner-a"
-          : credential?.tokenHash === hashCliCredential("planview_cli_fixture-account-b")
+          : credential?.tokenHash === hashCliCredential("plansplease_cli_fixture-account-b")
             ? "owner-b"
             : undefined;
       if (!account || revoked.has(account)) return null;
@@ -188,7 +188,7 @@ try {
     XDG_DATA_HOME: join(root, "xdg"),
     LOCALAPPDATA: join(root, "local"),
     NODE_ENV: "test",
-    PLANVIEW_TEST_DAEMON_PORT: String(daemonPort),
+    PLANSPLEASE_TEST_DAEMON_PORT: String(daemonPort),
   };
   installedCli = cli;
   installedEnvironment = environment;
@@ -317,9 +317,9 @@ try {
     method:
       "Installed CLI to loopback production-handler fixture. Linux /proc VmRSS KiB and raw utime+stime ticks for the actual daemon. CLI latency includes process/auth/capture/upload/record. A single small fixture observation, not a Windows or hosted comparison.",
   };
-  if (process.env.PLANVIEW_PROTOCOL_RESOURCE_REPORT)
+  if (process.env.PLANSPLEASE_PROTOCOL_RESOURCE_REPORT)
     await writeFile(
-      process.env.PLANVIEW_PROTOCOL_RESOURCE_REPORT,
+      process.env.PLANSPLEASE_PROTOCOL_RESOURCE_REPORT,
       JSON.stringify(resources, null, 2)
     );
   assert.equal(shared.code, 0, shared.stderr + shared.stdout);
@@ -461,7 +461,7 @@ try {
     f.database.rows("documents").find((row) => row._id === bundleShare.value.cloud.documentId)
       .storageKey
   );
-  const { parseCloudBundle } = await import("@planview/core/cloud-bundle");
+  const { parseCloudBundle } = await import("@plansplease/core/cloud-bundle");
   const parsedBundle = parseCloudBundle(cloudBundleBytes);
   const fileBytes = (path) => {
     const entry = parsedBundle.manifest.entries.find((row) => row.path === path);
@@ -494,7 +494,7 @@ try {
   assert.equal(deliberate.code, 0, deliberate.stdout + deliberate.stderr);
   assert.notEqual(deliberate.value.cloud.operationKey, quotaRefused.value.cloud.operationKey);
 
-  await saveCredentials(cloudOrigin, "planview_cli_fixture-account-b");
+  await saveCredentials(cloudOrigin, "plansplease_cli_fixture-account-b");
   const beforeAccount = posts();
   const crossAccount = await command(
     "share",

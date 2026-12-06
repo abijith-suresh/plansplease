@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promise
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { DocumentId } from "@planview/core";
+import type { DocumentId } from "@plansplease/core";
 import { Effect } from "effect";
 import type { MetadataStore } from "../dist/index.js";
 import {
@@ -27,7 +27,7 @@ const runEffect = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runP
 const withEnvironment = <T,>(
   callback: (environment: StorageTestEnvironment) => T | PromiseLike<T>,
   options: StorageTestStoreOptions = {}
-): Promise<T> => withStorageTestEnvironment("planview-cleanup-", callback, options);
+): Promise<T> => withStorageTestEnvironment("plansplease-cleanup-", callback, options);
 
 const publishPhysical = async (
   environment: Pick<StorageTestEnvironment, "directory" | "documentFileStore" | "metadataStore">,

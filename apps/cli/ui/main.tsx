@@ -92,7 +92,7 @@ function Shelf() {
       headers: {
         ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }),
         "Content-Type": upload ? "application/octet-stream" : "application/json",
-        ...(upload ? { "x-planview-filename": encodeURIComponent(upload.name) } : {}),
+        ...(upload ? { "x-plansplease-filename": encodeURIComponent(upload.name) } : {}),
       },
       body: upload ?? JSON.stringify(payload),
     });
@@ -324,9 +324,9 @@ function Shelf() {
                       </div>
                     </dl>
                     <p>
-                      Run commands without PLANVIEW_APP_DATA_DIR, PLANVIEW_DATA_DIR or
-                      PLANVIEW_RUNTIME_DIR overrides. Omit --open to print a link instead of opening
-                      a browser.
+                      Run commands without PLANSPLEASE_APP_DATA_DIR, PLANSPLEASE_DATA_DIR or
+                      PLANSPLEASE_RUNTIME_DIR overrides. Omit --open to print a link instead of
+                      opening a browser.
                     </p>
                   </details>
                   <button

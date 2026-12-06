@@ -9,7 +9,7 @@ import {
   encodeBundleManifest,
   type DocumentId,
   V1_STORAGE_QUOTA_BYTES,
-} from "@planview/core";
+} from "@plansplease/core";
 import {
   createDocumentCleanupCoordinator,
   createDocumentPublicationCoordinator,

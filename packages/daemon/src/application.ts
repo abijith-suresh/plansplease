@@ -6,11 +6,11 @@ import {
   isBundleHeader,
   validateSourceFileExtension,
   validateSourceFileSize,
-} from "@planview/core";
+} from "@plansplease/core";
 import {
   type DocumentPublicationCoordinator,
   type createSnapshotManagement,
-} from "@planview/storage";
+} from "@plansplease/storage";
 import { Effect } from "effect";
 import type { OperationGate } from "./operation-gate.js";
 
@@ -39,7 +39,7 @@ export const createDaemonApplication = ({
     if (isBundleHeader(bytes))
       throw new Error("Folder bundles cannot be imported as standalone HTML.");
     signal?.throwIfAborted();
-    const directory = await mkdtemp(join(tmpdir(), "planview-import-"));
+    const directory = await mkdtemp(join(tmpdir(), "plansplease-import-"));
     try {
       const source = join(directory, "import.html");
       await writeFile(source, bytes, {

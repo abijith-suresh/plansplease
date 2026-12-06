@@ -10,7 +10,7 @@ import {
 } from "./bundle-format.js";
 import { cloudDocumentMaxBytes } from "./cloud-policy.js";
 
-export const cloudBundleContentType = "application/vnd.planview.bundle";
+export const cloudBundleContentType = "application/vnd.plansplease.bundle";
 export const cloudBundleMaxBytes = cloudDocumentMaxBytes;
 
 const mimeTypes: Record<string, string> = {

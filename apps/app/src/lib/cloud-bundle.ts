@@ -1,3 +1,8 @@
+import { cloudBundleContentType } from "@plansplease/core/cloud-bundle";
+
+export const isStoredCloudBundle = (contentType: string | undefined) =>
+  contentType === cloudBundleContentType || contentType === "application/vnd.planview.bundle";
+
 export {
   cloudBundleContentType,
   cloudBundleMaxBytes,
@@ -7,4 +12,4 @@ export {
   packCloudBundle,
   parseCloudBundle,
   type CloudBundle,
-} from "@planview/core/cloud-bundle";
+} from "@plansplease/core/cloud-bundle";

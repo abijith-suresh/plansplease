@@ -15,7 +15,7 @@ export type DocumentUploadMetadata = {
   title: string;
   storageProvider: StoredDocument["storageProvider"];
   storageKey: string;
-  contentType: "text/html" | "application/vnd.planview.bundle";
+  contentType: "text/html" | "application/vnd.plansplease.bundle";
   sizeBytes: number;
 };
 

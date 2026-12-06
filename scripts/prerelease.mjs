@@ -40,7 +40,7 @@ export function installationPath(value) {
   return resolve(value);
 }
 
-const packages = [{ name: "@abijith-suresh/planview", directory: "apps/cli" }];
+const packages = [{ name: "@abijith-suresh/plansplease", directory: "apps/cli" }];
 const runtimeVersion = "4.0.6";
 const CONSUMER = {
   name: "plansplease-candidate-consumer",
@@ -369,7 +369,7 @@ export function verifyInstalledContents(directory, manifest) {
     if (
       metadata.name !== pkg.name ||
       metadata.version !== manifest.build.version ||
-      !isDeepStrictEqual(metadata.planviewBuild, manifest.build) ||
+      !isDeepStrictEqual(metadata.planspleaseBuild, manifest.build) ||
       metadata.private !== true ||
       metadata.publishConfig !== undefined ||
       metadata.scripts !== undefined
@@ -388,7 +388,7 @@ export function verifyInstalledContents(directory, manifest) {
     ]) {
       for (const [name, version] of Object.entries(metadata[section] ?? {})) {
         if (
-          name.startsWith("@planview/") &&
+          name.startsWith("@plansplease/") &&
           (!packages.some((candidate) => candidate.name === name) ||
             version !== manifest.build.version)
         )
@@ -460,7 +460,14 @@ export function installPrepared(bundle, destination, expectedSha) {
     );
     invoke(["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"], directory);
     verifyInstalledContents(directory, manifest);
-    const cli = join(directory, "node_modules", "@abijith-suresh", "planview", "dist", "index.js");
+    const cli = join(
+      directory,
+      "node_modules",
+      "@abijith-suresh",
+      "plansplease",
+      "dist",
+      "index.js"
+    );
     const run = (args) =>
       execFileSync(process.execPath, [cli, ...args], {
         cwd: directory,
@@ -468,7 +475,7 @@ export function installPrepared(bundle, destination, expectedSha) {
         windowsHide: true,
         timeout: 10000,
         maxBuffer: 1024 * 1024,
-        env: { ...process.env, PLANVIEW_APP_DATA_DIR: "invalid-relative-home" },
+        env: { ...process.env, PLANSPLEASE_APP_DATA_DIR: "invalid-relative-home" },
         stdio: ["ignore", "pipe", "pipe"],
       });
     if (run(["--version"]).trim() !== `plansplease ${manifest.build.version}`)
@@ -519,8 +526,8 @@ export async function preparePrerelease(root, destination, input, options = {}) 
   const identity = validateBuildIdentity(input);
   if (
     ![undefined, false, "false"].includes(options.publish) ||
-    (process.env.PLANVIEW_PRERELEASE_PUBLISH_REQUESTED &&
-      process.env.PLANVIEW_PRERELEASE_PUBLISH_REQUESTED !== "false")
+    (process.env.PLANSPLEASE_PRERELEASE_PUBLISH_REQUESTED &&
+      process.env.PLANSPLEASE_PRERELEASE_PUBLISH_REQUESTED !== "false")
   )
     invalid("Publication is disabled.");
   toolchain();
@@ -538,7 +545,7 @@ export async function preparePrerelease(root, destination, input, options = {}) 
     invoke(["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"], snapshot);
     const sourceMetadata = manifests[0];
     sourceMetadata.version = identity.version;
-    sourceMetadata.planviewBuild = identity;
+    sourceMetadata.planspleaseBuild = identity;
     writeFileSync(join(snapshot, "apps/cli/package.json"), encode(sourceMetadata));
     invoke(["run", "build", "--workspace", packages[0].name], snapshot);
     const prepared = [];
@@ -567,7 +574,7 @@ export async function preparePrerelease(root, destination, input, options = {}) 
       }
       const metadata = json(join(stage, "package.json"));
       metadata.version = identity.version;
-      metadata.planviewBuild = identity;
+      metadata.planspleaseBuild = identity;
       metadata.private = true;
       delete metadata.publishConfig;
       delete metadata.devDependencies;
@@ -687,8 +694,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         attempt: values["--attempt"],
       });
       if (
-        process.env.PLANVIEW_PRERELEASE_PUBLISH_REQUESTED &&
-        process.env.PLANVIEW_PRERELEASE_PUBLISH_REQUESTED !== "false"
+        process.env.PLANSPLEASE_PRERELEASE_PUBLISH_REQUESTED &&
+        process.env.PLANSPLEASE_PRERELEASE_PUBLISH_REQUESTED !== "false"
       )
         invalid("Publication is disabled: no owner-controlled publication gate is configured.");
       if (values["--dispatch"]) {
@@ -699,7 +706,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
           sourceSha: process.env.GITHUB_SHA,
           checkedOutSha: git(root, ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
           identity,
-          publishRequested: process.env.PLANVIEW_PRERELEASE_PUBLISH_REQUESTED,
+          publishRequested: process.env.PLANSPLEASE_PRERELEASE_PUBLISH_REQUESTED,
         });
         git(root, ["merge-base", "--is-ancestor", identity.sourceSha, "origin/main"]);
       }

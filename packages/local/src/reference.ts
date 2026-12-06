@@ -1,4 +1,4 @@
-import { isValidDocumentId, type DocumentId } from "@planview/core";
+import { isValidDocumentId, type DocumentId } from "@plansplease/core";
 
 export type ParsedDocumentReference = Readonly<{
   readonly documentId: DocumentId;
@@ -6,7 +6,9 @@ export type ParsedDocumentReference = Readonly<{
 }>;
 
 const invalidReference = () =>
-  new Error("Document reference must be a valid 21-character id or an exact local Planview URL.");
+  new Error(
+    "Document reference must be a valid 21-character id or an exact local plansplease URL."
+  );
 
 export const parseDocumentReferenceDetails = (
   reference: string,

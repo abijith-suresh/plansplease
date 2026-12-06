@@ -4,9 +4,8 @@ description: Local publication, retrieval, profiles, and cloud artifact uploads.
 ---
 import { Code } from '@astrojs/starlight/components';
 
-Install a [repository-built tarball](../install-cli/)
-before running these commands. The command is `plansplease`. Existing scripts
-that invoke `planview` must update the command name; there is no compatibility alias.
+Install the `plansplease` command from a [repository-built tarball](../install-cli/)
+before running these examples.
 
 ## Local snapshots
 
@@ -141,7 +140,7 @@ credential is upload-only. It cannot list, read, or delete cloud documents.
 Logout revokes it on the server before removing the local credential; it needs
 a connection. Browser sign-out and CLI logout are separate operations.
 
-Use `--cloud-url` on `login`, or `PLANVIEW_CLOUD_URL`, to select another app origin.
+Use `--cloud-url` on `login`, or `PLANSPLEASE_CLOUD_URL`, to select another app origin.
 Existing saved credentials remain tied to the origin used at login.
 Cloud uploads accept standalone HTML or an artifact folder up to 8 MiB. The
 local workspace example uses the local app; hosted service availability is in
@@ -277,10 +276,10 @@ without starting a process or opening a database. If creation fails or its resul
 is unconfirmed, directories may remain; inspect discovery and retry the same name
 deliberately. No cleanup, delete, rename or purge is provided.
 
-Default remains at the original Planview data root, and named profiles remain
-under `profiles/NAME`. Existing `--profile` and `PLANVIEW_PROFILE` selection still
-apply only to that invocation/environment. No paths or data move. Custom
-`PLANVIEW_APP_DATA_DIR`, `PLANVIEW_DATA_DIR` or `PLANVIEW_RUNTIME_DIR` locations
+The default profile uses the `plansplease` data root. Named profiles live under
+`profiles/NAME`. Use `--profile` or `PLANSPLEASE_PROFILE` to select a profile for
+the current invocation or environment. Custom
+`PLANSPLEASE_APP_DATA_DIR`, `PLANSPLEASE_DATA_DIR` or `PLANSPLEASE_RUNTIME_DIR` locations
 are isolated to their current scope; cross-profile instructions are refused for
 custom locations. Run launch instructions without these overrides so the named
 profile resolves to the displayed managed location.

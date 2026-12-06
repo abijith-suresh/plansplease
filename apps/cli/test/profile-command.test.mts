@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Effect } from "effect";
-import { createLocalApplication } from "@planview/local";
+import { createLocalApplication } from "@plansplease/local";
 import { runProfilesCommand } from "../dist/commands/local.js";
 
 test("profiles help and invalid subcommands perform no I/O; selection prints a command without launching or changing a default", async () => {

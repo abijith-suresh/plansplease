@@ -5,9 +5,9 @@
     "composite": false,
     "rootDir": "..",
     "paths": {
-      "@planview/core": ["../core/src/index.ts"],
-      "@planview/daemon": ["../daemon/src/index.ts"],
-      "@planview/storage": ["../storage/src/index.ts"]
+      "@plansplease/core": ["../core/src/index.ts"],
+      "@plansplease/daemon": ["../daemon/src/index.ts"],
+      "@plansplease/storage": ["../storage/src/index.ts"]
     }
   }
 }

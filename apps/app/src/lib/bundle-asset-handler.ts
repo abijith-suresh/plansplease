@@ -1,8 +1,8 @@
 import { verifyBundleCapability, type BundleCapability } from "./bundle-capability.ts";
 import {
-  cloudBundleContentType,
   cloudBundleEntry,
   cloudBundleMime,
+  isStoredCloudBundle,
   type CloudBundle,
 } from "./cloud-bundle.ts";
 
@@ -49,7 +49,7 @@ export function createBundleAssetHandler(dependencies: {
       if (
         !document ||
         document.deletionRequestedAt !== undefined ||
-        document.contentType !== cloudBundleContentType ||
+        !isStoredCloudBundle(document.contentType) ||
         document.storageProvider !== claims.storageProvider ||
         document.storageKey !== claims.storageKey
       )

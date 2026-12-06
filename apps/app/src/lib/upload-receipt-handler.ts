@@ -1,4 +1,4 @@
-import { cloudDocumentMaxBytes, uploadProtocolHeader } from "@planview/core";
+import { cloudDocumentMaxBytes, uploadProtocolHeader } from "@plansplease/core";
 import { validateReceiptLookup } from "../../convex/uploadReceipt.ts";
 import type { DocumentUploadHandlerDependencies } from "./document-upload-handler.ts";
 import { receiptResponse } from "./upload-operation.ts";

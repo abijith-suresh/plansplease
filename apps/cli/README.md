@@ -1,6 +1,6 @@
 # plansplease CLI
 
-`@abijith-suresh/planview` installs the `plansplease` command. It publishes
+`@abijith-suresh/plansplease` installs the `plansplease` command. It publishes
 immutable local snapshots and uploads HTML files or artifact folders to an
 account workspace. The package is not published to npm yet.
 
@@ -14,7 +14,7 @@ git clone https://github.com/abijith-suresh/plansplease.git
 cd plansplease
 mise install
 npm ci
-npm pack --workspace @abijith-suresh/planview --pack-destination .
+npm pack --workspace @abijith-suresh/plansplease --pack-destination .
 ```
 
 Replace `FILE.tgz` with the filename printed by `npm pack`:
@@ -180,7 +180,7 @@ plansplease logout
 
 Login opens a browser for account sign-in and CLI authorization. The local
 workspace uses a test account; the hosted configuration uses GitHub. Pass
-`--cloud-url <origin>` to login or set `PLANVIEW_CLOUD_URL` to select another
+`--cloud-url <origin>` to login or set `PLANSPLEASE_CLOUD_URL` to select another
 app. Upload and logout use the destination saved at login.
 
 The credential permits uploads only and stays valid until revoked. Logout
@@ -207,9 +207,9 @@ plansplease --profile work publish ./report.html
 ```
 
 Profiles isolate local documents, daemon state, and saved cloud credentials.
-The default profile keeps the existing Planview data location; named profiles
-live below `planview/profiles/<name>`. Environment settings retain their
-`PLANVIEW_*` names.
+The default profile uses the `plansplease` data directory. Named profiles live
+below `plansplease/profiles/<name>`. Use `PLANSPLEASE_*` environment settings.
+If the previous data directory exists, the CLI prints its path on standard error.
 
 On POSIX, app-data and runtime directories are owned by the current UID and
 restricted to `0700`. Credentials, descriptors, and lock files use `0600`.
@@ -241,7 +241,7 @@ and preserves the normal command output.
 
 ## Agent skills
 
-The package includes `planview` and `create-html` skills. Install them into your
+The package includes `plansplease` and `create-html` skills. Install them into your
 project with the [Vercel Skills CLI](https://github.com/vercel-labs/skills):
 
 ```sh
@@ -253,7 +253,7 @@ user-wide installation, `-a codex` to select Codex, and `-y` to skip prompts.
 Rerun the command to replace existing copies.
 
 The build bundles the private local-runtime packages into `dist`. The installed
-CLI and its declarations do not depend on private `@planview/*` packages.
+CLI and its declarations do not depend on private `@plansplease/*` packages.
 
 
 ## Share a local snapshot

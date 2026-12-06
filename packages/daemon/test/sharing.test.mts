@@ -11,7 +11,7 @@ import {
   createDocumentPublicationCoordinator,
   createSnapshotManagement,
   parseShareAttempt,
-} from "@planview/storage";
+} from "@plansplease/storage";
 import { createDaemonSharing } from "../dist/sharing.js";
 import { createOperationGate } from "../dist/operation-gate.js";
 

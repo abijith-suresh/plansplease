@@ -141,7 +141,7 @@ export const createBundleHeader = (manifestBytes: Uint8Array) => {
 
 export const parseBundleHeader = (header: Uint8Array) => {
   if (header.byteLength < BUNDLE_HEADER_BYTES || !isBundleHeader(header)) {
-    throw new InvalidBundleError("The stored file is not a Planview bundle.");
+    throw new InvalidBundleError("The stored file is not a plansplease bundle.");
   }
   const manifestBytes = new DataView(header.buffer, header.byteOffset, header.byteLength).getUint32(
     BUNDLE_MAGIC_BYTES.length

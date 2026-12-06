@@ -3,7 +3,7 @@ import {
   RUNTIME_VERSION,
   candidateDaemonMatches,
   type BuildIdentity,
-} from "@planview/core";
+} from "@plansplease/core";
 import { createProfileOperations } from "./profiles.js";
 export * from "./profiles.js";
 import { randomBytes } from "node:crypto";
@@ -28,7 +28,7 @@ import {
   V1_CLEANUP_INTERVAL_HOURS,
   V1_MAX_HTML_SIZE_BYTES,
   validateDocumentId,
-} from "@planview/core";
+} from "@plansplease/core";
 import {
   createSnapshotManagement,
   validateSnapshotListOptions,
@@ -41,7 +41,7 @@ import {
   type DocumentCleanupResult,
   openDocumentFileStoreScoped,
   openStorageScoped,
-} from "@planview/storage";
+} from "@plansplease/storage";
 import { Data, Effect, Exit, Scope } from "effect";
 import { createDocumentReadAdmission } from "./document-read-admission.js";
 import {
@@ -95,7 +95,7 @@ import {
   deletionFromPayload,
 } from "./snapshot-response.js";
 import { parseShareInspection, parseSharePrepared } from "./sharing-response.js";
-import { parseShareAttempt, type SharePrepare } from "@planview/storage";
+import { parseShareAttempt, type SharePrepare } from "@plansplease/storage";
 import { DAEMON_SHARE_PATH } from "./http-routes.js";
 import { createDaemonSharing } from "./sharing.js";
 import { createDaemonApplication } from "./application.js";
@@ -272,7 +272,7 @@ export type DaemonState =
     }>;
 
 export type PublishedDaemonDocument = Readonly<{
-  readonly id: import("@planview/core").DocumentId;
+  readonly id: import("@plansplease/core").DocumentId;
   readonly descriptor: RuntimeDescriptor;
   readonly reused: boolean;
 }>;
@@ -285,7 +285,7 @@ export type CleanedDaemonDocuments = Readonly<{
 
 export type RetrieveDaemonOptions = Readonly<{
   readonly daemonScriptPath: string;
-  readonly documentId: import("@planview/core").DocumentId;
+  readonly documentId: import("@plansplease/core").DocumentId;
   readonly onChunk: (chunk: Uint8Array) => void | Promise<void>;
 }>;
 
@@ -381,7 +381,7 @@ const ensureRuntimeContained = async (paths: DaemonPaths) => {
     if (!isContainedPath(appDataRealPath, runtimeRealPath)) {
       throw new DaemonPathError({
         path: paths.runtimeDir,
-        message: "The Planview runtime directory must remain contained below app-data.",
+        message: "The plansplease runtime directory must remain contained below app-data.",
       });
     }
   } catch (cause) {
@@ -741,7 +741,7 @@ const createLock = async (
       throw new DaemonStartupBusyError({
         path: lockPath,
         message:
-          "Another Planview lifecycle operation is in progress, or its lock is malformed and has not exceeded the conservative lease.",
+          "Another plansplease lifecycle operation is in progress, or its lock is malformed and has not exceeded the conservative lease.",
       });
     }
   }
@@ -848,7 +848,7 @@ const removeDescriptorFor = async (paths: DaemonPaths, descriptor: RuntimeDescri
 
 const portInUseMessage = (config: Pick<DaemonConfig, "host" | "port" | "strictPort">) =>
   config.strictPort
-    ? `Port ${config.port} on ${config.host} is occupied by an unknown process; Planview will not stop it.`
+    ? `Port ${config.port} on ${config.host} is occupied by an unknown process; plansplease will not stop it.`
     : `No available port was found on ${config.host} from ${config.port} through ${Math.min(65_535, config.port + DAEMON_PORT_FALLBACK_ATTEMPTS)}.`;
 
 const openDaemon = async (config: DaemonConfig) => {
@@ -1468,7 +1468,7 @@ const parseResponse = <Value>(answer: DaemonResponse, path: string, statusCode: 
 
 const streamDocument = (
   descriptor: RuntimeDescriptor,
-  documentId: import("@planview/core").DocumentId,
+  documentId: import("@plansplease/core").DocumentId,
   onChunk: (chunk: Uint8Array) => void | Promise<void>,
   signal?: AbortSignal
 ) =>
@@ -1529,7 +1529,7 @@ const streamDocument = (
               cause: body,
               message:
                 res.statusCode === 404
-                  ? `The Planview document ${documentId} was not found.`
+                  ? `The plansplease document ${documentId} was not found.`
                   : `The daemon returned HTTP ${res.statusCode ?? 0} for /${documentId}.`,
             });
           }
@@ -1671,7 +1671,7 @@ const waitForReady = async (
       : new DaemonRequestError({
           path: DAEMON_READY_PATH,
           cause: detailedCause,
-          message: `The detached Planview daemon failed before readiness: ${describe(detailedCause)}`,
+          message: `The detached plansplease daemon failed before readiness: ${describe(detailedCause)}`,
         });
     rejectChildFailure?.(startupFailure);
   };
@@ -1767,7 +1767,7 @@ const waitForReady = async (
   throw new DaemonRequestError({
     path: DAEMON_READY_PATH,
     cause: new Error("startup timeout"),
-    message: "The Planview daemon did not become ready before the startup timeout.",
+    message: "The plansplease daemon did not become ready before the startup timeout.",
   });
 };
 
@@ -1992,7 +1992,7 @@ const stopWithLock = async (config: DaemonConfig, signal?: AbortSignal) => {
   throw new DaemonRequestError({
     path: DAEMON_SHUTDOWN_PATH,
     cause: new Error("shutdown timeout"),
-    message: "The Planview daemon did not shut down before the shutdown timeout.",
+    message: "The plansplease daemon did not shut down before the shutdown timeout.",
   });
 };
 
@@ -2036,7 +2036,7 @@ const daemonFailure = (path: string, cause: unknown): DaemonError =>
     : new DaemonRequestError({
         path,
         cause,
-        message: `The Planview daemon operation at ${path} failed: ${describe(cause)}`,
+        message: `The plansplease daemon operation at ${path} failed: ${describe(cause)}`,
       });
 
 const daemonLifecycle = (config: DaemonConfig) =>

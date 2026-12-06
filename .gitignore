@@ -13,4 +13,5 @@ npm-debug.log*
 .vercel
 
 # Generated local workspace, backend state, and development secrets
+.plansplease-local/
 .planview-local/

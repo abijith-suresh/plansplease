@@ -10,8 +10,8 @@ import {
   resolveAppDataPaths,
   type ShareAttempt,
   type LocalApplication,
-} from "@planview/local";
-import { cloudUploadFingerprint } from "@planview/core";
+} from "@plansplease/local";
+import { cloudUploadFingerprint } from "@plansplease/core";
 import { shareSnapshot } from "../dist/share.js";
 
 async function fixture(t: { after(fn: () => Promise<void>): void }) {
@@ -31,7 +31,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
   await mkdir(directory, { recursive: true });
   await writeFile(
     join(directory, "cloud-credentials.json"),
-    JSON.stringify({ version: 1, cloudUrl: origin, token: "planview_cli_fake-unit-credential" }),
+    JSON.stringify({ version: 1, cloudUrl: origin, token: "plansplease_cli_fake-unit-credential" }),
     { mode: 0o600 }
   );
   const bytes = Buffer.from("<h1>exact é</h1>\r\n");

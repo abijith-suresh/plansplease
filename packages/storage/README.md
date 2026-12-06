@@ -1,4 +1,4 @@
-# @planview/storage
+# @plansplease/storage
 
 Private daemon-owned SQLite metadata and immutable document-file storage. It is
 not a published API. The daemon and publication coordinator combine these

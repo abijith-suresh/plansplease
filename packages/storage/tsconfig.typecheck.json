@@ -5,7 +5,7 @@
     "composite": false,
     "rootDir": "..",
     "paths": {
-      "@planview/core": ["../core/src/index.ts"]
+      "@plansplease/core": ["../core/src/index.ts"]
     }
   }
 }

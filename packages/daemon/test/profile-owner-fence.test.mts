@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import ts from "typescript";
-import { resolveAppDataPaths } from "@planview/core";
+import { resolveAppDataPaths } from "@plansplease/core";
 import type { ProfileOperations } from "../dist/profiles.js";
 
 // Run the actual source across its Windows async owner boundary on every OS.
@@ -30,7 +30,7 @@ for (const operation of ["list", "current", "plan"] as const)
       const source = (await readFile(sourcePath, "utf8"))
         .replace('from "node:child_process"', `from ${JSON.stringify(pathToFileURL(helper).href)}`)
         .replaceAll("process.platform", '"win32"')
-        .replace('from "@planview/core"', `from ${JSON.stringify(pathToFileURL(corePath).href)}`)
+        .replace('from "@plansplease/core"', `from ${JSON.stringify(pathToFileURL(corePath).href)}`)
         .replace(
           'from "./configuration.js"',
           `from ${JSON.stringify(pathToFileURL(configurationPath).href)}`

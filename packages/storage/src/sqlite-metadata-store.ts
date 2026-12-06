@@ -2,7 +2,7 @@ import {
   matchCloudUploadReceipt,
   parseCloudUploadReceipt,
   uploadOperationKey,
-} from "@planview/core";
+} from "@plansplease/core";
 import {
   MAX_SHARE_ATTEMPTS,
   SHARE_INSPECTION_LIMIT,
@@ -14,7 +14,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@planview/core";
+import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Effect } from "effect";
 import { inTransaction, readInteger, readText, rowValue } from "./sqlite-primitives.js";
 import { CURRENT_SCHEMA_VERSION, GENERATION_TABLE_NAME, migrate } from "./sqlite-schema.js";

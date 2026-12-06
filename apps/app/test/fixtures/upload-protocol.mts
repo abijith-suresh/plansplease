@@ -28,7 +28,7 @@ export async function fixture(t: { after(fn: () => Promise<void>): void }) {
   Object.assign(process.env, {
     DOCUMENT_MUTATION_SECRET: secret,
     ACCOUNT_STORAGE_QUOTA_BYTES: "100000",
-    PLANVIEW_LOCAL: "true",
+    PLANSPLEASE_LOCAL: "true",
     SITE_URL: origin,
     CONVEX_URL: "http://127.0.0.1:3210",
     CONVEX_SITE_URL: "http://127.0.0.1:3211",
