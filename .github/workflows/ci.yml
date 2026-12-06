@@ -61,7 +61,7 @@ jobs:
                 all
                 exit 0
               fi
-              files="$(git diff --name-only --no-renames "$BEFORE" "$GITHUB_SHA" --)"
+              files="$(git diff --name-only -z --no-renames "$BEFORE" "$GITHUB_SHA" -- | tr '\000' '\n')"
               ;;
             workflow_dispatch)
               all
