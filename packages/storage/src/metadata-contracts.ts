@@ -60,9 +60,9 @@ export class StorageOpenError extends Data.TaggedError("StorageOpenError")<{
   readonly message: string;
 }> {}
 
-export class StorageMigrationError extends Data.TaggedError("StorageMigrationError")<{
+export class StorageSchemaError extends Data.TaggedError("StorageSchemaError")<{
   readonly path: string;
-  readonly cause: unknown;
+  readonly cause?: unknown;
   readonly message: string;
 }> {}
 

@@ -41,6 +41,8 @@ import {
   type DocumentCleanupResult,
   openDocumentFileStoreScoped,
   openStorageScoped,
+  STORAGE_SCHEMA_ERROR_PREFIX,
+  StorageSchemaError,
 } from "@plansplease/storage";
 import { Data, Effect, Exit, Scope } from "effect";
 import { createDocumentReadAdmission } from "./document-read-admission.js";
@@ -261,7 +263,8 @@ export type DaemonError =
   | DaemonDescriptorError
   | DaemonDescriptorEndpointMismatchError
   | DaemonDescriptorProfileMismatchError
-  | DaemonRequestError;
+  | DaemonRequestError
+  | StorageSchemaError;
 
 export type DaemonState =
   | Readonly<{ readonly state: "stopped" }>
@@ -1662,17 +1665,24 @@ const waitForReady = async (
       diagnostics.length === 0
         ? cause
         : new Error(`${describe(cause)}\nDaemon stderr: ${diagnostics}`);
+    const schemaErrorMessage = extractStorageSchemaErrorMessage(diagnostics);
     startupFailure = diagnostics.includes(portInUseMessage(config))
       ? new DaemonPortInUseError({
           host: config.host,
           port: config.port,
           message: portInUseMessage(config),
         })
-      : new DaemonRequestError({
-          path: DAEMON_READY_PATH,
-          cause: detailedCause,
-          message: `The detached plansplease daemon failed before readiness: ${describe(detailedCause)}`,
-        });
+      : schemaErrorMessage !== undefined
+        ? new StorageSchemaError({
+            path: join(config.appDataDir, "metadata.sqlite"),
+            cause: detailedCause,
+            message: schemaErrorMessage,
+          })
+        : new DaemonRequestError({
+            path: DAEMON_READY_PATH,
+            cause: detailedCause,
+            message: `The detached plansplease daemon failed before readiness: ${describe(detailedCause)}`,
+          });
     rejectChildFailure?.(startupFailure);
   };
   const onChildStderr = (chunk: string | Uint8Array) => {
@@ -2021,6 +2031,17 @@ const restartDaemonPromise = async (
   }
 };
 
+const extractStorageSchemaErrorMessage = (diagnostics: string): string | undefined => {
+  const daemonFailedPrefix = "plansplease daemon failed: ";
+  const marker = `${daemonFailedPrefix}${STORAGE_SCHEMA_ERROR_PREFIX}`;
+  for (const line of diagnostics.split(/\r?\n/)) {
+    if (line.startsWith(marker)) {
+      return line.slice(daemonFailedPrefix.length);
+    }
+  }
+  return undefined;
+};
+
 const isDaemonError = (cause: unknown): cause is DaemonError =>
   cause instanceof DaemonPathError ||
   cause instanceof DaemonStartupBusyError ||
@@ -2028,7 +2049,8 @@ const isDaemonError = (cause: unknown): cause is DaemonError =>
   cause instanceof DaemonDescriptorError ||
   cause instanceof DaemonDescriptorEndpointMismatchError ||
   cause instanceof DaemonDescriptorProfileMismatchError ||
-  cause instanceof DaemonRequestError;
+  cause instanceof DaemonRequestError ||
+  cause instanceof StorageSchemaError;
 
 const daemonFailure = (path: string, cause: unknown): DaemonError =>
   isDaemonError(cause)

@@ -1142,3 +1142,46 @@ test("build-info is bounded offline identity without resolving profile paths", (
   assert.equal(result.stdout.length < 4096, true);
   assert.equal(spawnSync(process.execPath, [cli, "build-info", "--unexpected"]).status, 1);
 });
+
+test("commands that need the local store fail cleanly with a reset message on schema version mismatch", async () => {
+  const { runtimeRoot, appDataDir, executeInFixture, cleanup } =
+    await createLocalFixture("schema-reset-cli");
+  const sourcePath = join(runtimeRoot, "page.html");
+  writeFileSync(sourcePath, "<h1>hello</h1>");
+  const databasePath = join(appDataDir, "metadata.sqlite");
+
+  try {
+    mkdirSync(appDataDir, { recursive: true });
+    for (const version of [3, 5]) {
+      const database = new DatabaseSync(databasePath);
+      try {
+        database.exec(`PRAGMA user_version = ${version}`);
+      } finally {
+        database.close();
+      }
+
+      for (const args of [["start"], ["publish", sourcePath], ["list"]]) {
+        const result = executeInFixture(...args);
+        assert.equal(result.status, 1, `${args.join(" ")} (v${version}) should fail`);
+        assert.equal(result.stdout, "");
+        assert.match(result.stderr, new RegExp(`found ${version}\\)`));
+        assert.ok(result.stderr.includes(`Delete ${appDataDir} to reset local data.`));
+        assert.doesNotMatch(result.stderr, /\n\s+at\s/);
+        assert.doesNotMatch(result.stderr, /Daemon stderr:/);
+      }
+
+      const jsonResult = executeInFixture("start", "--json");
+      assert.equal(jsonResult.status, 1);
+      assert.equal(jsonResult.stdout, "");
+      const parsed = JSON.parse(jsonResult.stderr);
+      assert.equal(parsed.error.code, "DaemonCommandError");
+      assert.ok(parsed.error.message.includes(`Delete ${appDataDir} to reset local data.`));
+    }
+
+    await removeFixture(appDataDir);
+    const recovered = executeInFixture("start");
+    assert.equal(recovered.status, 0, recovered.stderr);
+  } finally {
+    await cleanup();
+  }
+});
