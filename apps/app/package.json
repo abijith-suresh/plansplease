@@ -12,7 +12,7 @@
     "build": "vite build",
     "start": "node .output/server/index.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "npm run typecheck:test && node --experimental-strip-types --test \"test/**/*.test.mts\"",
+    "test": "npm run typecheck:test && node ../../scripts/node-test.mjs --experimental-strip-types \"test/**/*.test.mts\"",
     "typecheck:test": "tsc --project tsconfig.test.json",
     "preview": "vite preview"
   },
