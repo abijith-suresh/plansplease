@@ -31,7 +31,7 @@ jobs:
         uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
 
   changeset-presence:
-    name: Require a CLI patch Changeset
+    name: Changeset policy
     if: >-
       github.event_name == 'pull_request' &&
       !(
@@ -70,7 +70,7 @@ jobs:
       - name: Install Changesets parser without lifecycle scripts
         run: npm ci --ignore-scripts
 
-      - name: Check releasable CLI paths
+      - name: Check Changeset policy
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}

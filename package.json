@@ -24,9 +24,8 @@
     "start": "npm start --workspace @planview/app",
     "changeset": "changeset",
     "changeset:status": "changeset status",
-    "release-policy": "node scripts/release-policy.mjs",
     "check": "node scripts/check-lock.mjs npm run check:steps --",
-    "check:steps": "npm run release-policy && npm run format:check && npm run lint && npm run typecheck && npm run test",
+    "check:steps": "npm run format:check && npm run lint && npm run typecheck && npm run test",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "lint": "biome lint .",
@@ -40,7 +39,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "verify": "node scripts/check-lock.mjs npm run verify:steps --",
     "verify:steps": "npm run check && npm run build",
-    "version-packages": "npm run release-policy && changeset version && npm install --package-lock-only --ignore-scripts",
+    "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts",
     "local": "node scripts/local-dev.mjs",
     "local:reset": "node scripts/local-dev.mjs reset",
     "test:upload:installed": "node scripts/check-lock.mjs node --experimental-strip-types scripts/upload-protocol-smoke.mjs",
@@ -56,7 +55,6 @@
     "@changesets/cli": "2.31.1",
     "@changesets/parse": "0.4.3",
     "playwright": "1.64.1",
-    "semver": "7.8.5",
     "sharp": "0.35.5",
     "typescript": "6.0.3"
   }

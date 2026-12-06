@@ -18,7 +18,7 @@ Status: live, alpha.
 | Runtime behavior | code + tests |
 | Commands & deps | package.json |
 | How to work here | `CONTRIBUTING.md` |
-| Release policy | `CONTRIBUTING.md` + scripts/release-policy.mjs |
+| Release policy | `CONTRIBUTING.md` and `scripts/changeset-presence.mjs` |
 | Package intent | `apps/cli/AGENTS.md` |
 
 Code and tests are the authority; this file never overrides executable truth.

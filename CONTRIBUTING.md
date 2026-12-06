@@ -5,14 +5,12 @@
 - Branch, open one PR against `main`, and leave it for the owner. Never commit or push to `main`; never merge your own PR.
 - Conventional Commits; squash merge.
 - Run the checks below before handoff. Add focused tests for behavior changes.
-- Changes to shipped CLI files or its bundled runtime need a patch Changeset, including CLI documentation-only changes. `scripts/changeset-presence.mjs` defines the checked paths.
+- Changes to releasable code in the CLI or its bundled packages need a Changeset. Site-only and docs-only changes are exempt.
 - Keep cross-workspace dependencies consistent with the allow-list in `scripts/workspace-boundary.mjs`.
 
 ## Changesets
 
-Run `npm run changeset`, select `@abijith-suresh/planview`, and choose `patch`.
-Until `1.0.0`, `npm run release-policy` rejects minor and major Changesets for
-that package. The check also runs before versioning and release.
+Run `npx changeset`, select `@abijith-suresh/planview`, and choose the appropriate semver bump (`patch`, `minor`, or `major`).
 
 Keep the published package name as `@abijith-suresh/planview` (`apps/cli/package.json`);
 the CLI binary is `plansplease`, and the private root workspace is
