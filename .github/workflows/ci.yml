@@ -2,43 +2,108 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, edited, synchronize, reopened]
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
+permissions: {}
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-permissions:
-  contents: read
-
 jobs:
-  workflow-lint:
-    name: GitHub Actions workflow lint
-    runs-on: ubuntu-latest
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
+      pull-requests: read
+    outputs:
+      cli: ${{ steps.filter.outputs.cli }}
+      app: ${{ steps.filter.outputs.app }}
+      site: ${{ steps.filter.outputs.site }}
+      docs: ${{ steps.filter.outputs.docs }}
+      workflows: ${{ steps.filter.outputs.workflows }}
     steps:
-      - name: Checkout repository
+      - name: Checkout push history
+        if: github.event_name == 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Run actionlint
-        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+      - name: Detect changed areas
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          all() {
+            printf '%s=true\n' cli app site docs workflows >> "$GITHUB_OUTPUT"
+          }
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              # The API lists at most 3,000 files. Include both sides of renames.
+              if (( CHANGED_FILES >= 3000 )); then
+                all
+                exit 0
+              fi
+              files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+              ;;
+            push)
+              if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+                all
+                exit 0
+              fi
+              files="$(git diff --name-only --no-renames "$BEFORE" "$GITHUB_SHA" --)"
+              ;;
+            workflow_dispatch)
+              all
+              exit 0
+              ;;
+          esac
 
-  changeset-presence:
+          # Root config, scripts and workflows can affect all workspace checks.
+          workflows='\.github/(workflows|actions)/|scripts/'
+          shared="$workflows"'|assets/|package(-lock)?\.json$|biome\.json$|mise\.toml$|\.npmrc$|\.gitignore$|tsconfig(\.[^/]+)?\.json$'
+          filter() {
+            if grep -Eq "^($2)" <<< "$files"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+
+          filter cli "apps/cli/|packages/|$shared"
+          filter app "apps/app/|packages/core/|$shared"
+          filter site "apps/site/|$shared"
+          filter docs "apps/docs/|docs/|$shared"
+          filter workflows "$workflows"
+
+  pr-title:
+    name: pr-title
+    if: github.event_name == 'pull_request'
+    permissions:
+      pull-requests: read
+    uses: abijith-suresh/workflows/.github/workflows/conventional-commit-title.yml@c299f85c6c0c73fff9b2a1e420484f5bdb482ff1 # v0.9.0
+
+  dependency-review:
+    name: dependency-review
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    permissions:
+      contents: read
+    uses: abijith-suresh/workflows/.github/workflows/dependency-review.yml@c299f85c6c0c73fff9b2a1e420484f5bdb482ff1 # v0.9.0
+
+  changeset-policy:
     name: Changeset policy
-    if: >-
-      github.event_name == 'pull_request' &&
-      !(
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.head.ref == 'changeset-release/main'
-      )
-    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -48,92 +113,175 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Set up Node and npm with mise
+      - &mise
+        name: Set up Node and npm with mise
         uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-
-      - name: Install Changesets parser without lifecycle scripts
+      - &install
+        name: Install dependencies without lifecycle scripts
         run: npm ci --ignore-scripts
-
       - name: Check Changeset policy
+        if: >-
+          !(
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.head.ref == 'changeset-release/main'
+          )
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: npm run changeset:check
 
-  npm-quality:
-    # Keep the required check name until the repository switches to the CI gate.
-    name: npm quality (Node 24)
-    runs-on: ubuntu-latest
+  workflow-lint:
+    name: GitHub Actions workflow lint
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - &checkout
+        name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run actionlint
+        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+
+  cli-quality:
+    name: cli-quality
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Node and npm with mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Verify repository
-        run: npm run verify
-
-  npm-package-smoke:
-    name: npm package smoke and pack (Node 24)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up the minimum supported Node version
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "24.19.0"
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install npm 11 for minimum-runtime smoke tests
-        run: npm install --global npm@11.16.0
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Verify npm package dry run
+      - *checkout
+      - *mise
+      - *install
+      - name: Format and lint CLI, packages and shared tooling
+        run: |
+          npm exec -- biome format apps/cli packages scripts package.json tsconfig*.json biome.json
+          npm exec -- biome lint apps/cli packages scripts package.json tsconfig*.json biome.json
+      - name: Typecheck CLI and packages
+        run: npm run typecheck --workspace @abijith-suresh/planview --workspace ./packages
+      - name: Test shared tooling
+        run: node scripts/node-test.mjs 'scripts/**/*.test.mjs'
+      - name: Test CLI and packages
+        run: npm test --workspace @abijith-suresh/planview --workspace ./packages
+      - name: Build CLI and check package contents
         run: npm run pack:check
 
-      - name: Create npm package tarball
+  cli-smoke-macos:
+    name: packed CLI smoke (macOS)
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps: &native-smoke
+      - *checkout
+      - *mise
+      - *install
+      - name: Pack from clean build outputs and run CLI lifecycle smoke
+        run: node scripts/cross-platform-smoke.mjs
+      - name: Test installed sharing with daemon and production protocol fixtures
+        env:
+          PLANVIEW_TEST_PACK_BUILT: "1"
+        run: npm run test:upload:installed
+      - name: Test cloud CLI flow
+        run: node --test apps/cli/test/cloud.test.mts
+
+  cli-smoke-windows:
+    name: packed CLI smoke (Windows)
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps: *native-smoke
+
+  cli-browser:
+    name: cli-browser
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *mise
+      - *install
+      - &build
+        name: Build CLI
+        run: npm run build --workspace @abijith-suresh/planview
+      - &pack
+        name: Create CLI tarball from the build
         id: pack
-        shell: bash
         run: |
-          set -euo pipefail
-          npm pack --workspace @abijith-suresh/planview --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/pack.json"
+          npm pack --ignore-scripts --workspace @abijith-suresh/planview --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/pack.json"
           tarball="$(node --input-type=module -e '
             import { readFileSync } from "node:fs";
             import { npmPackFilename } from "./scripts/npm-pack-result.mjs";
             console.log(npmPackFilename(JSON.parse(readFileSync(process.argv[1], "utf8"))));
           ' "$RUNNER_TEMP/pack.json")"
           echo "tarball=$RUNNER_TEMP/$tarball" >> "$GITHUB_OUTPUT"
-
-      - name: Smoke test packed npm package
-        shell: bash
+      - name: Test installed legacy upload and keyed protocol against local fixtures
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: npm run test:upload:installed
+      - name: Test installed offline pins, restart, finite quota and concurrency
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: node scripts/offline-retention-smoke.mjs
+      - name: Test installed offline profile selection and isolation
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: node scripts/profile-controls-smoke.mjs
+      - name: Install Chromium for the installed manager browser smoke
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Test the installed manager in Chromium
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: node scripts/manager-browser-smoke.mjs
+
+  cli-minimum-runtime:
+    name: cli-minimum-runtime
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *mise
+      - *install
+      - *build
+      - *pack
+      - name: Set up minimum Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.19.0"
+          package-manager-cache: false
+      - name: Install and run the tarball with Node 24.19.0 and npm 11
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          npm_config_engine_strict: "true"
         run: |
-          set -euo pipefail
+          npm install --global npm@11
+          test "$(node --version)" = v24.19.0
+          [[ "$(npm --version)" == 11.* ]]
           install_dir="$RUNNER_TEMP/planview-smoke"
+          cd "$RUNNER_TEMP"
           npm install --global --prefix "$install_dir" --ignore-scripts "$TARBALL"
           "$install_dir/bin/plansplease" --help
           "$install_dir/bin/plansplease" --version
+      - name: Test skill installation
+        run: |
           skills_project="$RUNNER_TEMP/planview-skills-project"
           mkdir -p "$skills_project"
           cd "$skills_project"
@@ -142,61 +290,180 @@ jobs:
           test -f "$skills_project/.agents/skills/create-html/SKILL.md"
           test -f "$skills_project/.agents/skills/create-html/references/browser-native-patterns.md"
 
-
-      - name: Test installed legacy upload and keyed protocol against local fixtures
-        env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-        run: npm run test:upload:installed
-
-      - name: Test installed offline pins, restart, finite quota and concurrency
-        env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-        run: node scripts/offline-retention-smoke.mjs
-
-      - name: Test installed offline profile selection and isolation
-        env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-        run: node scripts/profile-controls-smoke.mjs
-
-      - name: Install Chromium for the installed manager browser smoke
-        run: npx playwright install --with-deps chromium
-
-      - name: Test the installed manager in Chromium
-        env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-        run: node scripts/manager-browser-smoke.mjs
-
-  cross-platform-packed-smoke:
-    name: packed CLI smoke (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - macos-latest
-          - windows-latest
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+  app-checks:
+    name: app-checks
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
+      - *mise
+      - *install
+      - &workspace-tests
+        name: Check workspace boundaries and brand assets
+        run: node scripts/node-test.mjs scripts/workspace-boundary.test.mjs scripts/brand-assets.test.mjs
+      - name: Verify cloud app
+        run: |
+          npm exec -- biome format apps/app
+          npm exec -- biome lint apps/app
+          npm run typecheck --workspace @planview/app
+          npm test --workspace @planview/app
+          npm run build --workspace @planview/app
 
-      - name: Set up Node and npm with mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+  site-checks:
+    name: site-checks
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *mise
+      - *install
+      - *workspace-tests
+      - name: Verify marketing site
+        run: |
+          npm exec -- biome format apps/site
+          npm exec -- biome lint apps/site
+          npm run typecheck --workspace @planview/site
+          npm test --workspace @planview/site
+          npm run build --workspace @planview/site
 
-      - name: Install dependencies without lifecycle scripts
-        run: npm ci --ignore-scripts
+  docs-checks:
+    name: docs-checks
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *mise
+      - *install
+      - *workspace-tests
+      - name: Verify docs site
+        run: |
+          npm exec -- biome format apps/docs
+          npm exec -- biome lint apps/docs
+          npm run typecheck --workspace @planview/docs
+          npm test --workspace @planview/docs
+          npm run build --workspace @planview/docs
 
-      - name: Pack from clean build outputs and run CLI lifecycle smoke
-        run: node scripts/cross-platform-smoke.mjs
-
-      - name: Test installed sharing with daemon and production protocol fixtures
+  # The shared gate rejects skipped dependencies. These jobs verify that
+  # each required check either succeeded or was skipped according to its condition.
+  cli:
+    name: cli
+    if: ${{ !cancelled() }}
+    needs: [changes, cli-quality, cli-smoke-macos, cli-smoke-windows, cli-browser, cli-minimum-runtime]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require the expected CLI job results
         env:
-          PLANVIEW_TEST_PACK_BUILT: "1"
-        run: npm run test:upload:installed
+          CHANGES: ${{ needs.changes.result }}
+          EXPECTED: ${{ needs.changes.outputs.cli == 'true' && 'success' || 'skipped' }}
+          RESULTS: >-
+            ${{ needs.cli-quality.result }}
+            ${{ needs.cli-smoke-macos.result }}
+            ${{ needs.cli-smoke-windows.result }}
+            ${{ needs.cli-browser.result }}
+            ${{ needs.cli-minimum-runtime.result }}
+        run: |
+          echo "changes=$CHANGES expected=$EXPECTED results=$RESULTS"
+          test "$CHANGES" = success
+          for result in $RESULTS; do
+            test "$result" = "$EXPECTED"
+          done
 
-      - name: Test cloud CLI flow
-        run: node --test apps/cli/test/cloud.test.mts
+  app:
+    name: app
+    if: ${{ !cancelled() }}
+    needs: [changes, app-checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require the expected cloud app result
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          EXPECTED: ${{ needs.changes.outputs.app == 'true' && 'success' || 'skipped' }}
+          RESULT: ${{ needs.app-checks.result }}
+        run: &require-result |
+          echo "changes=$CHANGES expected=$EXPECTED result=$RESULT"
+          test "$CHANGES" = success
+          test "$RESULT" = "$EXPECTED"
+
+  site:
+    name: site
+    if: ${{ !cancelled() }}
+    needs: [changes, site-checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require the expected marketing site result
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          EXPECTED: ${{ needs.changes.outputs.site == 'true' && 'success' || 'skipped' }}
+          RESULT: ${{ needs.site-checks.result }}
+        run: *require-result
+
+  docs:
+    name: docs
+    if: ${{ !cancelled() }}
+    needs: [changes, docs-checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require the expected docs site result
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          EXPECTED: ${{ needs.changes.outputs.docs == 'true' && 'success' || 'skipped' }}
+          RESULT: ${{ needs.docs-checks.result }}
+        run: *require-result
+
+  policy:
+    name: policy
+    if: ${{ !cancelled() }}
+    needs: [changes, changeset-policy, dependency-review, workflow-lint]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require the expected workflow lint result
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          EXPECTED: ${{ needs.changes.outputs.workflows == 'true' && 'success' || 'skipped' }}
+          RESULT: ${{ needs.workflow-lint.result }}
+        run: *require-result
+      - name: Require the expected pull request policy results
+        env:
+          EXPECTED_CHANGESET: ${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}
+          EXPECTED_DEPENDENCY: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && 'success' || 'skipped' }}
+          CHANGESET: ${{ needs.changeset-policy.result }}
+          DEPENDENCY: ${{ needs.dependency-review.result }}
+        run: |
+          echo "changeset=$CHANGESET expected=$EXPECTED_CHANGESET dependency=$DEPENDENCY expected=$EXPECTED_DEPENDENCY"
+          test "$CHANGESET" = "$EXPECTED_CHANGESET"
+          test "$DEPENDENCY" = "$EXPECTED_DEPENDENCY"
+
+  gate:
+    name: gate
+    if: ${{ !cancelled() }}
+    needs: [changes, cli, app, site, docs, policy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every area to succeed
+        uses: abijith-suresh/workflows/.github/actions/gate@c299f85c6c0c73fff9b2a1e420484f5bdb482ff1 # v0.9.0
+        with:
+          needs: ${{ toJSON(needs) }}
