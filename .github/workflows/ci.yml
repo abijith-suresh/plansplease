@@ -24,6 +24,7 @@ jobs:
     outputs:
       cli: ${{ steps.filter.outputs.cli }}
       app: ${{ steps.filter.outputs.app }}
+      cloud: ${{ steps.filter.outputs.cloud }}
       site: ${{ steps.filter.outputs.site }}
       docs: ${{ steps.filter.outputs.docs }}
       workflows: ${{ steps.filter.outputs.workflows }}
@@ -45,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           all() {
-            printf '%s=true\n' cli app site docs workflows >> "$GITHUB_OUTPUT"
+            printf '%s=true\n' cli app cloud site docs workflows >> "$GITHUB_OUTPUT"
           }
           case "$GITHUB_EVENT_NAME" in
             pull_request)
@@ -82,6 +83,7 @@ jobs:
 
           filter cli "apps/cli/|packages/|$shared"
           filter app "apps/app/|packages/core/|$shared"
+          filter cloud "apps/cloud/|$shared"
           filter site "apps/site/|$shared"
           filter docs "apps/docs/|docs/|$shared"
           filter workflows "$workflows"
@@ -313,6 +315,42 @@ jobs:
           npm test --workspace @plansplease/app
           npm run build --workspace @plansplease/app
 
+  cloud-checks:
+    name: cloud-checks
+    needs: changes
+    if: needs.changes.outputs.cloud == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: plansplease
+          POSTGRES_PASSWORD: plansplease
+          POSTGRES_DB: plansplease_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U plansplease -d plansplease_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - *checkout
+      - *mise
+      - *install
+      - name: Verify cloud service
+        env:
+          DATABASE_URL: postgres://plansplease:plansplease@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/plansplease_test
+        run: |
+          npm exec -- biome format apps/cloud
+          npm exec -- biome lint apps/cloud
+          npm run typecheck --workspace @plansplease/cloud
+          npm test --workspace @plansplease/cloud
+          npm run build --workspace @plansplease/cloud
+
   site-checks:
     name: site-checks
     needs: changes
@@ -400,6 +438,21 @@ jobs:
           test "$CHANGES" = success
           test "$RESULT" = "$EXPECTED"
 
+  cloud:
+    name: cloud
+    if: ${{ !cancelled() }}
+    needs: [changes, cloud-checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require the expected cloud service result
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          EXPECTED: ${{ needs.changes.outputs.cloud == 'true' && 'success' || 'skipped' }}
+          RESULT: ${{ needs.cloud-checks.result }}
+        run: *require-result
+
   site:
     name: site
     if: ${{ !cancelled() }}
@@ -458,7 +511,7 @@ jobs:
   gate:
     name: gate
     if: ${{ !cancelled() }}
-    needs: [changes, cli, app, site, docs, policy]
+    needs: [changes, cli, app, cloud, site, docs, policy]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

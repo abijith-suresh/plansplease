@@ -1,0 +1,10 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "buildCommand": "npm run build --workspace @plansplease/cloud"
+  },
+  "deploy": {
+    "startCommand": "npm start --workspace @plansplease/cloud",
+    "healthcheckPath": "/health"
+  }
+}
