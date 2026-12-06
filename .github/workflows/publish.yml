@@ -1,0 +1,140 @@
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Stable release
+    if: github.repository == 'abijith-suresh/plansplease' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check release setup
+        id: plan
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [[ -z "$RELEASE_TOKEN" ]]; then
+            echo '::notice::Skipping stable release because RELEASE_TOKEN is unset. See issue #167.'
+            exit 0
+          fi
+          echo 'build=true' >> "$GITHUB_OUTPUT"
+
+      - name: Checkout with the release token so the version PR triggers CI
+        if: steps.plan.outputs.build == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+
+      - name: Set up Node and npm with mise
+        if: steps.plan.outputs.build == 'true'
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+
+      - name: Install dependencies
+        if: steps.plan.outputs.build == 'true'
+        run: npm ci --ignore-scripts
+
+      - &pack
+        name: Build, test and smoke-test the CLI tarball
+        id: pack
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          npm run verify
+          filename="$(npm pack --silent --ignore-scripts --workspace @abijith-suresh/plansplease --pack-destination "$RUNNER_TEMP")"
+          tarball="$RUNNER_TEMP/$filename"
+          version="$(node --print 'require("./apps/cli/package.json").version')"
+          install_dir="$RUNNER_TEMP/plansplease-smoke"
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$install_dir" --ignore-scripts "$tarball"
+          "$install_dir/bin/plansplease" --help
+          test "$("$install_dir/bin/plansplease" --version)" = "plansplease $version"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+
+      - name: Update the version PR or publish to npm
+        if: steps.plan.outputs.build == 'true'
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        with:
+          github-token: ${{ secrets.RELEASE_TOKEN }}
+          version: npm run version-packages
+          publish: npm run publish:release
+          commit: "chore(release): version packages"
+          title: "chore(release): version packages"
+          commitMode: git-cli
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
+          NPM_CONFIG_IGNORE_SCRIPTS: "true"
+
+  dev:
+    name: Dev build
+    if: github.repository == 'abijith-suresh/plansplease' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node and npm with mise
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Resolve dev version
+        id: plan
+        run: |
+          status_file="$RUNNER_TEMP/changeset-status.json"
+          npm exec -- changeset status --output "$status_file"
+          pending_version="$(jq -r '.releases[] | select(.name == "@abijith-suresh/plansplease") | .newVersion' "$status_file")"
+          if [[ -z "$pending_version" ]]; then
+            echo 'Skipped dev build because the CLI has no pending changesets.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "version=$pending_version-dev.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo 'build=true' >> "$GITHUB_OUTPUT"
+
+      - name: Stamp dev version
+        if: steps.plan.outputs.build == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: npm pkg set version="$VERSION" --workspace @abijith-suresh/plansplease
+
+      - *pack
+
+      - name: Publish to npm
+        id: publish
+        if: steps.plan.outputs.build == 'true' && vars.NPM_PUBLISH_DEV == 'true'
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: npm publish "$TARBALL" --tag dev --provenance --access public --ignore-scripts
+
+      - name: Summarize the dev build
+        if: steps.plan.outputs.build == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          PUBLISHED: ${{ steps.publish.outcome == 'success' }}
+        run: |
+          if [[ "$PUBLISHED" == true ]]; then
+            echo "Published \`@abijith-suresh/plansplease@$VERSION\` under the \`dev\` tag." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Built and smoke-tested \`$VERSION\`. Set \`NPM_PUBLISH_DEV=true\` to publish dev builds." >> "$GITHUB_STEP_SUMMARY"
+          fi

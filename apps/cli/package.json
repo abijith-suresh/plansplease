@@ -2,6 +2,11 @@
   "name": "@abijith-suresh/plansplease",
   "version": "0.1.7",
   "description": "Turn an HTML file into a durable, immutable localhost URL.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abijith-suresh/plansplease.git",
+    "directory": "apps/cli"
+  },
   "type": "module",
   "engines": {
     "node": ">=24.19.0",

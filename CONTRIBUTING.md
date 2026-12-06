@@ -5,7 +5,6 @@
 - Branch, open one PR against `main`, and leave it for the owner. Never commit or push to `main`; never merge your own PR.
 - Conventional Commits; squash merge.
 - Run the checks below before handoff. Add focused tests for behavior changes.
-- Changes to releasable code in the CLI or its bundled packages need a Changeset. Site-only and docs-only changes are exempt.
 - Keep cross-workspace dependencies consistent with the allow-list in `scripts/workspace-boundary.mjs`.
 
 ## Setup
@@ -16,14 +15,6 @@ Install mise and activate it in your shell. Run these commands from the reposito
 mise install
 npm ci
 ```
-
-## Changesets
-
-Run `npx changeset`, select `@abijith-suresh/plansplease`, and choose the appropriate semver bump (`patch`, `minor`, or `major`).
-
-Keep the published package name as `@abijith-suresh/plansplease` (`apps/cli/package.json`);
-the CLI binary is `plansplease`, and the private root workspace is
-`plansplease-workspace`.
 
 ## Effect v4 and module boundaries
 
@@ -53,13 +44,24 @@ See Effect's [service](https://effect.website/docs/v4/requirements-management/se
 [resource management](https://effect.website/docs/v4/resource-management/introduction)
 guides for the v4 APIs and their intended roles.
 
-## Release policy
+## Releases
 
-The release workflow creates or updates `changeset-release/main`. Maintainers
-version the package and review that PR. npm publishing stays disabled until a
-maintainer enables it.
+Changes to releasable code in the CLI or its bundled packages need a changeset.
+Run `npm run changeset`, select `@abijith-suresh/plansplease`, and choose the
+semver bump. Site-only and docs-only changes are exempt.
 
-Do not enable npm publishing or add registry credentials in a feature change.
+**Dev builds.** A push to `main` or a manual Publish run on `main` builds and
+smoke-tests `<pending version>-dev.<YYYYMMDD UTC>.<run_number>` when CLI
+changesets are pending. When `NPM_PUBLISH_DEV` is `true`, the workflow publishes
+under the `dev` tag. Install with `npm i -g @abijith-suresh/plansplease@dev`.
+
+**Stable releases.** Changesets opens or updates the Version Packages PR on
+`changeset-release/main`. Merging it publishes to `latest` with npm provenance
+and creates the git tag and GitHub Release.
+
+**One-time owner setup.** Follow [issue #167](https://github.com/abijith-suresh/plansplease/issues/167)
+for the first npm publish, the trusted publisher for `publish.yml`, and
+`RELEASE_TOKEN`. Enable `NPM_PUBLISH_DEV` after configuring the trusted publisher.
 
 ## Manual dev/alpha preparation
 

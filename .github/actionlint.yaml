@@ -1,0 +1,5 @@
+paths:
+  .github/workflows/publish.yml:
+    ignore:
+      # actionlint v1.7.12 does not recognize GitHub's concurrency queue (rhysd/actionlint#657).
+      - '^unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"$'
