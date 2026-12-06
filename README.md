@@ -7,9 +7,10 @@ local daemon and storage packages, cloud app, marketing site, and documentation.
 
 ## Develop
 
-Use Node.js 24.19.0 and npm 11.16.0:
+With mise active in your shell, install the pinned development toolchain.
 
 ```sh
+mise install
 npm ci
 npm run local
 ```
@@ -31,8 +32,9 @@ The [docs workspace guide](apps/docs/README.md) covers documentation development
 
 ## CI and releases
 
-CI runs the Node 24 quality gate on Linux for pull requests and pushes to `main`.
-It also smoke-tests packed CLI installs on macOS and Windows. A push to `main`
+CI runs the quality checks with the development toolchain on Linux for pull requests
+and pushes to `main`. It smoke-tests packed CLI installs on Linux with Node 24.19.0
+and npm 11, and on macOS and Windows with the development toolchain. A push to `main`
 validates the repository, then Changesets creates or updates the
 `changeset-release/main` version PR. Merging that PR runs the release command.
 The package is not published to npm unless maintainers enable publishing.

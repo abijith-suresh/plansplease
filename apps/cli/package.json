@@ -4,7 +4,8 @@
   "description": "Turn an HTML file into a durable, immutable localhost URL.",
   "type": "module",
   "engines": {
-    "node": ">=24.19.0 <25"
+    "node": ">=24.19.0",
+    "npm": ">=11"
   },
   "bin": {
     "plansplease": "./dist/index.js"

@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24.19.0 <25",
-    "npm": ">=11.16.0"
+    "node": ">=24.19.0",
+    "npm": ">=11"
   },
-  "packageManager": "npm@11.16.0",
+  "packageManager": "npm@12.2.3",
   "overrides": {
     "better-auth": "1.7.12",
     "solid-js": "1.9.17",

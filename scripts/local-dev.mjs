@@ -17,6 +17,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import semver from "semver";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const state = join(root, ".planview-local");
@@ -396,11 +397,12 @@ async function prepare() {
 }
 
 export async function runLocal() {
-  if (!/^24\./.test(process.versions.node) || Number(process.versions.node.split(".")[1]) < 19)
-    throw new Error("Use Node 24.19 or newer in the Node 24 line.");
+  if (!semver.satisfies(process.versions.node, ">=24.19.0"))
+    throw new Error("Use Node 24.19.0 or newer.");
   const npmCli = process.env["npm_execpath"];
-  if (!npmCli || !/npm\/11\.16\./.test(process.env["npm_config_user_agent"] ?? ""))
-    throw new Error("Start with npm 11.16: npm run local");
+  const npmVersion = /^npm\/(\S+)/.exec(process.env["npm_config_user_agent"] ?? "")?.[1];
+  if (!npmCli || !npmVersion || !semver.satisfies(npmVersion, ">=11"))
+    throw new Error("Use npm 11 or newer to run npm run local.");
   process.once("SIGINT", () => {
     void shutdown();
   });

@@ -6,11 +6,13 @@ account workspace. The package is not published to npm yet.
 
 ## Install
 
-Use Node.js 24.19.0 and npm 11.16.0:
+The CLI requires Node.js 24.19.0 or later and npm 11 or later. Activate mise in
+your shell to build the package from the repository.
 
 ```sh
 git clone https://github.com/abijith-suresh/plansplease.git
 cd plansplease
+mise install
 npm ci
 npm pack --workspace @abijith-suresh/planview --pack-destination .
 ```

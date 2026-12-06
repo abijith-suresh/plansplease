@@ -6,15 +6,17 @@ import { Code } from '@astrojs/starlight/components';
 
 The `@abijith-suresh/planview` package installs the `plansplease` command. It
 previews pages on your computer and uploads them to an account workspace.
-You need Node.js **24.19.0** and npm **11.16.0**.
+You need Node.js **24.19.0 or later** and npm **11 or later**.
 
 ## Install
 
-The CLI is not published to npm yet. Build an installable tarball from the repository:
+The CLI is not published to npm yet. Activate mise in your shell and build an
+installable tarball from the repository.
 
 ```sh
 git clone https://github.com/abijith-suresh/plansplease.git
 cd plansplease
+mise install
 npm ci
 npm pack --workspace @abijith-suresh/planview --pack-destination .
 ```

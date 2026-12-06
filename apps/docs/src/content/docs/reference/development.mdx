@@ -4,9 +4,10 @@ description: Build the monorepo, run checks, and configure a development cloud b
 ---
 import { Code } from '@astrojs/starlight/components';
 
-Use Node.js 24.19.0 and npm 11.16.0, matching `.node-version` and the package metadata.
+With mise active in your shell, install the toolchain pinned in `mise.toml`.
 
 ```sh
+mise install
 npm ci
 npm run verify
 npm run changeset:status

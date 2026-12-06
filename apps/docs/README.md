@@ -6,10 +6,10 @@ assets are served from the built site.
 
 ## Develop and verify
 
-From the repository root, using the versions in `.node-version` and
-`package.json`:
+With mise active in your shell, run these commands from the repository root.
 
 ```sh
+mise install
 npm ci
 npm run dev --workspace @planview/docs
 npm run typecheck --workspace @planview/docs
