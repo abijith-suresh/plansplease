@@ -116,6 +116,12 @@ prints a waiting message and starts when the first finishes. Local Node tests ru
 at most four files at a time. Set `PLANSPLEASE_NO_TEST_LOCK=1` to bypass the lock.
 CI skips the lock and keeps Node's default concurrency.
 
+## CI
+
+`gate` is the required CI check. It combines results from the jobs selected
+by the changed paths. The separate `pr-title / Validate title` check enforces
+Conventional Commit titles.
+
 ## Installed manager browser checks
 
 The local manager is built with the CLI's `build:manager` step. It uses stable
