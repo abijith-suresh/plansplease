@@ -93,10 +93,10 @@ if (!databaseUrl) {
       const second = connect();
       const results = await Promise.allSettled([boot(test, first), boot(test, second)]);
       for (const result of results) if (result.status === "rejected") throw result.reason;
-      const applied = await first`select filename from schema_migrations`;
+      const applied = await first`select filename from schema_migrations order by filename`;
       assert.deepEqual(
         applied.map(({ filename }) => filename),
-        ["0001_initial.sql"]
+        ["0001_initial.sql", "0002_better_auth.sql"]
       );
     });
   });
