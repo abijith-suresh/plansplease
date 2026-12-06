@@ -32,23 +32,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Node.js from repository version file
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install exact npm from package metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_manager="$(node --print "require('./package.json').packageManager ?? ''")"
-          if [[ ! "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "package.json must declare an exact npm packageManager as npm@major.minor.patch" >&2
-            exit 1
-          fi
-          npm install --global "$package_manager"
+      - name: Set up Node and npm with mise
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
 
       - name: Install dependencies without lifecycle scripts
         run: npm ci --ignore-scripts
@@ -94,25 +79,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Node.js from repository version file
+      - name: Set up Node and npm with mise
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+
+      - name: Configure npm registry authentication
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version-file: .node-version
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org
           scope: "@abijith-suresh"
-
-      - name: Install exact npm from package metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_manager="$(node --print "require('./package.json').packageManager ?? ''")"
-          if [[ ! "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "package.json must declare an exact npm packageManager as npm@major.minor.patch" >&2
-            exit 1
-          fi
-          npm install --global "$package_manager"
 
       - name: Install dependencies without lifecycle scripts
         run: npm ci --ignore-scripts

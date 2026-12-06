@@ -4,7 +4,7 @@ Preparation only. Publication is disabled, including `publish=true`. No npm tag,
 GitHub Release, source version/lock/Changeset or shared setting is changed.
 The public package remains `@abijith-suresh/planview`, with the `plansplease` CLI.
 
-Use repository-pinned Node 24.19.0 and npm 11.16.0. Preparation first needs the
+Use Node 24.19.0 and npm 11.16.0 for candidate preparation. Preparation first needs the
 locked build dependencies in npm's cache (`npm ci --ignore-scripts` can populate
 it from the configured registry). Snapshot builds and candidate installation
 then run offline with lifecycle scripts disabled. The CLI bundles private

@@ -8,6 +8,15 @@
 - Changes to releasable code in the CLI or its bundled packages need a Changeset. Site-only and docs-only changes are exempt.
 - Keep cross-workspace dependencies consistent with the allow-list in `scripts/workspace-boundary.mjs`.
 
+## Setup
+
+Install mise and activate it in your shell. Run these commands from the repository root.
+
+```sh
+mise install
+npm ci
+```
+
 ## Changesets
 
 Run `npx changeset`, select `@abijith-suresh/planview`, and choose the appropriate semver bump (`patch`, `minor`, or `major`).
