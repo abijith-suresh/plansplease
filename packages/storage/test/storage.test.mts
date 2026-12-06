@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
-import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
+import {
+  cloudUploadFingerprint,
+  V1_STORAGE_METADATA_BYTES_PER_DOCUMENT,
+  V1_STORAGE_QUOTA_BYTES,
+} from "@plansplease/core";
 import { Effect, Exit } from "effect";
 import type { DocumentMetadata, MetadataStore } from "../dist/index.js";
 import {
@@ -14,10 +19,10 @@ import {
   openStorageScoped,
   StorageClosedError,
   StorageInvariantError,
-  StorageMigrationError,
   StorageOpenError,
   StoragePathError,
   StorageQuotaExceededError,
+  StorageSchemaError,
 } from "../dist/index.js";
 
 type SqliteRow = Readonly<{
@@ -221,78 +226,54 @@ test("retention deletion releases the fixed metadata quota charge", () =>
     assert.equal(storage.getDocumentMetadata("reclaimed")?.size, 1);
   }));
 
-test("migrates populated v1 metadata to v2 and creates a generation for each row", () =>
-  withTempDirectory("plansplease-storage-v1-migration-", (directory) => {
+test("fresh store creates current schema directly and supports reopen", () =>
+  withTempDirectory("plansplease-storage-fresh-", (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
-    createDatabase(
-      databasePath,
-      `
-        CREATE TABLE documents (
-          id TEXT PRIMARY KEY NOT NULL
-            CHECK (typeof(id) = 'text' AND length(trim(id)) > 0),
-          createdAt INTEGER NOT NULL
-            CHECK (typeof(createdAt) = 'integer' AND createdAt >= 0),
-          lastAccessedAt INTEGER NOT NULL
-            CHECK (typeof(lastAccessedAt) = 'integer' AND lastAccessedAt >= createdAt),
-          size INTEGER NOT NULL
-            CHECK (typeof(size) = 'integer' AND size >= 0)
-        ) STRICT
-      `
-    );
-
-    const seed = new DatabaseSync(databasePath);
+    const store = Effect.runSync(openStorage(databasePath));
     try {
-      const insert = seed.prepare(
-        "INSERT INTO documents (id, createdAt, lastAccessedAt, size) VALUES (:id, :createdAt, :lastAccessedAt, :size)"
-      );
-      insert.run({ ":id": "legacy-first", ":createdAt": 10, ":lastAccessedAt": 12, ":size": 31 });
-      insert.run({ ":id": "legacy-second", ":createdAt": 20, ":lastAccessedAt": 24, ":size": 47 });
-    } finally {
-      seed.close();
-    }
-
-    const storage = Effect.runSync(openStorage(databasePath));
-    try {
-      assert.deepEqual(storage.getDocumentMetadata("legacy-first"), {
-        id: "legacy-first",
+      store.insertDocumentMetadata(metadata("fresh-doc", 10, 31, 12));
+      assert.deepEqual(store.getDocumentMetadata("fresh-doc"), {
+        id: "fresh-doc",
         createdAt: 10,
         lastAccessedAt: 12,
         size: 31,
       });
-      assert.deepEqual(storage.getDocumentMetadata("legacy-second"), {
-        id: "legacy-second",
-        createdAt: 20,
-        lastAccessedAt: 24,
-        size: 47,
-      });
-
-      const page = storage.listDocumentMetadataPage(10);
-      assert.equal(page.hasMore, false);
-      assert.deepEqual(
-        page.rows.map(({ id, createdAt, lastAccessedAt, size }) => ({
-          id,
-          createdAt,
-          lastAccessedAt,
-          size,
-        })),
-        [
-          { id: "legacy-first", createdAt: 10, lastAccessedAt: 12, size: 31 },
-          { id: "legacy-second", createdAt: 20, lastAccessedAt: 24, size: 47 },
-        ]
-      );
-      assert.ok(page.rows.every(({ generation }) => generation.length > 0));
-      assert.notEqual(page.rows[0]?.generation, page.rows[1]?.generation);
-      assert.equal(generationCount(databasePath), 2);
-      assert.deepEqual(inspectSchema(databasePath), {
-        version: CURRENT_SCHEMA_VERSION,
-        columns: ["id", "createdAt", "lastAccessedAt", "size"],
-      });
     } finally {
-      storage.close();
+      store.close();
+    }
+
+    assert.deepEqual(inspectSchema(databasePath), {
+      version: CURRENT_SCHEMA_VERSION,
+      columns: ["id", "createdAt", "lastAccessedAt", "size"],
+    });
+
+    const database = new DatabaseSync(databasePath);
+    try {
+      const objects = database
+        .prepare("SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name")
+        .all()
+        .map((row) => (row as SqliteRow).name);
+      assert.deepEqual(objects, [
+        "document_generations",
+        "documents",
+        "documents_last_accessed_at_idx",
+        "share_attempts",
+        "share_scope_idx",
+        "snapshot_pins",
+      ]);
+    } finally {
+      database.close();
+    }
+
+    const reopened = Effect.runSync(openStorage(databasePath));
+    try {
+      assert.equal(reopened.getDocumentMetadata("fresh-doc")?.size, 31);
+    } finally {
+      reopened.close();
     }
   }));
 
-test("serializes concurrent v0 openers and lets both observe the committed migration", () =>
+test("serializes concurrent fresh openers and lets both observe the committed schema", () =>
   withTempDirectory("plansplease-storage-concurrent-", async (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
     createDatabase(databasePath, "", 0);
@@ -330,66 +311,107 @@ test("serializes concurrent v0 openers and lets both observe the committed migra
     }
   }));
 
-test("rejects a claimed v1 database whose schema omits required semantics without repair", () =>
-  withTempDirectory("plansplease-storage-schema-", (directory) => {
-    const databasePath = join(directory, "metadata.sqlite");
-    const incompatibleSchema = `
-      CREATE TABLE documents (
-        id TEXT,
-        createdAt INTEGER NOT NULL,
-        lastAccessedAt INTEGER NOT NULL,
-        size INTEGER NOT NULL
-      )
-    `;
-    createDatabase(databasePath, incompatibleSchema);
+test("rejects older schema versions with a reset message without modifying the file", () => {
+  for (const [label, schema, version] of [
+    ["unversioned non-empty", "CREATE TABLE documents (id TEXT);", 0],
+    ["v1", "CREATE TABLE documents (id TEXT PRIMARY KEY NOT NULL) STRICT;", 1],
+    ["v2", "CREATE TABLE documents (id TEXT PRIMARY KEY NOT NULL) STRICT;", 2],
+    ["v3", "CREATE TABLE documents (id TEXT PRIMARY KEY NOT NULL) STRICT;", 3],
+  ] as const) {
+    withTempDirectory(`plansplease-storage-old-${label}-`, (directory) => {
+      const databasePath = join(directory, "metadata.sqlite");
+      createDatabase(databasePath, schema, version);
+      const before = readFileSync(databasePath);
 
-    assert.throws(
-      () => Effect.runSync(openStorage(databasePath)),
-      (error) => error instanceof StorageMigrationError && /schema/i.test(error.message)
-    );
+      assert.throws(
+        () => Effect.runSync(openStorage(databasePath)),
+        (error) =>
+          error instanceof StorageSchemaError &&
+          error.message.includes(`expected schema version ${CURRENT_SCHEMA_VERSION}`) &&
+          error.message.includes(`found ${version}`) &&
+          error.message.includes(`Delete ${directory} to reset local data.`) &&
+          !/migrate/i.test(error.message)
+      );
+      assert.deepEqual(readFileSync(databasePath), before);
+    });
+  }
+});
+
+test("rejects newer and unknown schema versions with the same reset message without modifying the file", () => {
+  for (const version of [CURRENT_SCHEMA_VERSION + 1, 99, -1]) {
+    withTempDirectory("plansplease-storage-unknown-version-", (directory) => {
+      const databasePath = join(directory, "metadata.sqlite");
+      createDatabase(databasePath, "", version);
+      const before = readFileSync(databasePath);
+
+      assert.throws(
+        () => Effect.runSync(openStorage(databasePath)),
+        (error) =>
+          error instanceof StorageSchemaError &&
+          error.message.includes(`expected schema version ${CURRENT_SCHEMA_VERSION}`) &&
+          error.message.includes(`found ${version}`) &&
+          error.message.includes(`Delete ${directory} to reset local data.`) &&
+          !/migrate/i.test(error.message)
+      );
+      assert.deepEqual(readFileSync(databasePath), before);
+    });
+  }
+});
+
+test("persists share attempts across reopen and rejects corrupted identity mismatch", () =>
+  withTempDirectory("plansplease-storage-share-", (directory) => {
+    const databasePath = join(directory, "metadata.sqlite");
+    const id = "a".repeat(21);
+    let storage = Effect.runSync(openStorage(databasePath));
+    const contentSha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    let attempt: ReturnType<MetadataStore["getShareAttempt"]>;
+    try {
+      storage.insertDocumentMetadata(metadata(id, 1, 0));
+      const generation = storage.getDocumentMetadataSnapshot(id)?.generation;
+      assert.ok(generation);
+      attempt = {
+        version: 1,
+        id,
+        generation,
+        key: randomUUID(),
+        origin: "https://cloud.example",
+        accountId: "a",
+        title: "Snapshot",
+        contentType: "text/html",
+        size: 0,
+        contentSha256,
+        fingerprint: cloudUploadFingerprint("Snapshot", "text/html", 0, contentSha256),
+        createdAt: 1,
+        status: "unknown",
+      };
+      storage.insertShareAttempt(attempt);
+    } finally {
+      storage.close();
+    }
+
+    assert.ok(attempt);
+    storage = Effect.runSync(openStorage(databasePath));
+    try {
+      assert.deepEqual(storage.latestShareAttempt(attempt), attempt);
+      storage.deleteDocument(id);
+      assert.deepEqual(storage.getShareAttempt(attempt.key), attempt);
+    } finally {
+      storage.close();
+    }
+
     const database = new DatabaseSync(databasePath);
     try {
-      assert.equal((database.prepare("PRAGMA user_version").get() as SqliteRow).user_version, 1);
-      const actualSchema = (
-        database
-          .prepare("SELECT sql FROM sqlite_schema WHERE name = 'documents'")
-          .get() as SqliteRow
-      ).sql;
-      if (typeof actualSchema !== "string") {
-        throw new TypeError("SQLite returned no documents schema.");
-      }
-      assert.equal(
-        actualSchema.replace(/\s+/g, " ").trim(),
-        incompatibleSchema.replace(/\s+/g, " ").trim()
-      );
+      database.prepare("UPDATE share_attempts SET accountId = ?").run("other");
     } finally {
       database.close();
     }
-  }));
 
-test("rejects a claimed v1 database with a trigger that could bypass monotonic access", () =>
-  withTempDirectory("plansplease-storage-trigger-", (directory) => {
-    const databasePath = join(directory, "metadata.sqlite");
-    const schemaWithTrigger = `
-      CREATE TABLE documents (
-        id TEXT PRIMARY KEY NOT NULL,
-        createdAt INTEGER NOT NULL,
-        lastAccessedAt INTEGER NOT NULL,
-        size INTEGER NOT NULL
-      ) STRICT;
-      CREATE TRIGGER rewrite_access AFTER UPDATE OF lastAccessedAt ON documents
-      BEGIN
-        UPDATE documents SET lastAccessedAt = 0 WHERE id = NEW.id;
-      END;
-    `;
-    createDatabase(databasePath, schemaWithTrigger);
-
-    assert.throws(
-      () => Effect.runSync(openStorage(databasePath)),
-      (error) =>
-        error instanceof StorageMigrationError &&
-        /unexpected user schema object/i.test(error.message)
-    );
+    storage = Effect.runSync(openStorage(databasePath));
+    try {
+      assert.throws(() => storage.getShareAttempt(attempt.key), /identity mismatch/);
+    } finally {
+      storage.close();
+    }
   }));
 
 test("metadata cursors use SQLite bytewise order and a rowid watermark", () =>

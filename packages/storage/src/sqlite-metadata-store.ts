@@ -17,7 +17,12 @@ import { DatabaseSync } from "node:sqlite";
 import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Effect } from "effect";
 import { inTransaction, readInteger, readText, rowValue } from "./sqlite-primitives.js";
-import { CURRENT_SCHEMA_VERSION, GENERATION_TABLE_NAME, migrate } from "./sqlite-schema.js";
+import {
+  CURRENT_SCHEMA_VERSION,
+  GENERATION_TABLE_NAME,
+  initializeSchema,
+  STORAGE_SCHEMA_ERROR_PREFIX,
+} from "./sqlite-schema.js";
 import {
   type DocumentMetadata,
   type DocumentMetadataAccessCursor,
@@ -28,10 +33,10 @@ import {
   type MetadataStore,
   StorageClosedError,
   StorageInvariantError,
-  StorageMigrationError,
   StorageOpenError,
   StoragePathError,
   StorageQuotaExceededError,
+  StorageSchemaError,
 } from "./metadata-contracts.js";
 
 const MEMORY_DATABASE_PATH = ":memory:";
@@ -39,7 +44,7 @@ const MEMORY_DATABASE_PATH = ":memory:";
 const isStorageError = (error: unknown) =>
   error instanceof StoragePathError ||
   error instanceof StorageOpenError ||
-  error instanceof StorageMigrationError;
+  error instanceof StorageSchemaError;
 
 const validateDatabasePath = (path: string) => {
   if (typeof path !== "string" || path.length === 0) {
@@ -725,18 +730,21 @@ export const openStorage = (databasePath: string) =>
       }
 
       try {
-        migrate(database);
+        initializeSchema(database, databasePath);
         return createStore(database);
       } catch (cause) {
         try {
           database.close();
         } catch {
-          // Preserve the migration diagnostic.
+          // Preserve the schema diagnostic.
         }
-        throw new StorageMigrationError({
+        if (cause instanceof StorageSchemaError) {
+          throw cause;
+        }
+        throw new StorageSchemaError({
           path: databasePath,
           cause,
-          message: `Could not migrate SQLite metadata storage at ${databasePath}: ${
+          message: `Could not initialize SQLite metadata storage at ${databasePath}: ${
             cause instanceof Error ? cause.message : String(cause)
           }`,
         });
@@ -758,4 +766,4 @@ export const openStorage = (databasePath: string) =>
 export const openStorageScoped = (databasePath: string) =>
   Effect.acquireRelease(openStorage(databasePath), (store) => Effect.sync(() => store.close()));
 
-export { CURRENT_SCHEMA_VERSION };
+export { CURRENT_SCHEMA_VERSION, STORAGE_SCHEMA_ERROR_PREFIX };

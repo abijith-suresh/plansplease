@@ -66,7 +66,12 @@ export {
   type MetadataGatedDocumentReaderOptions,
 } from "./publication.js";
 
-export { CURRENT_SCHEMA_VERSION, openStorage, openStorageScoped } from "./sqlite-metadata-store.js";
+export {
+  CURRENT_SCHEMA_VERSION,
+  openStorage,
+  openStorageScoped,
+  STORAGE_SCHEMA_ERROR_PREFIX,
+} from "./sqlite-metadata-store.js";
 
 export * from "./management.js";
 
