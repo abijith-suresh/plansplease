@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -48,7 +47,7 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
       });
     })
   );
-  const { resolveAppDataPaths, normalizeMacosSystemPath, cloudUploadFingerprint } = await import(
+  const { resolveAppDataPaths, normalizeMacosSystemPath } = await import(
     pathToFileURL(join(root, "packages/core/dist/index.js")).href
   );
   const { openStorage, openDocumentFileStore, createDocumentPublicationCoordinator } = await import(
@@ -176,9 +175,8 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
     assert.equal(command("default", "profiles", "create", "linked").status, 1);
     assert.deepEqual(readdirSync(outside), []);
     const localId = "p".repeat(21);
-    const key = randomUUID();
     const selections = [];
-    // Closed fixture owners seed identical IDs with different bytes/pins/receipts.
+    // Closed fixture owners seed identical IDs with different bytes and pins.
     for (const [index, path] of [data, namedData].entries()) {
       const metadata = Effect.runSync(openStorage(join(path, "metadata.sqlite")));
       const files = Effect.runSync(
@@ -201,35 +199,6 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
         const row = metadata.getDocumentMetadataSnapshot(localId);
         metadata.setDocumentPinned(row, index === 0);
         selections.push(row);
-        const contentSha256 = createHash("sha256").update(bytes).digest("hex");
-        const title = `Snapshot ${localId}`;
-        const attempt = {
-          version: 1,
-          id: localId,
-          generation: row.generation,
-          key,
-          origin: "https://cloud.example",
-          accountId: "fixture-account",
-          title,
-          contentType: "text/html",
-          size: bytes.length,
-          contentSha256,
-          fingerprint: cloudUploadFingerprint(title, "text/html", bytes.length, contentSha256),
-          createdAt: Date.now(),
-          status: "unknown",
-        };
-        metadata.insertShareAttempt(attempt);
-        if (index === 0)
-          metadata.recordShareReceipt(key, {
-            version: 1,
-            accountId: attempt.accountId,
-            origin: attempt.origin,
-            key,
-            fingerprint: attempt.fingerprint,
-            contentSha256,
-            status: "committed",
-            documentId: "fixture-default-doc",
-          });
       } finally {
         await files.close();
         metadata.close();
@@ -324,11 +293,6 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
     assert.notEqual(rowA.generation, rowB.generation);
     assert.equal(rowA.pinned, true);
     assert.equal(rowB.pinned, false);
-    const shareA = execute("default", "share", localId, "--inspect"),
-      shareB = execute("research", "share", localId, "--inspect");
-    assert.equal(shareA.attempts[0].status, "committed");
-    assert.equal(shareB.attempts[0].status, "unknown");
-    assert.notEqual(shareA.attempts[0].contentSha256, shareB.attempts[0].contentSha256);
     assert.equal(
       await (await fetch(`http://127.0.0.1:${statusA.port}/${localId}`)).text(),
       "<h1>profile 0 é</h1>\r\n"

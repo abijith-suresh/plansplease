@@ -48,7 +48,7 @@ The candidate CLI and daemon embed the same identity. Repeated starts reuse a
 matching profile daemon. A different/legacy build is refused for automatic reuse;
 inspect it and explicitly stop that owned profile before starting this build.
 Stopping a profile closes its preview and manager and invalidates its older local
-links. No profile is stopped automatically. Existing pin/quota/share/session and
+links. No profile is stopped automatically. Existing pin/quota/session and
 local/cloud deletion semantics remain; no cloud synchronization is introduced.
 
 Owner publication/auth/channel decisions, corporate laptop interaction and live

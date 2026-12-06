@@ -34,17 +34,6 @@ const GENERATION_SCHEMA = `
   ) STRICT
 `;
 
-const SHARE_SCHEMA = `
-  CREATE TABLE share_attempts (
-    operationKey TEXT PRIMARY KEY NOT NULL,
-    localId TEXT NOT NULL,
-    origin TEXT NOT NULL,
-    accountId TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (length(record) <= 8192 AND json_valid(record))
-  ) STRICT
-`;
-const SHARE_INDEX_SCHEMA = `CREATE INDEX share_scope_idx ON share_attempts (localId, origin, accountId)`;
-
 const PIN_SCHEMA = `CREATE TABLE snapshot_pins (
   id TEXT PRIMARY KEY NOT NULL,
   generation TEXT NOT NULL
@@ -78,8 +67,6 @@ export const initializeSchema = (database: DatabaseSync, databasePath: string) =
       database.exec(DOCUMENT_SCHEMA);
       database.exec(GENERATION_SCHEMA);
       database.exec(DOCUMENT_INDEX_SCHEMA);
-      database.exec(SHARE_SCHEMA);
-      database.exec(SHARE_INDEX_SCHEMA);
       database.exec(PIN_SCHEMA);
       database.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}`);
       return;

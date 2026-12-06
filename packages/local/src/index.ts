@@ -4,9 +4,6 @@ import {
   type ProfileCatalog,
   type ProfilePlan,
   type ProfileLocation,
-  inspectDaemonShares,
-  prepareDaemonShare,
-  recordDaemonShare,
   launchDaemonManager,
   type ManagerLaunch,
   listDaemonSnapshots,
@@ -26,10 +23,6 @@ import {
   stopDaemon,
 } from "@plansplease/daemon";
 import type {
-  SharePrepare,
-  ShareAttempt,
-  ShareInspection,
-  SharePrepared,
   SnapshotListOptions,
   SnapshotSelection,
   SnapshotInventory,
@@ -44,7 +37,6 @@ import { parseDocumentReferenceDetails } from "./reference.js";
 
 export type LocalOperation =
   | "profiles"
-  | "share"
   | "publish"
   | "get"
   | "start"
@@ -112,17 +104,6 @@ export type LocalApplication = Readonly<{
     name: string
   ) => Effect.Effect<ProfileLocation & { created: boolean }, LocalApplicationFailure>;
   readonly profileCurrent: () => Effect.Effect<LocalProfileCurrent, LocalApplicationFailure>;
-  readonly shareInspect: (
-    id: string,
-    operation?: string
-  ) => Effect.Effect<ShareInspection, LocalApplicationFailure>;
-  readonly sharePrepare: (
-    input: SharePrepare
-  ) => Effect.Effect<SharePrepared, LocalApplicationFailure>;
-  readonly shareRecord: (
-    key: string,
-    receipt: unknown
-  ) => Effect.Effect<ShareAttempt, LocalApplicationFailure>;
   readonly manager: () => Effect.Effect<ManagerLaunch, LocalApplicationFailure>;
   readonly list: (
     options?: SnapshotListOptions
@@ -346,18 +327,6 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
           return { current, daemon };
         })
       ),
-    shareInspect: (id, operation) =>
-      withConfig("share", resolveConfig, (config) =>
-        inspectDaemonShares(config, daemonOptions, id, operation)
-      ),
-    sharePrepare: (input) =>
-      withConfig("share", resolveConfig, (config) =>
-        prepareDaemonShare(config, daemonOptions, input)
-      ),
-    shareRecord: (key, receipt) =>
-      withConfig("share", resolveConfig, (config) =>
-        recordDaemonShare(config, daemonOptions, key, receipt)
-      ),
     manager,
     publish,
     get,
@@ -389,10 +358,6 @@ export {
 export { preparePublishSource };
 
 export type {
-  SharePrepare,
-  ShareAttempt,
-  ShareInspection,
-  SharePrepared,
   SnapshotListOptions,
   SnapshotSelection,
   SnapshotInventory,
