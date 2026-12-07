@@ -62,9 +62,9 @@ Skills CLI installs to the project by default; add -g for optional user-wide ins
 const COMMAND_HELP: Record<HelpTopic, string> = {
   "build-info": `Usage: plansplease build-info [--json]
 
-Print this CLI's version and optional dev/alpha source identity without starting
-a daemon, reading credentials or contacting the cloud. Stable/source builds have
-build=null. Candidate preparation does not publish or move tags.
+Print this CLI's version and optional build identity without starting a daemon,
+reading credentials or contacting the cloud. Stable/source builds have
+build=null.
 `,
   publish: `Usage: plansplease publish [options] <file|folder>
 

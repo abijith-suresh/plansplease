@@ -1,7 +1,7 @@
 import {
   RUNTIME_BUILD,
   RUNTIME_VERSION,
-  candidateDaemonMatches,
+  daemonBuildMatches,
   type BuildIdentity,
 } from "@plansplease/core";
 import { createProfileOperations } from "./profiles.js";
@@ -1792,12 +1792,12 @@ const startWithLock = async (
 ) => {
   const current = await inspectDaemonPromise(config, signal);
   if (current.state === "running") {
-    if (!candidateDaemonMatches(current.descriptor) || !candidateDaemonMatches(current.status))
+    if (!daemonBuildMatches(current.descriptor) || !daemonBuildMatches(current.status))
       throw new DaemonRequestError({
         cause: undefined,
         path: DAEMON_STATUS_PATH,
         message:
-          "This profile is running a different build. Inspect it and explicitly stop that owned profile before starting this candidate; other profiles are unchanged.",
+          "This profile is running a different build. Inspect it and explicitly stop that owned profile before starting this build; other profiles are unchanged.",
       });
     return { ...current, reused: true };
   }

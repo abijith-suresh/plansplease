@@ -254,14 +254,3 @@ Rerun the command to replace existing copies.
 The build bundles the private local-runtime packages into `dist`. The installed
 CLI and its declarations do not depend on private `@plansplease/*` packages.
 
-## Manual dev/alpha candidates
-
-Candidates are prepared artifacts, not published releases. See
-[candidate preparation and transfer](../../docs/prerelease-artifacts.md) for exact
-source receipts, pinned Node/npm and offline cache requirements. The CLI tarball
-requires external Effect 4.0.6 and is not self-contained. Before starting one, run
-`plansplease build-info` to inspect its source SHA, channel and version offline.
-A candidate refuses to reuse a profile daemon from a different build. Inspect
-`status --json`, then deliberately `stop` that profile before starting the new
-candidate. Existing preview links stop with that daemon; other profiles remain
-independent. Preparation does not publish, move tags or change local/cloud data.
