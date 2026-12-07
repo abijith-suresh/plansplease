@@ -9,7 +9,6 @@ import {
   listDaemonSnapshots,
   getDaemonStorageUsage,
   deleteDaemonSnapshot,
-  setDaemonSnapshotPinned,
   cleanDaemon,
   type DaemonConfig,
   type DaemonError,
@@ -28,7 +27,6 @@ import type {
   SnapshotInventory,
   SnapshotUsage,
   SnapshotDeleteResult,
-  SnapshotPinResult,
   DocumentCleanupResult,
 } from "@plansplease/storage";
 import { Data, Effect } from "effect";
@@ -47,9 +45,7 @@ export type LocalOperation =
   | "ui"
   | "list"
   | "usage"
-  | "delete"
-  | "pin"
-  | "unpin";
+  | "delete";
 
 export class LocalApplicationError extends Data.TaggedError("LocalApplicationError")<{
   readonly operation: LocalOperation;
@@ -108,10 +104,6 @@ export type LocalApplication = Readonly<{
     options?: SnapshotListOptions
   ) => Effect.Effect<SnapshotInventory, LocalApplicationFailure>;
   readonly usage: () => Effect.Effect<SnapshotUsage, LocalApplicationFailure>;
-  readonly setPinned: (
-    selection: SnapshotSelection,
-    pinned: boolean
-  ) => Effect.Effect<SnapshotPinResult, LocalApplicationFailure>;
   readonly deleteSnapshot: (
     selection: SnapshotSelection
   ) => Effect.Effect<SnapshotDeleteResult, LocalApplicationFailure>;
@@ -334,10 +326,6 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
     list,
     usage,
     deleteSnapshot,
-    setPinned: (selection, pinned) =>
-      withConfig(pinned ? "pin" : "unpin", resolveConfig, (config) =>
-        setDaemonSnapshotPinned(config, daemonOptions, selection, pinned)
-      ),
   };
 };
 
@@ -359,7 +347,6 @@ export type {
   SnapshotInventory,
   SnapshotUsage,
   SnapshotDeleteResult,
-  SnapshotPinResult,
 } from "@plansplease/storage";
 
 export type { ProfileCatalog, ProfilePlan, ProfileLocation } from "@plansplease/daemon";

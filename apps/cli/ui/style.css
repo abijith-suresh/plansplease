@@ -193,10 +193,6 @@ h3 {
 .snapshot-details p span {
   padding: 0 2px;
 }
-.pin-label {
-  color: #245d40;
-  font-weight: 600;
-}
 .row-actions {
   display: flex;
   gap: 6px;

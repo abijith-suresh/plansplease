@@ -31,8 +31,6 @@ export const DAEMON_SHUTDOWN_PATH = "/__plansplease/shutdown";
 export const DAEMON_PUBLISH_PATH = "/__plansplease/publish";
 export const DAEMON_INVENTORY_PATH = "/__plansplease/snapshots";
 export const DAEMON_USAGE_PATH = "/__plansplease/usage";
-export const DAEMON_PIN_PATH = "/__plansplease/pin";
-export const DAEMON_UNPIN_PATH = "/__plansplease/unpin";
 export const DAEMON_DELETE_PATH = "/__plansplease/delete";
 export const DAEMON_MANAGER_PATH = "/__plansplease/manager";
 export const DAEMON_CLEAN_PATH = "/__plansplease/clean";
@@ -178,8 +176,6 @@ const PRIVATE_MANAGEMENT_PATHS = new Set([
   DAEMON_INVENTORY_PATH,
   DAEMON_USAGE_PATH,
   DAEMON_DELETE_PATH,
-  DAEMON_PIN_PATH,
-  DAEMON_UNPIN_PATH,
   DAEMON_MANAGER_PATH,
   "/internal/clean",
   "/internal/ready",
@@ -618,10 +614,7 @@ const handleRequest = async (
     response(res, 200, JSON.stringify(await application.usage()));
     return;
   }
-  if (
-    [DAEMON_DELETE_PATH, DAEMON_PIN_PATH, DAEMON_UNPIN_PATH].includes(url ?? "") &&
-    request.method === "POST"
-  ) {
+  if (url === DAEMON_DELETE_PATH && request.method === "POST") {
     let selection: ReturnType<typeof validateSnapshotSelection>;
     try {
       const payload = await readJsonBody(request, requestSignal);
@@ -642,10 +635,7 @@ const handleRequest = async (
         response(res, 400, JSON.stringify({ error: "invalid_request", message: describe(cause) }));
       return;
     }
-    const result =
-      url === DAEMON_DELETE_PATH
-        ? await application.deleteSnapshot(selection, requestSignal)
-        : await application.setPinned(selection, url === DAEMON_PIN_PATH, requestSignal);
+    const result = await application.deleteSnapshot(selection, requestSignal);
     response(res, 200, JSON.stringify(result));
     return;
   }

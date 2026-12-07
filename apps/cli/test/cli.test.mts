@@ -328,6 +328,21 @@ test("removed share command reports an unknown command", () => {
   assert.match(helpResult.stderr, /^Unknown help topic: share\n/);
 });
 
+test("removed pin and unpin commands report an unknown command", () => {
+  for (const command of ["pin", "unpin"]) {
+    const result = execute(command);
+    assert.equal(result.status, 1);
+    assert.equal(result.error, undefined);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, new RegExp(`^Unknown command: ${command}\\n`));
+
+    const helpResult = execute("help", command);
+    assert.equal(helpResult.status, 1);
+    assert.equal(helpResult.stdout, "");
+    assert.match(helpResult.stderr, new RegExp(`^Unknown help topic: ${command}\\n`));
+  }
+});
+
 test("JSON errors stay machine-readable on stderr", () => {
   const result = execute("publish", "--json", "--unknown");
 

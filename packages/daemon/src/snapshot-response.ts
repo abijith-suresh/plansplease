@@ -3,7 +3,6 @@ import {
   validateSnapshotSelection,
   type SnapshotDeleteResult,
   type SnapshotRetention,
-  type SnapshotPinResult,
   type SnapshotInventory,
   type SnapshotUsage,
 } from "@plansplease/storage";
@@ -26,25 +25,7 @@ const selection = (value: unknown) => {
 };
 export const retentionFromPayload = (value: unknown): SnapshotRetention => {
   const row = record(value);
-  const pinned = row["pinned"];
-  const unpinnedExpiresAt = integer(row["unpinnedExpiresAt"]);
-  if (typeof pinned !== "boolean" || row["expiresAt"] !== (pinned ? null : unpinnedExpiresAt))
-    throw new Error("Invalid daemon retention state.");
-  return { pinned, unpinnedExpiresAt, expiresAt: pinned ? null : unpinnedExpiresAt };
-};
-export const pinFromPayload = (value: unknown): SnapshotPinResult => {
-  const row = record(value);
-  const status = row["status"];
-  if (
-    typeof status !== "string" ||
-    !["updated", "stale", "not_found", "unavailable"].includes(status)
-  )
-    throw new Error("Invalid daemon pin response.");
-  return {
-    ...selection(row),
-    status: status as SnapshotPinResult["status"],
-    ...(status === "updated" ? { retention: retentionFromPayload(row["retention"]) } : {}),
-  };
+  return { expiresAt: integer(row["expiresAt"]) };
 };
 export const inventoryFromPayload = (value: unknown): SnapshotInventory => {
   const payload = record(value);
@@ -56,7 +37,7 @@ export const inventoryFromPayload = (value: unknown): SnapshotInventory => {
       const createdAt = integer(row["createdAt"]);
       const lastAccessedAt = integer(row["lastAccessedAt"]);
       const retention = retentionFromPayload(row);
-      if (lastAccessedAt < createdAt || retention.unpinnedExpiresAt < lastAccessedAt)
+      if (lastAccessedAt < createdAt || retention.expiresAt < lastAccessedAt)
         throw new Error("Invalid daemon snapshot times.");
       return {
         ...selection(row),
@@ -74,8 +55,6 @@ export const inventoryFromPayload = (value: unknown): SnapshotInventory => {
 export const usageFromPayload = (value: unknown): SnapshotUsage => {
   const row = record(value);
   return {
-    pinnedBytes: integer(row["pinnedBytes"]),
-    pinnedCount: integer(row["pinnedCount"]),
     bytes: integer(row["bytes"]),
     documentBytes: integer(row["documentBytes"]),
     metadataBytes: integer(row["metadataBytes"]),

@@ -43,14 +43,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for verification, Changeset, and release
 requirements. Hosted service availability and proposals are tracked in the
 [features reference](apps/docs/src/content/docs/reference/planned-features.md).
 
-
-Pin a selected immutable generation for offline use with `plansplease pin ID
---generation GENERATION` from `plansplease list --json`. Pinned copies survive
-automatic cleanup within the finite 1 GiB quota. Unpin restores the original
-access-based expiry, so an already-expired copy may be cleaned promptly. Pins
-are not backups; manual local deletion and cloud deletion remain independent.
-
-
 Discover local profiles offline with `plansplease profiles list --json`.
 `profiles select NAME` prepares a launch command; `--profile NAME ui --open`
 starts that profile and explicitly opens its manager. Selection changes no global

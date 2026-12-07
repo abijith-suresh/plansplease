@@ -252,7 +252,6 @@ test("fresh store creates current schema directly and supports reopen", () =>
         "document_generations",
         "documents",
         "documents_last_accessed_at_idx",
-        "snapshot_pins",
       ]);
     } finally {
       database.close();
@@ -266,8 +265,8 @@ test("fresh store creates current schema directly and supports reopen", () =>
     }
   }));
 
-test("existing v4 store with leftover share tables opens and ignores them", () =>
-  withTempDirectory("plansplease-storage-legacy-share-", (directory) => {
+test("existing v4 store with leftover share and pin tables opens and ignores them", () =>
+  withTempDirectory("plansplease-storage-legacy-v4-", (directory) => {
     const databasePath = join(directory, "metadata.sqlite");
     const store = Effect.runSync(openStorage(databasePath));
     store.close();
@@ -283,6 +282,10 @@ test("existing v4 store with leftover share tables opens and ignores them", () =
           record TEXT NOT NULL
         ) STRICT;
         CREATE INDEX share_scope_idx ON share_attempts (localId, origin, accountId);
+        CREATE TABLE snapshot_pins (
+          id TEXT PRIMARY KEY NOT NULL,
+          generation TEXT NOT NULL
+        ) STRICT;
       `);
     } finally {
       database.close();
@@ -291,7 +294,22 @@ test("existing v4 store with leftover share tables opens and ignores them", () =
     const reopened = Effect.runSync(openStorage(databasePath));
     try {
       reopened.insertDocumentMetadata(metadata("existing-v4-doc", 10, 42, 10));
-      assert.equal(reopened.getDocumentMetadata("existing-v4-doc")?.size, 42);
+      const snapshot = reopened.getDocumentMetadataSnapshot("existing-v4-doc");
+      assert.ok(snapshot);
+      assert.equal(snapshot.size, 42);
+
+      const legacyDb = new DatabaseSync(databasePath);
+      try {
+        legacyDb
+          .prepare("INSERT INTO snapshot_pins (id, generation) VALUES (?, ?)")
+          .run("existing-v4-doc", snapshot.generation);
+      } finally {
+        legacyDb.close();
+      }
+
+      assert.deepEqual(reopened.listDocumentMetadataCandidates(11, 10).rows, [snapshot]);
+      assert.notEqual(reopened.deleteDocumentIfLastAccessedBefore(snapshot, 11), undefined);
+      assert.equal(reopened.getDocumentMetadata("existing-v4-doc"), undefined);
     } finally {
       reopened.close();
     }

@@ -176,7 +176,7 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
     assert.deepEqual(readdirSync(outside), []);
     const localId = "p".repeat(21);
     const selections = [];
-    // Closed fixture owners seed identical IDs with different bytes and pins.
+    // Closed fixture owners seed identical IDs with different bytes.
     for (const [index, path] of [data, namedData].entries()) {
       const metadata = Effect.runSync(openStorage(join(path, "metadata.sqlite")));
       const files = Effect.runSync(
@@ -197,7 +197,6 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
           }).publish(source)
         );
         const row = metadata.getDocumentMetadataSnapshot(localId);
-        metadata.setDocumentPinned(row, index === 0);
         selections.push(row);
       } finally {
         await files.close();
@@ -291,8 +290,6 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
       rowB = execute("research", "list").snapshots[0];
     assert.equal(rowA.id, rowB.id);
     assert.notEqual(rowA.generation, rowB.generation);
-    assert.equal(rowA.pinned, true);
-    assert.equal(rowB.pinned, false);
     assert.equal(
       await (await fetch(`http://127.0.0.1:${statusA.port}/${localId}`)).text(),
       "<h1>profile 0 é</h1>\r\n"
@@ -327,7 +324,6 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
         managerProfileList: true,
         managerProfilePlan: true,
         sameIdIsolated: true,
-        pinsAndReceiptsIsolated: true,
         independentPortsAndSessions: true,
         explicitPlatformBrowserLaunches: opens.length,
         countBound: true,

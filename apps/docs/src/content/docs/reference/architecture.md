@@ -85,8 +85,6 @@ application operations as the native API. It owns no SQLite connection, cloud
 client or additional persistent process. Browser sessions and native daemon
 credentials are separate. Only packaged trusted assets run on the manager
 origin; arbitrary HTML snapshots remain on the preview origin. Both listeners
-share lifecycle and stop together. Generation-bound pin/unpin uses shared daemon
-operations and SQLite state; automatic cleanup checks current pins at final deletion.
-Pins count toward finite quota and do not renew access clocks. Offline profile discovery and native creation share validated directory operations.
+share lifecycle and stop together. Offline profile discovery and native creation share validated directory operations.
 Browser selection prepares a CLI instruction and cannot launch or mutate another
 profile. No central daemon is introduced.

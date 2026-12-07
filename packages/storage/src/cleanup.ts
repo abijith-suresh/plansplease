@@ -262,7 +262,7 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
           candidateCursor = accessCursorFor(row);
           protectedFileIds.add(row.id);
           takeItem();
-          if (row.pinned || row.lastAccessedAt >= cutoff) {
+          if (row.lastAccessedAt >= cutoff) {
             continue;
           }
 
@@ -276,7 +276,7 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
               row.id,
               (targetExists) => {
                 if (!targetExists) {
-                  removedMetadataRow = metadataStore.deleteDocumentIfMatches(row, true);
+                  removedMetadataRow = metadataStore.deleteDocumentIfMatches(row);
                   return false;
                 }
                 // The target was absent during the observation. A newly
@@ -357,10 +357,6 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
           protectedFileIds.add(row.id);
           takeItem();
           try {
-            if (row.pinned) {
-              retainedEntries += 1;
-              continue;
-            }
             const file = await documentFileStore.getDocumentFileObservation(row.id);
             if (file === undefined) {
               let removed = false;
@@ -368,7 +364,7 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
                 if (targetExists) {
                   return false;
                 }
-                removed = metadataStore.deleteDocumentIfMatches(row, true);
+                removed = metadataStore.deleteDocumentIfMatches(row);
                 return false;
               });
               if (removed) {
@@ -387,7 +383,7 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
                 if (!targetExists) {
                   return false;
                 }
-                removed = metadataStore.deleteDocumentIfMatches(row, true);
+                removed = metadataStore.deleteDocumentIfMatches(row);
                 return removed;
               },
               file.identity

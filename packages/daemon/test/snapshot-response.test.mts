@@ -4,7 +4,6 @@ import {
   inventoryFromPayload,
   usageFromPayload,
   deletionFromPayload,
-  pinFromPayload,
   retentionFromPayload,
 } from "../dist/snapshot-response.js";
 
@@ -14,8 +13,6 @@ const row = {
   createdAt: 1,
   lastAccessedAt: 2,
   expiresAt: 3,
-  unpinnedExpiresAt: 3,
-  pinned: false,
   size: 4,
 };
 test("daemon snapshot clients validate bounded responses before exposing them", () => {
@@ -52,22 +49,8 @@ test("daemon snapshot clients validate bounded responses before exposing them", 
     assert.throws(() => deletionFromPayload(payload));
 });
 
-test("effective retention is explicit and incompatible old or contradictory payloads fail closed", () => {
-  const pinned = { pinned: true, expiresAt: null, unpinnedExpiresAt: 3 };
-  assert.deepEqual(retentionFromPayload(pinned), pinned);
-  for (const retention of [
-    { expiresAt: 3 },
-    { ...pinned, expiresAt: 3 },
-    { ...pinned, pinned: false },
-    { ...pinned, unpinnedExpiresAt: -1 },
-  ])
+test("retention is explicit and invalid payloads fail closed", () => {
+  assert.deepEqual(retentionFromPayload({ expiresAt: 3 }), { expiresAt: 3 });
+  for (const retention of [{}, { expiresAt: null }, { expiresAt: -1 }])
     assert.throws(() => retentionFromPayload(retention));
-  assert.deepEqual(pinFromPayload({ ...selection, status: "updated", retention: pinned }), {
-    ...selection,
-    status: "updated",
-    retention: pinned,
-  });
-  assert.throws(() => pinFromPayload({ ...selection, status: "updated" }));
-  for (const status of [["updated"], ["stale"], null, 1, {}])
-    assert.throws(() => pinFromPayload({ ...selection, status }));
 });
