@@ -30,7 +30,6 @@ import {
   createDocumentPublicationCoordinator,
   openDocumentFileStore,
   openStorage,
-  V1_CLEANUP_ITEM_BUDGET,
 } from "@plansplease/storage";
 import { Effect } from "effect";
 import * as daemon from "../dist/index.js";
@@ -1075,7 +1074,9 @@ test("shutdown waits for a manual cleanup before closing storage", async () => {
   const runtimeDir = join(appDataDir, "runtime");
   const documentsDir = join(appDataDir, "documents");
   const port = await freePort();
-  const child = startChild(appDataDir, runtimeDir, port);
+  const child = startChild(appDataDir, runtimeDir, port, {
+    PLANSPLEASE_TEST_DAEMON_CLEANUP_PAUSE_MS: "750",
+  });
   let metadataStore: MetadataStore | undefined;
   try {
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
@@ -1088,8 +1089,7 @@ test("shutdown waits for a manual cleanup before closing storage", async () => {
     metadataStore = Effect.runSync(openStorage(join(appDataDir, "metadata.sqlite")));
     const currentMetadataStore = metadataStore;
     assert.ok(currentMetadataStore);
-    // One bounded cleanup slice must leave work for shutdown to overlap.
-    const documents = V1_CLEANUP_ITEM_BUDGET + 1;
+    const documents = 2;
     for (let index = 0; index < documents; index += 1) {
       const documentId = `a${index.toString(36).padStart(20, "0")}`;
       writeFileSync(join(documentsDir, `${documentId}.html`), "x");
@@ -1115,11 +1115,9 @@ test("shutdown waits for a manual cleanup before closing storage", async () => {
     assert.equal(cleanResponse.status, 200);
     const cleanupResult = (await cleanResponse.json()) as Readonly<{
       readonly removedDocuments: number;
-      readonly resumable: boolean;
     }>;
-    assert.equal(cleanupResult.removedDocuments > 0, true);
-    assert.equal(cleanupResult.removedDocuments < documents, true);
-    assert.equal(cleanupResult.resumable, true);
+    assert.equal(cleanupResult.removedDocuments, documents);
+    assert.equal(currentMetadataStore.getDocumentAggregate().count, 0);
     assert.equal(result.state, "stopped");
     const exit = await waitForExit(child);
     assert.equal(exit.code, 0);
@@ -1290,13 +1288,13 @@ test("an uncooperative operation is terminated before descriptor recovery", asyn
   }
 });
 
-test("shutdown cancels a large cleanup at a deterministic fault seam", async () => {
+test("shutdown cancels a slow cleanup at a deterministic fault seam", async () => {
   const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-clean-cancel-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
   const documentsDir = join(appDataDir, "documents");
   const port = await freePort();
-  const documents = V1_CLEANUP_ITEM_BUDGET + 1;
+  const documents = 1;
   const child = startChild(appDataDir, runtimeDir, port, {
     PLANSPLEASE_TEST_DAEMON_CLEANUP_PAUSE_MS: "10000",
   });
@@ -1342,7 +1340,7 @@ test("shutdown cancels a large cleanup at a deterministic fault seam", async () 
   }
 });
 
-test("automatic cleanup drains resumable work after a bounded manual slice", async () => {
+test("one manual cleanup removes every expired snapshot before it responds", async () => {
   const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-clean-drain-"));
   const appDataDir = join(fixture, "app-data");
   const runtimeDir = join(appDataDir, "runtime");
@@ -1372,17 +1370,14 @@ test("automatic cleanup drains resumable work after a bounded manual slice", asy
         size: 1,
       });
     }
-    const startedAt = Date.now();
     const cleanResponse = await fetch(`http://127.0.0.1:${port}/__plansplease/clean`, {
       method: "POST",
       headers: { "x-plansplease-secret": descriptor.secret },
     });
     assert.equal(cleanResponse.status, 200);
-    assert.equal(Date.now() - startedAt < 4_000, true);
-    await waitFor(
-      () => (currentMetadataStore.getDocumentAggregate().count === 0 ? true : undefined),
-      15_000
-    );
+    const result = (await cleanResponse.json()) as { readonly removedDocuments: number };
+    assert.equal(result.removedDocuments, documents);
+    assert.equal(currentMetadataStore.getDocumentAggregate().count, 0);
     await runEffect(
       daemon.stopDaemon(daemon.resolveDaemonConfigForTest({ appDataDir, runtimeDir, port }))
     );

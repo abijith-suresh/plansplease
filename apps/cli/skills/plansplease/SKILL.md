@@ -37,7 +37,8 @@ plansplease publish --json ./report.html
 use the browser to view a folder's `index.html` and asset paths.
 
 The daemon starts on demand. `start`, `status`, `stop`, `restart`, and `clean` manage
-it; `status` is read-only. Local snapshots expire 30 days after they are last opened.
+it. `status` is read-only. Local snapshots expire 30 days after they are last
+opened. `clean` completes one pass and keeps snapshots with active reads.
 
 ## Cloud upload from the CLI
 
@@ -106,8 +107,9 @@ sizes and the 1 GiB quota, not physical disk use. Both commands start or reuse
 the selected profile daemon.
 For an explicitly requested local deletion, use `plansplease delete ID --json`.
 Active reads return `retained` until the read finishes. Partial
-outcomes report `recovery: "clean"` and require bounded reconciliation, possibly
-after the orphan grace period. Local deletion never deletes a cloud copy.
+outcomes report `recovery: "clean"`. Run `plansplease clean` to reconcile the
+remaining files, possibly after the orphan grace period. Cloud copies are
+independent of local deletion.
 
 
 For an explicitly requested human browser manager, run `plansplease ui` and give

@@ -30,18 +30,6 @@ export type DocumentFileStoreOptions = {
   readonly beforePostPublicationStagingDirectorySync?: () => Promise<void>;
   /** Private race-test seam for target compensation. */
   readonly beforeDocumentTargetDelete?: (targetPath: string) => Promise<void>;
-  /** Private race-test seam immediately before a file-page scan begins. */
-  readonly beforeDocumentFilePageScan?: (startedAt: number | undefined) => Promise<void>;
-  /** Private deterministic seam for the file-page scan boundary. */
-  readonly documentFileScanStartedAt?: () => number | undefined;
-  /** Private deterministic seam for file-page scan observations. */
-  readonly documentFileScanObservation?: (
-    observation: DocumentFileObservation
-  ) => DocumentFileObservation;
-  /** Private test/benchmark seam for physical document-directory listings. */
-  readonly onDocumentFileDirectoryEnumeration?: () => void;
-  /** Private race-test seam immediately before scan-marker cleanup. */
-  readonly beforeDocumentFileScanMarkerCleanup?: (markerPath: string) => Promise<void>;
 };
 
 declare const stagedDocumentFileHandleBrand: unique symbol;
@@ -84,25 +72,8 @@ export type DocumentFileObservation = Readonly<{
   readonly id: string;
   readonly size: number;
   readonly modifiedAt: number;
-  /** The inode identity observed with this page entry. */
+  /** The inode identity observed at the document path. */
   readonly identity: DocumentFileIdentity;
-}>;
-
-export type DocumentFileScanWatermark = Readonly<{
-  /** The maximum bytewise id examined by this pass. */
-  readonly throughId: string;
-  /**
-   * A strict filesystem birth-time fence. Entries equal to the fence, or
-   * whose birth time is unavailable, are deferred to a later pass.
-   */
-  readonly startedAt?: number;
-}>;
-
-export type DocumentFilePage = Readonly<{
-  readonly files: readonly DocumentFileObservation[];
-  readonly hasMore: boolean;
-  readonly nextId?: string;
-  readonly watermark?: DocumentFileScanWatermark;
 }>;
 
 /** A document stream whose active-read marker remains held until release. */
@@ -111,27 +82,11 @@ export type DocumentFileReadLease = Readonly<{
   readonly release: () => void;
 }>;
 
-export type DocumentFileReconciliationCursor = Readonly<{
-  /** The directory watermark is fixed for every page in one pass. */
-  readonly watermark: string;
-  readonly afterName?: string;
-}>;
-
-export type DocumentFileReconciliationBudget = Readonly<{
-  readonly maxItems: number;
-  /** Shared cleanup deadline; false stops before starting another entry. */
-  readonly shouldContinue?: () => boolean;
-  readonly cursor?: DocumentFileReconciliationCursor;
-}>;
-
 export type DocumentFileReconciliationResult = Readonly<{
   readonly stagedFilesRemoved: number;
   readonly readReferencesRemoved: number;
   readonly finalizationLocksRemoved: number;
   readonly retainedEntries: number;
-  readonly processedItems: number;
-  readonly resumable: boolean;
-  readonly cursor?: DocumentFileReconciliationCursor;
 }>;
 
 export class DocumentFileStorePathError extends Data.TaggedError("DocumentFileStorePathError")<{
@@ -278,16 +233,10 @@ export interface DocumentFileStore {
     expectedIdentity?: DocumentFileIdentity
   ) => Promise<boolean>;
   readonly getDocumentFileObservation: (id: string) => Promise<DocumentFileObservation | undefined>;
-  readonly listDocumentFiles: () => Promise<readonly DocumentFileObservation[]>;
-  /** Returns a bounded id-ordered page without materializing file observations past the page. */
-  readonly listDocumentFilesPage: (
-    limit: number,
-    afterId?: string,
-    watermark?: DocumentFileScanWatermark
-  ) => Promise<DocumentFilePage>;
+  readonly listDocumentFileIds: () => Promise<readonly string[]>;
   /** Reclaims only stale, provably-owned staging and lock entries. */
   readonly reconcileDocumentFiles: (
-    budget?: DocumentFileReconciliationBudget
+    signal?: AbortSignal
   ) => Promise<DocumentFileReconciliationResult>;
   /** Creates a second immutable staged handle without reopening source input. */
   readonly cloneStagedFile: (handle: StagedDocumentFileHandle) => Promise<StagedDocumentFileHandle>;

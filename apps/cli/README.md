@@ -60,8 +60,9 @@ plansplease clean
 `status` does not start the daemon or create runtime state. `start` reuses an
 authenticated daemon it owns and never terminates an unknown process on the port.
 `clean` starts or reuses the daemon, removes snapshots last accessed more than
-30 days ago, and reconciles incomplete storage operations. Cleanup also runs
-at startup and every 24 hours.
+30 days ago, and reconciles incomplete storage operations in one pass. Active
+reads keep their snapshots until the reads finish. Cleanup also runs at startup
+and every 24 hours.
 
 
 ## Inventory and deletion
@@ -97,9 +98,9 @@ finishes. Deletion can return `deleted`, `not_found`, `retained`, `stale`, or
 confirmed changes; `fileState` can be `unknown` after a storage failure.
 
 A failure after metadata removal can leave an invisible orphan file. The result
-reports `partial` and `recovery: "clean"`; run `plansplease clean` to resume the
-existing bounded reconciliation. Fresh orphan files stay until the recovery grace
-period passes. Reconciliation also runs after daemon restart. A metadata commit
+reports `partial` and `recovery: "clean"`. Run `plansplease clean` to reconcile
+the remaining files. Fresh orphan files stay until the recovery grace period
+passes. Reconciliation also runs after daemon restart. A metadata commit
 whose acknowledgement fails is partial unless a read proves the snapshot
 is still retained; then retry deletion. `recovery: "inspect"`
 means the metadata state could not be established; list again before choosing

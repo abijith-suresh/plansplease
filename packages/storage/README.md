@@ -33,7 +33,9 @@ an account-owned app-data directory that other users cannot write.
 
 The fixed local quota is 1 GiB counted as the plain sum of stored snapshot sizes.
 It does not bound physical disk use, staging, or orphan files. Cleanup applies
-the fixed 30-day last-access retention policy; the quota is not user-configurable.
+the fixed 30-day last-access retention policy in a single pass, keeps snapshots
+with active read leases, and removes stale staging files. The quota is not
+user-configurable.
 
 
 ## Snapshot management
@@ -51,7 +53,7 @@ metadata-to-file deletion boundary.
 
 SQLite and filesystem deletion cannot commit atomically. Metadata removal is
 the visibility fence; a later unlink/sync failure reports partial progress and
-leaves physical recovery to existing bounded orphan reconciliation. Metadata
+leaves the file for the next cleanup pass. Metadata
 acknowledgement failures remain partial unless a read proves the snapshot is
 still retained, in which case retrying deletion is safe. The coordinator never
 restores a row or claims uncertain physical bytes were reclaimed. `not_found`

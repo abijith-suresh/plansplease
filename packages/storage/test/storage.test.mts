@@ -302,7 +302,7 @@ test("existing v4 store with leftover share and pin tables opens and ignores the
         legacyDb.close();
       }
 
-      assert.deepEqual(reopened.listDocumentMetadataCandidates(11, 10).rows, [snapshot]);
+      assert.deepEqual(reopened.listDocumentMetadataSnapshots(), [snapshot]);
       assert.notEqual(reopened.deleteDocumentIfLastAccessedBefore(snapshot, 11), undefined);
       assert.equal(reopened.getDocumentMetadata("existing-v4-doc"), undefined);
     } finally {
@@ -395,7 +395,7 @@ test("rejects newer and unknown schema versions with the same reset message with
   }
 });
 
-test("metadata cursors use SQLite bytewise order and a rowid watermark", () =>
+test("inventory pages use SQLite bytewise order", () =>
   withStorage(({ storage }) => {
     const ids = ["A", "_", "-", "a", "0"].map((character) => character.repeat(21));
     ids.forEach((id) => {
@@ -405,11 +405,10 @@ test("metadata cursors use SQLite bytewise order and a rowid watermark", () =>
       Buffer.compare(Buffer.from(left), Buffer.from(right))
     );
     const observed: string[] = [];
-    const watermark = storage.getDocumentMetadataScanWatermark();
     let cursor: string | undefined;
     let page: ReturnType<MetadataStore["listDocumentMetadataPage"]>;
     do {
-      page = storage.listDocumentMetadataPage(2, cursor, watermark);
+      page = storage.listDocumentMetadataPage(2, cursor);
       observed.push(...page.rows.map((row) => row.id));
       cursor = page.rows.at(-1)?.id;
     } while (page.hasMore);
@@ -445,13 +444,13 @@ test("supports immutable insert, lookup, access recording, aggregate, and delete
 test("deletes only the generation belonging to the deleted document", () =>
   withStorage(({ databasePath, storage }) => {
     storage.insertDocumentMetadata(metadata("reusable", 1, 1));
-    const original = storage.listDocumentMetadataCandidates(2, 1).rows[0];
+    const original = storage.getDocumentMetadataSnapshot("reusable");
     assert.ok(original);
     assert.equal(storage.deleteDocumentIfMatches(original), true);
     assert.equal(generationCount(databasePath), 0);
 
     storage.insertDocumentMetadata(metadata("reusable", 2, 2));
-    const replacement = storage.listDocumentMetadataCandidates(3, 1).rows[0];
+    const replacement = storage.getDocumentMetadataSnapshot("reusable");
     assert.ok(replacement);
     assert.notEqual(replacement.generation, original.generation);
     assert.equal(storage.deleteDocumentIfMatches(original), false);

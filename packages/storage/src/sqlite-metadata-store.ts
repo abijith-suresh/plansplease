@@ -12,7 +12,6 @@ import {
 } from "./sqlite-schema.js";
 import {
   type DocumentMetadata,
-  type DocumentMetadataAccessCursor,
   type DocumentMetadataMatch,
   type DocumentMetadataPage,
   type DocumentMetadataSnapshot,
@@ -252,66 +251,26 @@ const createStore = (database: DatabaseSync): MetadataStore => {
       .map(documentFromRow);
   };
 
-  const getDocumentMetadataScanWatermark = () => {
+  const listDocumentMetadataSnapshots = () => {
     ensureOpen();
-    const row = database
-      .prepare("SELECT COALESCE(MAX(rowid), 0) AS watermark FROM documents")
-      .get();
-    return readInteger(row === undefined ? undefined : rowValue(row, "watermark"), "watermark");
-  };
-
-  const listDocumentMetadataCandidates = (
-    cutoff: number,
-    limit: number,
-    after?: DocumentMetadataAccessCursor,
-    watermark?: number
-  ) => {
-    ensureOpen();
-    const normalizedCutoff = validateNonNegativeInteger(cutoff, "cutoff");
-    const normalizedLimit = validatePageLimit(limit);
-    const normalizedWatermark =
-      watermark === undefined ? undefined : validateNonNegativeInteger(watermark, "watermark");
-    const cursor =
-      after === undefined
-        ? undefined
-        : {
-            lastAccessedAt: validateNonNegativeInteger(
-              after.lastAccessedAt,
-              "lastAccessedAt cursor"
-            ),
-            id: validateId(after.id),
-          };
-    const cursorClause =
-      cursor === undefined
-        ? ""
-        : " AND (d.lastAccessedAt > :afterLastAccessedAt OR (d.lastAccessedAt = :afterLastAccessedAt AND d.id COLLATE BINARY > :afterId))";
-    const watermarkClause = normalizedWatermark === undefined ? "" : " AND d.rowid <= :watermark";
-    const rows = database
+    return database
       .prepare(
         `SELECT d.id, d.createdAt, d.lastAccessedAt, d.size, g.generation
          FROM documents AS d
          JOIN ${GENERATION_TABLE_NAME} AS g ON g.id = d.id
-         WHERE d.lastAccessedAt < :cutoff${watermarkClause}${cursorClause}
-         ORDER BY d.lastAccessedAt ASC, d.id COLLATE BINARY ASC
-         LIMIT :limit`
+         ORDER BY d.lastAccessedAt ASC, d.id COLLATE BINARY ASC`
       )
-      .all({
-        ":cutoff": normalizedCutoff,
-        ":limit": normalizedLimit + 1,
-        ...(normalizedWatermark === undefined ? {} : { ":watermark": normalizedWatermark }),
-        ...(cursor === undefined
-          ? {}
-          : {
-              ":afterLastAccessedAt": cursor.lastAccessedAt,
-              ":afterId": cursor.id,
-            }),
-      })
+      .all()
       .map(documentSnapshotFromRow);
-    const hasMore = rows.length > normalizedLimit;
-    return {
-      rows: hasMore ? rows.slice(0, normalizedLimit) : rows,
-      hasMore,
-    } satisfies DocumentMetadataPage;
+  };
+
+  const hasDocumentMetadataBefore = (cutoff: number) => {
+    ensureOpen();
+    return (
+      database
+        .prepare("SELECT 1 FROM documents WHERE lastAccessedAt < :cutoff LIMIT 1")
+        .get({ ":cutoff": validateNonNegativeInteger(cutoff, "cutoff") }) !== undefined
+    );
   };
 
   const getDocumentMetadataSnapshot = (id: string) => {
@@ -326,29 +285,21 @@ const createStore = (database: DatabaseSync): MetadataStore => {
     return row === undefined ? undefined : documentSnapshotFromRow(row);
   };
 
-  const listDocumentMetadataPage = (limit: number, afterId?: string, watermark?: number) => {
+  const listDocumentMetadataPage = (limit: number, afterId?: string) => {
     ensureOpen();
     const normalizedLimit = validatePageLimit(limit);
     const cursor = afterId === undefined ? undefined : validateId(afterId);
-    const normalizedWatermark =
-      watermark === undefined ? undefined : validateNonNegativeInteger(watermark, "watermark");
-    const watermarkClause = normalizedWatermark === undefined ? "" : "WHERE d.rowid <= :watermark";
-    const cursorClause =
-      cursor === undefined
-        ? ""
-        : `${watermarkClause === "" ? "WHERE" : " AND"} d.id COLLATE BINARY > :afterId`;
     const rows = database
       .prepare(
         `SELECT d.id, d.createdAt, d.lastAccessedAt, d.size, g.generation
          FROM documents AS d
          JOIN ${GENERATION_TABLE_NAME} AS g ON g.id = d.id
-         ${watermarkClause}${cursorClause}
+         ${cursor === undefined ? "" : "WHERE d.id COLLATE BINARY > :afterId"}
          ORDER BY d.id COLLATE BINARY ASC
          LIMIT :limit`
       )
       .all({
         ":limit": normalizedLimit + 1,
-        ...(normalizedWatermark === undefined ? {} : { ":watermark": normalizedWatermark }),
         ...(cursor === undefined ? {} : { ":afterId": cursor }),
       })
       .map(documentSnapshotFromRow);
@@ -530,8 +481,8 @@ const createStore = (database: DatabaseSync): MetadataStore => {
     insertDocumentMetadata,
     getDocumentMetadata,
     listDocumentMetadata,
-    getDocumentMetadataScanWatermark,
-    listDocumentMetadataCandidates,
+    listDocumentMetadataSnapshots,
+    hasDocumentMetadataBefore,
     listDocumentMetadataPage,
     getDocumentMetadataSnapshot,
     recordDocumentAccess,

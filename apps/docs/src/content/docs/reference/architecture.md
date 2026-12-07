@@ -75,7 +75,7 @@ existing authenticated daemon. The daemon alone opens snapshot metadata.
 Deletion by ID checks current metadata, target identity, and active-read
 leases, with the same mutation gate as publication and cleanup. If metadata
 removal succeeds but file removal fails, the snapshot becomes invisible and
-bounded reconciliation owns the remaining file. The cloud app and hosted MCP
+cleanup reconciles the remaining file. The cloud app and hosted MCP
 remain independent of these local operations.
 
 

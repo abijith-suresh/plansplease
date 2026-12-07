@@ -44,7 +44,7 @@ import {
   type FinalizationLockLease,
   removeFinalizationLockDirectory,
 } from "./document-file-finalization-lock.js";
-import { sameFileIdentity, type FileIdentity, usableBirthtime } from "./document-file-identity.js";
+import { sameFileIdentity, type FileIdentity } from "./document-file-identity.js";
 import { isProcessAlive, LOCAL_HOSTNAME } from "./document-file-owner-process.js";
 export { DOCUMENT_FILE_RECOVERY_GRACE_MILLISECONDS };
 import {
@@ -58,14 +58,11 @@ import {
   DocumentFileNotBundleError,
   DocumentFileNotRegularError,
   type DocumentFileObservation,
-  type DocumentFilePage,
   DocumentFileReadActiveError,
   DocumentFileReadError,
   type DocumentFileReadLease,
-  type DocumentFileReconciliationBudget,
   type DocumentFileReconciliationResult,
   type DocumentFileResourceState,
-  type DocumentFileScanWatermark,
   DocumentFileSourceError,
   type DocumentFileStore,
   DocumentFileStoreClosedError,
@@ -782,11 +779,6 @@ const createStore = ({
   beforeFinalizationTargetCleanup,
   beforePostPublicationStagingDirectorySync,
   beforeDocumentTargetDelete,
-  beforeDocumentFilePageScan,
-  documentFileScanStartedAt,
-  documentFileScanObservation,
-  onDocumentFileDirectoryEnumeration,
-  beforeDocumentFileScanMarkerCleanup,
 }: {
   readonly documentsDir: TrustedDirectory;
   readonly stagingDir: TrustedDirectory;
@@ -803,13 +795,6 @@ const createStore = ({
   readonly beforeFinalizationTargetCleanup?: (targetPath: string) => Promise<void>;
   readonly beforePostPublicationStagingDirectorySync?: () => Promise<void>;
   readonly beforeDocumentTargetDelete?: (targetPath: string) => Promise<void>;
-  readonly beforeDocumentFilePageScan?: (startedAt: number | undefined) => Promise<void>;
-  readonly documentFileScanStartedAt?: () => number | undefined;
-  readonly documentFileScanObservation?: (
-    observation: DocumentFileObservation
-  ) => DocumentFileObservation;
-  readonly onDocumentFileDirectoryEnumeration?: () => void;
-  readonly beforeDocumentFileScanMarkerCleanup?: (markerPath: string) => Promise<void>;
 }) => {
   const stagedIdentities = new Map<string, FileIdentity>();
   const documentMutexes = new Map<string, Promise<void>>();
@@ -929,8 +914,7 @@ const createStore = ({
   async function discardEntry(
     directory: TrustedDirectory,
     name: string,
-    expectedIdentity: FileIdentity,
-    expectedContents?: string
+    expectedIdentity: FileIdentity
   ) {
     verifyTrustedDirectory(directory);
     const path = entryPath(directory, name);
@@ -949,73 +933,9 @@ const createStore = ({
     if (!sameFileIdentity(expectedIdentity, current)) {
       throw new Error("The file was replaced before identity-safe discard.");
     }
-    if (expectedContents !== undefined) {
-      const file = await openWithoutFollowingLinks(path, constants.O_RDONLY, path, false);
-      try {
-        const contents = await file.readFile("utf8");
-        if (contents !== expectedContents) {
-          throw new Error("The file contents were replaced before identity-safe discard.");
-        }
-      } finally {
-        await file.close();
-      }
-    }
     await unlink(path);
     return true;
   }
-  const captureDocumentScanWatermark = async () => {
-    // A filesystem birth time is an optional, potentially coarse boundary. Do
-    // not substitute a wall-clock value: if the filesystem cannot provide one,
-    // the pass must defer its candidates rather than claim snapshot precision.
-    for (let attempt = 0; attempt < MAX_STAGED_ALLOCATION_ATTEMPTS; attempt += 1) {
-      const markerContents = Buffer.from(generateBytes(16)).toString("base64url");
-      const markerName = `.scan-${markerContents}`;
-      const markerPath = entryPath(documentsDir, markerName);
-      let markerCreated = false;
-      let markerContentsWritten = false;
-      let markerFile: Awaited<ReturnType<typeof open>> | undefined;
-      let markerIdentity: FileIdentity | undefined;
-      try {
-        markerFile = await open(
-          markerPath,
-          constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | NO_FOLLOW,
-          PRIVATE_FILE_MODE
-        );
-        markerCreated = true;
-        markerIdentity = await markerFile.stat();
-        await markerFile.writeFile(markerContents, "utf8");
-        await markerFile.sync();
-        markerContentsWritten = true;
-        await markerFile.close();
-        markerFile = undefined;
-        return documentFileScanStartedAt === undefined
-          ? usableBirthtime(markerIdentity.birthtimeMs)
-            ? markerIdentity.birthtimeMs
-            : undefined
-          : documentFileScanStartedAt();
-      } catch (cause) {
-        if (!markerCreated && errorCode(cause) === "EEXIST") {
-          continue;
-        }
-        throw cause;
-      } finally {
-        await markerFile?.close().catch(() => undefined);
-        if (markerIdentity !== undefined) {
-          try {
-            await beforeDocumentFileScanMarkerCleanup?.(markerPath);
-          } finally {
-            await discardEntry(
-              documentsDir,
-              markerName,
-              markerIdentity,
-              markerContentsWritten ? markerContents : undefined
-            );
-          }
-        }
-      }
-    }
-    throw new Error("Could not allocate a document file scan watermark.");
-  };
   const acquireTargetLock = async (id: string) => {
     const path = targetLockPath(id);
     const deadline = process.hrtime.bigint() + BigInt(TARGET_LOCK_WAIT_MS) * 1_000_000n;
@@ -2350,14 +2270,12 @@ const createStore = ({
     }
   };
 
-  const compareNames = (left: string, right: string) =>
-    Buffer.compare(Buffer.from(left, "utf8"), Buffer.from(right, "utf8"));
-
-  const documentEntryIds = async (afterId?: string, throughId?: string) => {
-    onDocumentFileDirectoryEnumeration?.();
-    const entries = await readdir(entryPath(documentsDir, ""));
-    return entries
-      .flatMap((entry) => {
+  const listDocumentFileIds = async () => {
+    const releaseOperation = beginOperation();
+    try {
+      ensureTrustedRoots();
+      const entries = await readdir(entryPath(documentsDir, ""));
+      return entries.flatMap((entry) => {
         if (!entry.endsWith(".html")) {
           return [];
         }
@@ -2366,161 +2284,7 @@ const createStore = ({
         } catch {
           return [];
         }
-      })
-      .filter(
-        (id) =>
-          (afterId === undefined || compareNames(id, afterId) > 0) &&
-          (throughId === undefined || compareNames(id, throughId) <= 0)
-      )
-      .sort(compareNames);
-  };
-
-  type DocumentFileScanSnapshot = Readonly<{
-    readonly throughId: string;
-    readonly startedAt: number | undefined;
-    readonly hasStartedAt: boolean;
-    readonly ids: readonly string[];
-  }>;
-  const documentFileScanSnapshots = new WeakMap<
-    DocumentFileScanWatermark,
-    DocumentFileScanSnapshot
-  >();
-
-  const firstIdAfter = (ids: readonly string[], afterId: string | undefined) => {
-    if (afterId === undefined) {
-      return 0;
-    }
-    let low = 0;
-    let high = ids.length;
-    while (low < high) {
-      const middle = low + Math.floor((high - low) / 2);
-      if (compareNames(ids[middle]!, afterId) <= 0) {
-        low = middle + 1;
-      } else {
-        high = middle;
-      }
-    }
-    return low;
-  };
-
-  const listDocumentFiles = async () => {
-    const releaseOperation = beginOperation();
-    try {
-      ensureTrustedRoots();
-      const ids = await documentEntryIds();
-      const files: DocumentFileObservation[] = [];
-      for (const documentId of ids) {
-        const observation = await getDocumentFileObservation(documentId);
-        if (observation !== undefined) {
-          files.push(observation);
-        }
-      }
-      return files;
-    } finally {
-      releaseOperation();
-    }
-  };
-
-  const listDocumentFilesPage = async (
-    limit: number,
-    afterId?: string,
-    watermark?: DocumentFileScanWatermark
-  ) => {
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit >= Number.MAX_SAFE_INTEGER) {
-      throw new RangeError("Document file page limit must be a positive safe integer.");
-    }
-    const releaseOperation = beginOperation();
-    try {
-      ensureTrustedRoots();
-      const cursor = afterId === undefined ? undefined : validateDocumentId(afterId);
-      const suppliedStartedAt = watermark?.startedAt;
-      const suppliedHasStartedAt =
-        watermark === undefined ? false : Object.hasOwn(watermark, "startedAt");
-      if (
-        suppliedStartedAt !== undefined &&
-        (!Number.isFinite(suppliedStartedAt) || suppliedStartedAt < 0)
-      ) {
-        throw new RangeError("Document file scan watermark must contain a valid timestamp.");
-      }
-      const scanWatermark =
-        watermark === undefined
-          ? undefined
-          : {
-              throughId: validateDocumentId(watermark.throughId),
-              ...(suppliedStartedAt === undefined ? {} : { startedAt: suppliedStartedAt }),
-            };
-      const scanStartedAt =
-        scanWatermark?.startedAt ??
-        (scanWatermark === undefined ? await captureDocumentScanWatermark() : undefined);
-      if (scanStartedAt !== undefined && (!Number.isFinite(scanStartedAt) || scanStartedAt < 0)) {
-        throw new RangeError("Document file scan watermark must contain a valid timestamp.");
-      }
-      await beforeDocumentFilePageScan?.(scanStartedAt);
-
-      const cachedSnapshot =
-        watermark === undefined ? undefined : documentFileScanSnapshots.get(watermark);
-      const cacheMatchesWatermark =
-        cachedSnapshot !== undefined &&
-        watermark !== undefined &&
-        Object.hasOwn(watermark, "throughId") &&
-        Object.hasOwn(watermark, "startedAt") === cachedSnapshot.hasStartedAt &&
-        watermark.throughId === cachedSnapshot.throughId &&
-        watermark.startedAt === cachedSnapshot.startedAt &&
-        scanWatermark?.throughId === cachedSnapshot.throughId &&
-        scanWatermark?.startedAt === cachedSnapshot.startedAt &&
-        suppliedHasStartedAt === cachedSnapshot.hasStartedAt;
-      if (cachedSnapshot !== undefined && !cacheMatchesWatermark && watermark !== undefined) {
-        // A watermark is normally immutable by contract, but callers can still
-        // mutate it at runtime. Once that is observed, discard its snapshot so
-        // later restoration of the old values cannot revive a stale cache hit.
-        documentFileScanSnapshots.delete(watermark);
-      }
-
-      const ids = cacheMatchesWatermark
-        ? cachedSnapshot.ids
-        : await documentEntryIds(cursor, scanWatermark?.throughId);
-      const startIndex = cacheMatchesWatermark ? firstIdAfter(ids, cursor) : 0;
-      const pageIds = ids.slice(startIndex, startIndex + limit);
-      const files: DocumentFileObservation[] = [];
-      for (const documentId of pageIds) {
-        const observed = await getDocumentFileObservation(documentId);
-        const observation =
-          observed === undefined
-            ? undefined
-            : (documentFileScanObservation?.(observed) ?? observed);
-        if (
-          observation !== undefined &&
-          scanStartedAt !== undefined &&
-          usableBirthtime(observation.identity.birthtimeMs) &&
-          observation.identity.birthtimeMs < scanStartedAt
-        ) {
-          files.push(observation);
-        }
-      }
-      const nextId = pageIds.at(-1);
-      const lastId = ids.at(-1);
-      const pageWatermark =
-        watermark ??
-        (lastId === undefined
-          ? undefined
-          : {
-              throughId: lastId,
-              ...(scanStartedAt === undefined ? {} : { startedAt: scanStartedAt }),
-            });
-      if (watermark === undefined && pageWatermark !== undefined) {
-        documentFileScanSnapshots.set(pageWatermark, {
-          throughId: pageWatermark.throughId,
-          startedAt: pageWatermark.startedAt,
-          hasStartedAt: Object.hasOwn(pageWatermark, "startedAt"),
-          ids,
-        });
-      }
-      return {
-        files,
-        hasMore: ids.length - startIndex > limit,
-        ...(nextId === undefined ? {} : { nextId }),
-        ...(pageWatermark === undefined ? {} : { watermark: pageWatermark }),
-      } satisfies DocumentFilePage;
+      });
     } finally {
       releaseOperation();
     }
@@ -2598,197 +2362,19 @@ const createStore = ({
     return (await discardEntry(stagingDir, entry, fresh.identity)) ? "removed" : "absent";
   };
 
-  const reconcileDocumentFilesUnbounded = async () => {
+  const reconcileDocumentFiles = async (signal?: AbortSignal) => {
     const releaseOperation = beginOperation();
     try {
+      signal?.throwIfAborted();
       ensureTrustedRoots();
-      const entries = await readdir(entryPath(stagingDir, ""));
+      const entries = new Set(await readdir(entryPath(stagingDir, "")));
       let stagedFilesRemoved = 0;
       let readReferencesRemoved = 0;
       let finalizationLocksRemoved = 0;
       let retainedEntries = 0;
-      const handledLocks = new Set<string>();
-      for (const entry of entries) {
-        if (isValidStagedHandle(entry)) {
-          continue;
-        }
-        if (readReferenceEntry(entry) !== undefined) {
-          continue;
-        }
-        if (finalizationLockEntry(entry) !== undefined) {
-          continue;
-        }
-        retainedEntries += 1;
-      }
-
-      let removedReadReference = false;
-      for (const entry of entries) {
-        if (readReferenceEntry(entry) === undefined) {
-          continue;
-        }
-        try {
-          const result = await reconcileReadReference(entry);
-          if (result === "retained") {
-            retainedEntries += 1;
-          } else if (result === "removed") {
-            readReferencesRemoved += 1;
-            removedReadReference = true;
-          }
-        } catch {
-          retainedEntries += 1;
-        }
-      }
-      if (removedReadReference) {
-        await syncDirectory(stagingDir);
-      }
 
       for (const entry of entries) {
-        if (!isValidStagedHandle(entry)) {
-          continue;
-        }
-        const path = stagingPath(entry);
-        const lockPath = entryPath(stagingDir, `.${entry}.lock`);
-        let lockExisted = false;
-        try {
-          await lstat(lockPath);
-          lockExisted = true;
-        } catch (cause) {
-          if (!isNotFound(cause)) {
-            retainedEntries += 1;
-            continue;
-          }
-        }
-        let stagedStats: Stats | undefined;
-        try {
-          const stats = await lstat(path);
-          if (stats.isFile() && !stats.isSymbolicLink()) {
-            stagedStats = stats;
-            stagedIdentities.set(entry, stats);
-          }
-        } catch (cause) {
-          if (!isNotFound(cause)) {
-            retainedEntries += 1;
-          }
-        }
-        if (stagedStats !== undefined && (await isFreshResource(path))) {
-          retainedEntries += 1;
-          continue;
-        }
-        try {
-          const removed = await discardStagedFile(entry);
-          if (removed) {
-            stagedFilesRemoved += 1;
-          }
-          handledLocks.add(`.${entry}.lock`);
-          if (
-            lockExisted &&
-            (await lstat(lockPath).catch((cause) => (isNotFound(cause) ? undefined : cause))) ===
-              undefined
-          ) {
-            finalizationLocksRemoved += 1;
-          }
-        } catch {
-          retainedEntries += 1;
-        }
-      }
-
-      for (const entry of entries) {
-        const lock = finalizationLockEntry(entry);
-        if (lock === undefined || handledLocks.has(entry)) {
-          continue;
-        }
-        const lockPath = entryPath(stagingDir, entry);
-        try {
-          if (lock.kind === "staged") {
-            const stagedPath = stagingPath(lock.id);
-            if (await isFreshResource(stagedPath)) {
-              retainedEntries += 1;
-            } else {
-              const removed = await discardStagedFile(lock.id);
-              if (removed) {
-                stagedFilesRemoved += 1;
-              }
-              if (
-                (await lstat(lockPath).catch((cause) =>
-                  isNotFound(cause) ? undefined : cause
-                )) === undefined
-              ) {
-                finalizationLocksRemoved += 1;
-              }
-            }
-          } else if (await reconcileLock(lockPath, documentPath(lock.id))) {
-            finalizationLocksRemoved += 1;
-          } else {
-            retainedEntries += 1;
-          }
-          handledLocks.add(entry);
-        } catch {
-          retainedEntries += 1;
-        }
-      }
-
-      return {
-        stagedFilesRemoved,
-        readReferencesRemoved,
-        finalizationLocksRemoved,
-        retainedEntries,
-        processedItems: entries.length,
-        resumable: false,
-      } satisfies DocumentFileReconciliationResult;
-    } finally {
-      releaseOperation();
-    }
-  };
-
-  const reconcileDocumentFiles = async (budget?: DocumentFileReconciliationBudget) => {
-    if (budget === undefined) {
-      return reconcileDocumentFilesUnbounded();
-    }
-    if (!Number.isSafeInteger(budget.maxItems) || budget.maxItems < 1) {
-      throw new RangeError("Document reconciliation item budget must be a positive safe integer.");
-    }
-    const releaseOperation = beginOperation();
-    try {
-      ensureTrustedRoots();
-      const listed = (await readdir(entryPath(stagingDir, ""))).sort(compareNames);
-      const watermark = budget.cursor?.watermark ?? listed.at(-1);
-      if (watermark === undefined) {
-        return {
-          stagedFilesRemoved: 0,
-          readReferencesRemoved: 0,
-          finalizationLocksRemoved: 0,
-          retainedEntries: 0,
-          processedItems: 0,
-          resumable: false,
-        } satisfies DocumentFileReconciliationResult;
-      }
-      const entries = listed.filter(
-        (entry) =>
-          compareNames(entry, watermark) <= 0 &&
-          (budget.cursor?.afterName === undefined ||
-            compareNames(entry, budget.cursor.afterName) > 0)
-      );
-      let stagedFilesRemoved = 0;
-      let readReferencesRemoved = 0;
-      let finalizationLocksRemoved = 0;
-      let retainedEntries = 0;
-      let processedItems = 0;
-      let afterName = budget.cursor?.afterName;
-
-      for (const entry of entries) {
-        if (processedItems >= budget.maxItems || budget.shouldContinue?.() === false) {
-          return {
-            stagedFilesRemoved,
-            readReferencesRemoved,
-            finalizationLocksRemoved,
-            retainedEntries,
-            processedItems,
-            resumable: true,
-            cursor: { watermark, ...(afterName === undefined ? {} : { afterName }) },
-          } satisfies DocumentFileReconciliationResult;
-        }
-        processedItems += 1;
-        afterName = entry;
+        signal?.throwIfAborted();
         try {
           if (readReferenceEntry(entry) !== undefined) {
             const result = await reconcileReadReference(entry);
@@ -2801,93 +2387,63 @@ const createStore = ({
             continue;
           }
 
-          if (isValidStagedHandle(entry)) {
-            const path = stagingPath(entry);
-            try {
-              const stagedStats = await lstat(path);
-              if (stagedStats.isFile() && !stagedStats.isSymbolicLink()) {
-                stagedIdentities.set(entry, stagedStats);
+          const lock = finalizationLockEntry(entry);
+          if (lock?.kind === "target") {
+            if (await reconcileLock(entryPath(stagingDir, entry), documentPath(lock.id))) {
+              finalizationLocksRemoved += 1;
+            } else {
+              retainedEntries += 1;
+            }
+            continue;
+          }
+          // The staged file and its lock are recovered together.
+          if (lock?.kind === "staged" && entries.has(lock.id)) {
+            continue;
+          }
+          const handle = lock?.id ?? (isValidStagedHandle(entry) ? entry : undefined);
+          if (handle === undefined) {
+            retainedEntries += 1;
+            continue;
+          }
+          const stats = await lstat(stagingPath(handle)).catch((cause) => {
+            if (isNotFound(cause)) {
+              return undefined;
+            }
+            throw cause;
+          });
+          if (stats !== undefined) {
+            if (
+              !stats.isFile() ||
+              stats.mtimeMs > now() - DOCUMENT_FILE_RECOVERY_GRACE_MILLISECONDS
+            ) {
+              retainedEntries += 1;
+              continue;
+            }
+            stagedIdentities.set(handle, stats);
+          }
+          const lockPath = entryPath(stagingDir, `.${handle}.lock`);
+          const lockExisted = await lstat(lockPath).then(
+            () => true,
+            (cause) => {
+              if (isNotFound(cause)) {
+                return false;
               }
+              throw cause;
+            }
+          );
+          if (await discardStagedFile(handle)) {
+            stagedFilesRemoved += 1;
+          }
+          if (lockExisted) {
+            try {
+              await lstat(lockPath);
             } catch (cause) {
               if (!isNotFound(cause)) {
                 throw cause;
               }
-            }
-            if (await isFreshResource(path)) {
-              retainedEntries += 1;
-              continue;
-            }
-            const lockPath = entryPath(stagingDir, `.${entry}.lock`);
-            const lockExisted = await lstat(lockPath).then(
-              () => true,
-              (cause) => {
-                if (isNotFound(cause)) {
-                  return false;
-                }
-                throw cause;
-              }
-            );
-            if (await discardStagedFile(entry)) {
-              stagedFilesRemoved += 1;
-            }
-            if (
-              lockExisted &&
-              (await lstat(lockPath).catch((cause) => (isNotFound(cause) ? undefined : cause))) ===
-                undefined
-            ) {
               finalizationLocksRemoved += 1;
             }
-            continue;
           }
-
-          const lock = finalizationLockEntry(entry);
-          if (lock !== undefined) {
-            const lockPath = entryPath(stagingDir, entry);
-            if (lock.kind === "staged") {
-              const stagedPath = stagingPath(lock.id);
-              try {
-                const stagedStats = await lstat(stagedPath);
-                if (stagedStats.isFile() && !stagedStats.isSymbolicLink()) {
-                  stagedIdentities.set(lock.id, stagedStats);
-                }
-              } catch (cause) {
-                if (!isNotFound(cause)) {
-                  throw cause;
-                }
-              }
-              if (await isFreshResource(stagedPath)) {
-                retainedEntries += 1;
-                continue;
-              }
-              const removed = await discardStagedFile(lock.id);
-              if (removed) {
-                stagedFilesRemoved += 1;
-              }
-              if (
-                (await lstat(lockPath).catch((cause) =>
-                  isNotFound(cause) ? undefined : cause
-                )) === undefined
-              ) {
-                finalizationLocksRemoved += 1;
-              }
-              continue;
-            }
-            try {
-              const removed = await reconcileLock(lockPath, documentPath(lock.id));
-              if (removed) {
-                finalizationLocksRemoved += 1;
-              } else {
-                retainedEntries += 1;
-              }
-              continue;
-            } catch (cause) {
-              if (isNotFound(cause)) {
-                continue;
-              }
-              throw cause;
-            }
-          }
-          retainedEntries += 1;
         } catch {
           retainedEntries += 1;
         }
@@ -2898,8 +2454,6 @@ const createStore = ({
         readReferencesRemoved,
         finalizationLocksRemoved,
         retainedEntries,
-        processedItems,
-        resumable: false,
       } satisfies DocumentFileReconciliationResult;
     } finally {
       releaseOperation();
@@ -2915,8 +2469,7 @@ const createStore = ({
     deleteDocumentFile,
     deleteDocumentFileIf,
     getDocumentFileObservation,
-    listDocumentFiles,
-    listDocumentFilesPage,
+    listDocumentFileIds,
     reconcileDocumentFiles,
     cloneStagedFile,
     discardStagedFile,
@@ -2994,21 +2547,6 @@ const initializeStore = (options: DocumentFileStoreOptions): DocumentFileStore =
       ...(options.beforeDocumentTargetDelete === undefined
         ? {}
         : { beforeDocumentTargetDelete: options.beforeDocumentTargetDelete }),
-      ...(options.beforeDocumentFilePageScan === undefined
-        ? {}
-        : { beforeDocumentFilePageScan: options.beforeDocumentFilePageScan }),
-      ...(options.documentFileScanStartedAt === undefined
-        ? {}
-        : { documentFileScanStartedAt: options.documentFileScanStartedAt }),
-      ...(options.documentFileScanObservation === undefined
-        ? {}
-        : { documentFileScanObservation: options.documentFileScanObservation }),
-      ...(options.onDocumentFileDirectoryEnumeration === undefined
-        ? {}
-        : { onDocumentFileDirectoryEnumeration: options.onDocumentFileDirectoryEnumeration }),
-      ...(options.beforeDocumentFileScanMarkerCleanup === undefined
-        ? {}
-        : { beforeDocumentFileScanMarkerCleanup: options.beforeDocumentFileScanMarkerCleanup }),
     });
   } catch (cause) {
     if (documentsDir !== undefined) {

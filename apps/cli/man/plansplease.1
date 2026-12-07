@@ -78,7 +78,8 @@ Gracefully stop the local daemon.
 Restart the local daemon.
 .TP
 .B clean [options]
-Remove expired snapshots and reconcile incomplete storage operations.
+Remove expired snapshots and reconcile incomplete storage operations in one
+pass. Active reads keep their snapshots until the reads finish.
 .TP
 .B list [--limit 1..100] [--after id] [--json]
 List an ID-ordered page of local snapshots and their expiry timestamps without
@@ -90,7 +91,7 @@ last-access retention.
 .TP
 .B delete id [--json]
 Delete a local snapshot by ID. Active reads retain it until the read finishes.
-Cloud copies are independent. Partial failures require clean for bounded
+Cloud copies are independent. Partial failures require clean for
 reconciliation, possibly after the orphan recovery grace period. Deletion exits 1
 for stale, retained or partial outcomes. Missing metadata returns not_found
 and exit 0. Cleanup reconciles any residual files.

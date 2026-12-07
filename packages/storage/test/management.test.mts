@@ -229,22 +229,22 @@ test("metadata failure before or after commit never guesses that the pair was fu
     }
   }));
 
-test("inventory never enumerates storage and invalid id never enters deletion", async () => {
-  await fixture(
-    async (env) => {
-      await publish(env);
-      const management = createSnapshotManagement(env);
-      assert.equal((await run(management.list())).snapshots.length, 1);
-      assert.equal((await run(management.usage())).documentCount, 1);
-      await assert.rejects(run(management.deleteSnapshot("../outside")));
-    },
-    {
-      onDocumentFileDirectoryEnumeration: () => {
-        throw new Error("Unexpected directory enumeration");
+test("inventory never enumerates storage and invalid id never enters deletion", () =>
+  fixture(async (env) => {
+    await publish(env);
+    const management = createSnapshotManagement({
+      ...env,
+      documentFileStore: {
+        ...env.documentFileStore,
+        listDocumentFileIds: async () => {
+          throw new Error("Unexpected directory enumeration");
+        },
       },
-    }
-  );
-});
+    });
+    assert.equal((await run(management.list())).snapshots.length, 1);
+    assert.equal((await run(management.usage())).documentCount, 1);
+    await assert.rejects(run(management.deleteSnapshot("../outside")));
+  }));
 
 test("cancellation before deletion preserves the pair and cancellation inside the pair finishes it", () =>
   fixture(async (env) => {
