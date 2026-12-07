@@ -72,7 +72,7 @@ Hosted deployment status is in the [features reference](../planned-features/).
 
 Local snapshot inventory and usage pass through `LocalApplication` to the
 existing authenticated daemon. The daemon alone opens snapshot metadata.
-Selected deletion uses immutable generations, target identity and active-read
+Deletion by ID checks current metadata, target identity, and active-read
 leases, with the same mutation gate as publication and cleanup. If metadata
 removal succeeds but file removal fails, the snapshot becomes invisible and
 bounded reconciliation owns the remaining file. The cloud app and hosted MCP

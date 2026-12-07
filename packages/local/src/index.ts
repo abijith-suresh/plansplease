@@ -23,7 +23,6 @@ import {
 } from "@plansplease/daemon";
 import type {
   SnapshotListOptions,
-  SnapshotSelection,
   SnapshotInventory,
   SnapshotUsage,
   SnapshotDeleteResult,
@@ -105,7 +104,7 @@ export type LocalApplication = Readonly<{
   ) => Effect.Effect<SnapshotInventory, LocalApplicationFailure>;
   readonly usage: () => Effect.Effect<SnapshotUsage, LocalApplicationFailure>;
   readonly deleteSnapshot: (
-    selection: SnapshotSelection
+    id: string
   ) => Effect.Effect<SnapshotDeleteResult, LocalApplicationFailure>;
   readonly publish: (
     sourcePath: string
@@ -275,9 +274,9 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
     );
   const usage = () =>
     withConfig("usage", resolveConfig, (config) => getDaemonStorageUsage(config, daemonOptions));
-  const deleteSnapshot = (input: SnapshotSelection) =>
+  const deleteSnapshot = (id: string) =>
     withConfig("delete", resolveConfig, (config) =>
-      deleteDaemonSnapshot(config, daemonOptions, input)
+      deleteDaemonSnapshot(config, daemonOptions, id)
     );
   const manager = () =>
     withConfig("ui", resolveConfig, (config) => launchDaemonManager(config, daemonOptions));
@@ -343,7 +342,6 @@ export { preparePublishSource };
 
 export type {
   SnapshotListOptions,
-  SnapshotSelection,
   SnapshotInventory,
   SnapshotUsage,
   SnapshotDeleteResult,

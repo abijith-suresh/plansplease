@@ -13,10 +13,8 @@ export type DocumentAggregate = {
 };
 
 export type DocumentStorageUsage = Readonly<{
-  /** Published HTML bytes plus the fixed metadata charge per document. */
+  /** Plain sum of stored snapshot sizes in bytes. */
   readonly bytes: number;
-  readonly documentBytes: number;
-  readonly metadataBytes: number;
   readonly documentCount: number;
 }>;
 

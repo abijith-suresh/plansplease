@@ -1,5 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
+import { V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Effect } from "effect";
 import { openStorage, StorageQuotaExceededError } from "../dist/index.js";
 import type { MetadataStore } from "../dist/index.js";
@@ -20,7 +20,7 @@ try {
     id,
     createdAt: 1,
     lastAccessedAt: 1,
-    size: V1_STORAGE_QUOTA_BYTES - V1_STORAGE_METADATA_BYTES_PER_DOCUMENT,
+    size: V1_STORAGE_QUOTA_BYTES,
   });
   port.postMessage("accepted");
 } catch (error) {

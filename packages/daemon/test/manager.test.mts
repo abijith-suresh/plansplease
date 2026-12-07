@@ -53,6 +53,7 @@ const fixture = async (
       publication,
       snapshots: createSnapshotManagement({ metadataStore: metadata, documentFileStore: files }),
       operationGate: gate,
+      cleanExpired: async () => {},
     }),
     profile: "testing",
     appDataDir: directory,
@@ -285,11 +286,12 @@ test("bounded HTML import uses exact immutable publication bytes, remains off th
       400
     );
     const listed = await api("list");
-    const page = (await listed.json()) as { snapshots: { id: string; generation: string }[] };
+    const page = (await listed.json()) as { snapshots: { id: string }[] };
     assert.equal(page.snapshots.length, 1);
     const selected = page.snapshots[0]!;
-    assert.equal((await api("delete", { ...selected, sourcePath: "/outside" })).status, 400);
-    const result = await api("delete", { id: selected.id, generation: selected.generation });
+    assert.equal((await api("delete", { id: selected.id, generation: "x" })).status, 400);
+    assert.equal((await api("delete", { id: selected.id, sourcePath: "/outside" })).status, 400);
+    const result = await api("delete", { id: selected.id });
     assert.equal(((await result.json()) as { status: string }).status, "deleted");
     assert.equal(((await (await api("usage")).json()) as { bytes: number }).bytes, 0);
   }));

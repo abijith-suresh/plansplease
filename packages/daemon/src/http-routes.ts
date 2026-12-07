@@ -4,7 +4,6 @@ import { pipeline } from "node:stream/promises";
 import { DEFAULT_PROFILE_NAME, validateDocumentId, type DocumentId } from "@plansplease/core";
 import {
   validateSnapshotListOptions,
-  validateSnapshotSelection,
   DocumentPublicationNotFoundError,
   DocumentPublicationReadError,
   type DocumentCleanupResult,
@@ -615,27 +614,23 @@ const handleRequest = async (
     return;
   }
   if (url === DAEMON_DELETE_PATH && request.method === "POST") {
-    let selection: ReturnType<typeof validateSnapshotSelection>;
+    let id: DocumentId;
     try {
       const payload = await readJsonBody(request, requestSignal);
       if (
         !isRecord(payload) ||
         typeof payload["id"] !== "string" ||
-        typeof payload["generation"] !== "string" ||
-        Object.keys(payload).some((key) => key !== "id" && key !== "generation")
+        Object.keys(payload).some((key) => key !== "id")
       ) {
-        throw new Error("Expected a snapshot id and generation from list.");
+        throw new Error("Expected a snapshot id.");
       }
-      selection = validateSnapshotSelection({
-        id: payload["id"],
-        generation: payload["generation"],
-      });
+      id = validateDocumentId(payload["id"]);
     } catch (cause) {
       if (!res.destroyed)
         response(res, 400, JSON.stringify({ error: "invalid_request", message: describe(cause) }));
       return;
     }
-    const result = await application.deleteSnapshot(selection, requestSignal);
+    const result = await application.deleteSnapshot(id, requestSignal);
     response(res, 200, JSON.stringify(result));
     return;
   }

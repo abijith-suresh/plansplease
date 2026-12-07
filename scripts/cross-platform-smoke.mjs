@@ -243,16 +243,21 @@ const runSmoke = async () => {
     assert.ok(firstPage.nextAfter);
     const next = execute(["list", "--after", firstPage.nextAfter, "--json"]);
     assertSuccessful(next, "packed CLI inventory continuation");
-    assert.equal(JSON.parse(text(next.stdout)).snapshots.length, 2);
+    const nextPage = JSON.parse(text(next.stdout));
+    assert.equal(nextPage.snapshots.length, 2);
     const usage = execute(["usage", "--json"]);
-    assertSuccessful(usage, "packed CLI logical usage");
+    assertSuccessful(usage, "packed CLI storage usage");
     const usageResult = JSON.parse(text(usage.stdout));
     assert.equal(usageResult.documentCount, 3);
-    assert.equal(usageResult.metadataBytes, 3 * 4096);
-    assert.equal(usageResult.bytes, usageResult.documentBytes + usageResult.metadataBytes);
+    const listedBytes = [...firstPage.snapshots, ...nextPage.snapshots].reduce(
+      (total, snapshot) => total + snapshot.size,
+      0
+    );
+    assert.equal(usageResult.bytes, listedBytes);
+    assert.equal(usageResult.quotaBytes, 1024 ** 3);
     const selected = firstPage.snapshots[0];
-    const deleted = execute(["delete", selected.id, "--generation", selected.generation, "--json"]);
-    assertSuccessful(deleted, "packed CLI selected deletion");
+    const deleted = execute(["delete", selected.id, "--json"]);
+    assertSuccessful(deleted, "packed CLI delete by id");
     assert.equal(JSON.parse(text(deleted.stdout)).status, "deleted");
     assert.equal(execute(["get", selected.id]).status, 1);
     assert.equal(JSON.parse(text(execute(["usage", "--json"]).stdout)).documentCount, 2);
@@ -326,7 +331,7 @@ const runSmoke = async () => {
     const removeImported = await fetch(`${manager.origin}/api/delete`, {
       method: "POST",
       headers: managerHeaders,
-      body: JSON.stringify({ id: selectedImport.id, generation: selectedImport.generation }),
+      body: JSON.stringify({ id: selectedImport.id }),
     });
     assert.equal((await removeImported.json()).status, "deleted");
     assert.equal(execute(["get", imported.id]).status, 1);

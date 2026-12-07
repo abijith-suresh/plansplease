@@ -1,10 +1,9 @@
 import { validateDocumentId } from "@plansplease/core";
-import {
-  validateSnapshotSelection,
-  type SnapshotDeleteResult,
-  type SnapshotRetention,
-  type SnapshotInventory,
-  type SnapshotUsage,
+import type {
+  SnapshotDeleteResult,
+  SnapshotInventory,
+  SnapshotRetention,
+  SnapshotUsage,
 } from "@plansplease/storage";
 
 const record = (value: unknown): Record<string, unknown> => {
@@ -16,12 +15,6 @@ const integer = (value: unknown): number => {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
     throw new Error("Invalid daemon snapshot count.");
   return value;
-};
-const selection = (value: unknown) => {
-  const row = record(value);
-  if (typeof row["id"] !== "string" || typeof row["generation"] !== "string")
-    throw new Error("Invalid daemon snapshot selection.");
-  return validateSnapshotSelection({ id: row["id"], generation: row["generation"] });
 };
 export const retentionFromPayload = (value: unknown): SnapshotRetention => {
   const row = record(value);
@@ -40,7 +33,7 @@ export const inventoryFromPayload = (value: unknown): SnapshotInventory => {
       if (lastAccessedAt < createdAt || retention.expiresAt < lastAccessedAt)
         throw new Error("Invalid daemon snapshot times.");
       return {
-        ...selection(row),
+        id: validateDocumentId(row["id"]),
         createdAt,
         lastAccessedAt,
         ...retention,
@@ -56,8 +49,6 @@ export const usageFromPayload = (value: unknown): SnapshotUsage => {
   const row = record(value);
   return {
     bytes: integer(row["bytes"]),
-    documentBytes: integer(row["documentBytes"]),
-    metadataBytes: integer(row["metadataBytes"]),
     documentCount: integer(row["documentCount"]),
     quotaBytes: integer(row["quotaBytes"]),
     retentionMilliseconds: integer(row["retentionMilliseconds"]),
@@ -83,7 +74,7 @@ export const deletionFromPayload = (value: unknown): SnapshotDeleteResult => {
   )
     throw new Error("Invalid daemon deletion response.");
   return {
-    ...selection(row),
+    id: validateDocumentId(row["id"]),
     status,
     removedMetadata,
     removedFile,

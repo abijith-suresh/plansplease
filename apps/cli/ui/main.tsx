@@ -4,7 +4,6 @@ import "./style.css";
 
 type Snapshot = {
   id: string;
-  generation: string;
   size: number;
   createdAt: number;
   expiresAt: number;
@@ -12,8 +11,6 @@ type Snapshot = {
 type Page = { snapshots: Snapshot[]; nextAfter?: string };
 type Usage = {
   bytes: number;
-  documentBytes: number;
-  metadataBytes: number;
   documentCount: number;
   quotaBytes: number;
   retentionMilliseconds: number;
@@ -181,7 +178,6 @@ function Shelf() {
       if (!snapshot) return;
       const result = await request<Deletion>("delete", {
         id: snapshot.id,
-        generation: snapshot.generation,
       });
       setSelected(undefined);
       await load();
@@ -590,24 +586,11 @@ function Shelf() {
                   {size(usage()?.bytes ?? 0)} <span>of 1 GiB</span>
                 </p>
                 <progress
-                  aria-label="Logical storage used"
+                  aria-label="Storage used"
                   max={usage()?.quotaBytes ?? 1}
                   value={usage()?.bytes ?? 0}
                 />
-                <details class="advanced">
-                  <summary>Storage details</summary>
-                  <dl>
-                    <div>
-                      <dt>Snapshot bytes</dt>
-                      <dd>{size(usage()?.documentBytes ?? 0)}</dd>
-                    </div>
-                    <div>
-                      <dt>Metadata charge</dt>
-                      <dd>{size(usage()?.metadataBytes ?? 0)}</dd>
-                    </div>
-                  </dl>
-                  <p>Temporary files and disk allocation are excluded.</p>
-                </details>
+                <p class="fine-print">Counts stored snapshot sizes only.</p>
               </section>
             </aside>
           </div>

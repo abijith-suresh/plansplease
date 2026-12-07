@@ -49,7 +49,6 @@ export {
   V1_POLICY,
   V1_PORT,
   V1_RETENTION_DAYS,
-  V1_STORAGE_METADATA_BYTES_PER_DOCUMENT,
   V1_STORAGE_QUOTA_BYTES,
 } from "./policy.js";
 export {

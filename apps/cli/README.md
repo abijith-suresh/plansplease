@@ -64,13 +64,13 @@ authenticated daemon it owns and never terminates an unknown process on the port
 at startup and every 24 hours.
 
 
-## Inventory and selected deletion
+## Inventory and deletion
 
 ```sh
 plansplease list --limit 50 --json
 plansplease list --after <nextAfter> --limit 50 --json
 plansplease usage --json
-plansplease delete <id> --generation <generation-from-list> --json
+plansplease delete <id> --json
 ```
 
 These commands start or reuse the selected profile's daemon, including startup
@@ -79,18 +79,20 @@ to load its new operations. Inventory reads at most 100 metadata rows per page, 
 `nextAfter` is omitted on the final page. Pages reflect current metadata, so a
 concurrent publication before the cursor appears on a fresh traversal. Listing
 and usage never extend retention. Each row includes `createdAt`, `lastAccessedAt`,
-`size`, immutable `generation`, and `expiresAt` as epoch milliseconds. Expiry is
-30 days after last access; cleanup removes rows strictly older than that boundary.
-A successful document read can move expiry later.
+`size`, and `expiresAt`. Timestamps use epoch milliseconds and size is in bytes.
+Cleanup removes snapshots more than 30 days after last access. A successful
+document read can move expiry later.
 
-`usage` reports logical committed bytes, split into document bytes and a fixed
-4 KiB metadata charge per snapshot, plus the 1 GiB quota and retention period.
+`usage` reports the plain sum of stored snapshot sizes (`bytes`), plus the 1 GiB
+quota and retention period.
 It does not measure physical disk use, SQLite allocation, staging, or orphan files.
+Publishing removes expired snapshots first. If the new snapshot would still
+exceed 1 GiB, the error reports how much space is in use and suggests
+`plansplease delete <id>`.
 
-Deletion requires the ID and generation from inventory. It never deletes cloud
+Deletion requires the snapshot ID. It never deletes cloud
 copies. An active read retains both the metadata and file; retry after the read
-finishes. A stale selection returns `stale`; list again before selecting a new
-generation. Deletion can also return `deleted`, `not_found`, `retained`, or
+finishes. Deletion can return `deleted`, `not_found`, `retained`, `stale`, or
 `partial`. Only `deleted` and `not_found` exit with status 0. Removal flags describe
 confirmed changes; `fileState` can be `unknown` after a storage failure.
 
@@ -98,11 +100,11 @@ A failure after metadata removal can leave an invisible orphan file. The result
 reports `partial` and `recovery: "clean"`; run `plansplease clean` to resume the
 existing bounded reconciliation. Fresh orphan files stay until the recovery grace
 period passes. Reconciliation also runs after daemon restart. A metadata commit
-whose acknowledgement fails is partial unless a read proves the selected
-generation is still retained; then retry the selection. `recovery: "inspect"`
+whose acknowledgement fails is partial unless a read proves the snapshot
+is still retained; then retry deletion. `recovery: "inspect"`
 means the metadata state could not be established; list again before choosing
 any retry. No automatic retry or cloud deletion occurs. If a response is lost, list again and use cleanup
-for residual storage; never substitute a different generation in a blind retry.
+for residual storage.
 
 ## Local browser manager
 
@@ -130,7 +132,7 @@ daemon. Wait for code expiry, sign out of another session, or restart the daemon
 if a limit is reached.
 
 Use the shelf to list snapshots, open them on their preview origin, copy links,
-delete a selected immutable generation, inspect logical quota/retention, and
+delete a local snapshot by ID, inspect quota/retention, and
 import one `.html` or `.htm` file up to 10 MiB. Import keeps the exact bytes and
 uses the existing publication and quota operations. It cannot read an absolute
 browser-supplied path, import a folder bundle, or execute artifact HTML on the
@@ -139,9 +141,9 @@ If an import response is lost, refresh inventory before selecting the file
 again. Do not assume a failed response means publication did not commit.
 
 Inventory is paged at 50 rows and does not extend retention. Preview reads can
-extend the fixed 30-day last-access period. The 1 GiB quota includes committed
-snapshot bytes plus 4 KiB per metadata row; it is not a physical disk-usage
-measurement. Active readers may prevent selected deletion. Partial results
+extend the fixed 30-day last-access period. The 1 GiB quota counts the plain sum
+of stored snapshot sizes; it is not a physical disk-usage
+measurement. Active readers may prevent deletion. Partial results
 retain their existing cleanup/inspection guidance, including orphan recovery
 grace. The manager shows the active profile and storage path; profile creation,
 switching and policy controls remain a separate slice.

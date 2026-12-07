@@ -30,20 +30,16 @@ const publish = async (
 ) => {
   const source = join(env.directory, `${character}.source.html`);
   await writeFile(source, bytes);
-  const published = await run(
+  return run(
     createDocumentPublicationCoordinator({
       ...env,
       generateId: () => character.repeat(21) as DocumentId,
       now: () => 1,
     }).publish(source)
   );
-  return {
-    ...published,
-    generation: env.metadataStore.getDocumentMetadataSnapshot(published.id)!.generation,
-  };
 };
 
-test("bounded inventory reports expiry, stable id continuation and exact logical bytes without touching access", () =>
+test("bounded inventory reports expiry, stable id continuation and exact snapshot bytes without touching access", () =>
   fixture(async (env) => {
     const management = createSnapshotManagement(env);
     for (const c of ["c", "a", "b"]) await publish(env, c, "é\r\n");
@@ -68,19 +64,15 @@ test("bounded inventory reports expiry, stable id continuation and exact logical
       before
     );
     const usage = await run(management.usage());
-    assert.equal(
-      usage.documentBytes,
-      3 * Buffer.byteLength("é\r\n") + Buffer.byteLength("original")
-    );
-    assert.equal(usage.metadataBytes, 4 * 4096);
-    assert.equal(usage.bytes, usage.documentBytes + usage.metadataBytes);
+    assert.equal(usage.bytes, 3 * Buffer.byteLength("é\r\n") + Buffer.byteLength("original"));
+    assert.equal(usage.documentCount, 4);
     assert.equal(usage.quotaBytes, 1024 ** 3);
     for (const limit of [0, -1, 101, 1.5, NaN, Infinity])
       await assert.rejects(run(management.list({ limit })));
     await assert.rejects(run(management.list({ after: "../bad" })));
   }));
 
-test("active read leases retain metadata and exact bytes until release, then selected deletion succeeds", () =>
+test("active read leases retain metadata and exact bytes until release, then deletion succeeds", () =>
   fixture(async (env) => {
     const bytes = Buffer.from([0xef, 0xbb, 0xbf, 60, 104, 49, 62, 0, 0xff, 13, 10]);
     const selected = await publish(env, "a", bytes);
@@ -89,31 +81,30 @@ test("active read leases retain metadata and exact bytes until release, then sel
       createMetadataGatedDocumentReader(env).readPublishedDocumentLease(selected.id)
     );
     assert.deepEqual(Buffer.concat(await lease.stream.toArray()), bytes);
-    const retained = await run(management.deleteSnapshot(selected));
+    const retained = await run(management.deleteSnapshot(selected.id));
     assert.equal(retained.status, "retained");
     assert.equal(retained.removedMetadata, false);
     assert.ok(env.metadataStore.getDocumentMetadata(selected.id));
     lease.release();
-    const deleted = await run(management.deleteSnapshot(selected));
+    const deleted = await run(management.deleteSnapshot(selected.id));
     assert.equal(deleted.status, "deleted");
     assert.equal(deleted.removedMetadata, true);
     assert.equal(deleted.removedFile, true);
     assert.equal(await env.documentFileStore.getDocumentFileObservation(selected.id), undefined);
     assert.equal((await run(management.usage())).bytes, 0);
-    assert.equal((await run(management.deleteSnapshot(selected))).status, "not_found");
+    assert.equal((await run(management.deleteSnapshot(selected.id))).status, "not_found");
   }));
 
-test("a stale immutable generation cannot delete a replacement with identical metadata", () =>
+test("deletion by id removes the current generation", () =>
   fixture(async (env) => {
-    const selected = await publish(env);
-    env.metadataStore.deleteDocument(selected.id);
-    env.metadataStore.insertDocumentMetadata(selected.metadata);
-    const management = createSnapshotManagement(env);
-    assert.equal((await run(management.deleteSnapshot(selected))).status, "stale");
-    assert.ok(env.metadataStore.getDocumentMetadata(selected.id));
-    const current = (await run(management.list())).snapshots[0]!;
-    assert.notEqual(current.generation, selected.generation);
-    assert.equal((await run(management.deleteSnapshot(current))).status, "deleted");
+    const published = await publish(env);
+    env.metadataStore.deleteDocument(published.id);
+    env.metadataStore.insertDocumentMetadata(published.metadata);
+
+    const result = await run(createSnapshotManagement(env).deleteSnapshot(published.id));
+    assert.equal(result.status, "deleted");
+    assert.equal(env.metadataStore.getDocumentMetadata(published.id), undefined);
+    assert.equal(await env.documentFileStore.getDocumentFileObservation(published.id), undefined);
   }));
 
 test("generation replacement between observation and locked decision is retained", () =>
@@ -131,7 +122,7 @@ test("generation replacement between observation and locked decision is retained
         },
       },
     });
-    assert.equal((await run(management.deleteSnapshot(selected))).status, "stale");
+    assert.equal((await run(management.deleteSnapshot(selected.id))).status, "stale");
     assert.ok(env.metadataStore.getDocumentMetadata(selected.id));
     assert.ok(await env.documentFileStore.getDocumentFileObservation(selected.id));
   }));
@@ -154,17 +145,17 @@ test("file replacement after observation is never unlinked", () =>
         },
       },
     });
-    const result = await run(management.deleteSnapshot(selected));
+    const result = await run(management.deleteSnapshot(selected.id));
     assert.equal(result.status, "retained");
     assert.equal(result.removedMetadata, false);
     assert.equal((await env.documentFileStore.getDocumentFileObservation(selected.id))!.size, 11);
   }));
 
-test("missing file reconciliation removes only the selected generation", () =>
+test("missing file reconciliation removes only the selected snapshot", () =>
   fixture(async (env) => {
     const selected = await publish(env);
     await rm(join(env.documentsDir, `${selected.id}.html`));
-    const result = await run(createSnapshotManagement(env).deleteSnapshot(selected));
+    const result = await run(createSnapshotManagement(env).deleteSnapshot(selected.id));
     assert.equal(result.status, "deleted");
     assert.equal(result.removedFile, false);
     assert.equal(result.removedMetadata, true);
@@ -175,7 +166,7 @@ test("unlink failure is a partial outcome, hidden immediately, and recoverable a
   await fixture(
     async (env) => {
       const selected = await publish(env);
-      const result = await run(createSnapshotManagement(env).deleteSnapshot(selected));
+      const result = await run(createSnapshotManagement(env).deleteSnapshot(selected.id));
       assert.equal(result.status, "partial");
       assert.equal(result.recovery, "clean");
       assert.equal(result.removedMetadata, true);
@@ -228,7 +219,7 @@ test("metadata failure before or after commit never guesses that the pair was fu
         },
       };
       const result = await run(
-        createSnapshotManagement({ ...env, metadataStore }).deleteSnapshot(selected)
+        createSnapshotManagement({ ...env, metadataStore }).deleteSnapshot(selected.id)
       );
       assert.equal(result.status, commit ? "partial" : "retained");
       assert.equal(result.removedMetadata, commit);
@@ -238,14 +229,14 @@ test("metadata failure before or after commit never guesses that the pair was fu
     }
   }));
 
-test("inventory never enumerates storage and invalid selection never enters deletion", async () => {
+test("inventory never enumerates storage and invalid id never enters deletion", async () => {
   await fixture(
     async (env) => {
       await publish(env);
       const management = createSnapshotManagement(env);
       assert.equal((await run(management.list())).snapshots.length, 1);
       assert.equal((await run(management.usage())).documentCount, 1);
-      await assert.rejects(run(management.deleteSnapshot({ id: "../outside", generation: "bad" })));
+      await assert.rejects(run(management.deleteSnapshot("../outside")));
     },
     {
       onDocumentFileDirectoryEnumeration: () => {
@@ -259,7 +250,7 @@ test("cancellation before deletion preserves the pair and cancellation inside th
   fixture(async (env) => {
     const selected = await publish(env);
     const aborted = AbortSignal.abort(new Error("cancelled before work"));
-    await assert.rejects(run(createSnapshotManagement(env).deleteSnapshot(selected, aborted)));
+    await assert.rejects(run(createSnapshotManagement(env).deleteSnapshot(selected.id, aborted)));
     assert.ok(env.metadataStore.getDocumentMetadata(selected.id));
     const controller = new AbortController();
     const management = createSnapshotManagement({
@@ -274,7 +265,7 @@ test("cancellation before deletion preserves the pair and cancellation inside th
       },
     });
     assert.equal(
-      (await run(management.deleteSnapshot(selected, controller.signal))).status,
+      (await run(management.deleteSnapshot(selected.id, controller.signal))).status,
       "deleted"
     );
     assert.equal(await env.documentFileStore.getDocumentFileObservation(selected.id), undefined);
@@ -298,7 +289,7 @@ test("unreadable metadata after an ambiguous commit requires inspection", () =>
         },
       },
     });
-    const result = await run(management.deleteSnapshot(selected));
+    const result = await run(management.deleteSnapshot(selected.id));
     assert.equal(result.status, "partial");
     assert.equal(result.removedMetadata, false);
     assert.equal(result.recovery, "inspect");
@@ -324,7 +315,7 @@ test("a failure acknowledged after unlink never reports definite physical reclam
         },
       },
     });
-    const result = await run(management.deleteSnapshot(selected));
+    const result = await run(management.deleteSnapshot(selected.id));
     assert.equal(result.status, "partial");
     assert.equal(result.removedMetadata, true);
     assert.equal(result.removedFile, false);
