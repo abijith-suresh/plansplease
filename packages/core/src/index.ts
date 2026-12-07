@@ -1,4 +1,8 @@
-export * from "./build-identity.js";
+export {
+  daemonVersionMatches,
+  matchesRuntimeVersion,
+  RUNTIME_VERSION,
+} from "./runtime-version.js";
 export {
   BUNDLE_HEADER_BYTES,
   BUNDLE_MAGIC_BYTES,

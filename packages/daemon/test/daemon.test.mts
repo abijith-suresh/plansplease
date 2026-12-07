@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1415,6 +1416,118 @@ test("shutdown force-closes an idle connection by its deadline", async () => {
   } finally {
     socket?.destroy();
     await stopChild(child);
+    await removeFixture(fixture);
+  }
+});
+
+test("startDetachedDaemon refuses missing or mismatched packageVersion and reuses matching version", async () => {
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-version-check-"));
+  const appDataDir = join(fixture, "app-data");
+  const runtimeDir = join(appDataDir, "runtime");
+  mkdirSync(appDataDir, { recursive: true, mode: 0o700 });
+  mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
+  const secret = "private-descriptor-secret-that-is-long-enough";
+  let reportedStatusVersion: string | undefined;
+  let activeProfile = "default";
+  let port = 0;
+
+  const server = createHttpServer((req, res) => {
+    if (
+      req.url === daemon.DAEMON_STATUS_PATH &&
+      req.headers[daemon.DAEMON_SECRET_HEADER] === secret
+    ) {
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.end(
+        JSON.stringify({
+          state: "running",
+          ...(reportedStatusVersion === undefined ? {} : { packageVersion: reportedStatusVersion }),
+          profile: activeProfile,
+          pid: process.pid,
+          host: "127.0.0.1",
+          port,
+          startedAt: 1,
+        })
+      );
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const address = server.address();
+  assert.ok(address !== null && typeof address !== "string");
+  port = address.port;
+
+  try {
+    const writeDescriptor = (profile: string, packageVersion?: string) => {
+      writeFileSync(
+        join(runtimeDir, daemon.DAEMON_DESCRIPTOR_NAME),
+        JSON.stringify({
+          version: daemon.DAEMON_DESCRIPTOR_VERSION,
+          ...(packageVersion === undefined ? {} : { packageVersion }),
+          pid: process.pid,
+          host: "127.0.0.1",
+          port,
+          profile,
+          secret,
+          startedAt: 1,
+        }),
+        { encoding: "utf8", mode: 0o600 }
+      );
+    };
+
+    const defaultConfig = daemon.resolveDaemonConfigForTest({ appDataDir, runtimeDir, port });
+    writeDescriptor("default", undefined);
+    reportedStatusVersion = undefined;
+    await assert.rejects(
+      runEffect(daemon.startDetachedDaemon(defaultConfig, { daemonScriptPath: entry })),
+      (error) =>
+        isTaggedError(error, "DaemonRequestError") &&
+        error.message.includes("unknown version") &&
+        error.message.includes("plansplease stop")
+    );
+
+    // Missing status version must fail even when descriptor has the runtime version.
+    writeDescriptor("default", "source");
+    reportedStatusVersion = undefined;
+    await assert.rejects(
+      runEffect(daemon.startDetachedDaemon(defaultConfig, { daemonScriptPath: entry })),
+      (error) =>
+        isTaggedError(error, "DaemonRequestError") &&
+        error.message.includes("unknown version") &&
+        error.message.includes("plansplease stop")
+    );
+
+    // Different version on a named profile must include the profile stop command.
+    activeProfile = "work";
+    const workConfig = daemon.resolveDaemonConfigForTest({
+      appDataDir,
+      runtimeDir,
+      profile: "work",
+      port,
+    });
+    writeDescriptor("work", "0.1.6");
+    reportedStatusVersion = "0.1.6";
+    await assert.rejects(
+      runEffect(daemon.startDetachedDaemon(workConfig, { daemonScriptPath: entry })),
+      (error) =>
+        isTaggedError(error, "DaemonRequestError") &&
+        error.message.includes("0.1.6") &&
+        error.message.includes("plansplease --profile work stop")
+    );
+
+    // Matching version in both descriptor and status is reused.
+    writeDescriptor("work", "source");
+    reportedStatusVersion = "source";
+    const reused = await runEffect(
+      daemon.startDetachedDaemon(workConfig, { daemonScriptPath: entry })
+    );
+    assert.equal(reused.reused, true);
+    assert.equal(reused.descriptor.packageVersion, "source");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     await removeFixture(fixture);
   }
 });

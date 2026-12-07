@@ -232,8 +232,11 @@ plansplease publish --json ./report.html
 # {"id":"<id>","url":"http://localhost:4777/<id>"}
 ```
 
-`status --json` returns `{"state":"stopped"}` or a running daemon's `profile`,
-`host`, `port`, `pid`, and `startedAt`. `start --json` adds `reused`.
+`status --json` returns `{"state":"stopped"}` or a running daemon's `packageVersion`,
+`profile`, `host`, `port`, `pid`, and `startedAt`. `start --json` adds `reused`.
+`build-info [--json]` prints `{"version":"..."}` offline. Starting the CLI
+refuses to reuse a running daemon whose `packageVersion` differs or is missing;
+stop that profile's daemon before starting the new version.
 `stop --json` returns the stopped state. `clean --json` includes cleanup counts
 and failure messages without internal causes. `--open` opens the returned URL
 and preserves the normal command output.

@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { RUNTIME_VERSION } from "@plansplease/core";
 import { Effect } from "effect";
 import {
   cleanDaemon,
@@ -44,6 +45,7 @@ const withCleanupClient = async (
   let cleanupPayload: Record<string, unknown> = cleanupResult;
   const status = {
     state: "running",
+    packageVersion: RUNTIME_VERSION,
     profile: "default",
     pid: process.pid,
     host: "127.0.0.1",
