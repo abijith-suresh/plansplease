@@ -6,7 +6,6 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Effect } from "effect";
-import { testInstalledProfiles } from "./profile-controls-smoke.mjs";
 import { testInstalledRetention } from "./offline-retention-smoke.mjs";
 import { npmPackFilename } from "./npm-pack-result.mjs";
 
@@ -106,14 +105,13 @@ const runSmoke = async () => {
   const installPrefix = join(workspace, "installed CLI é");
   mkdirSync(packageDestination);
   const home = join(workspace, "home");
-  // Keep using the legacy default root, including for a pre-existing named profile.
-  const dataRoot =
+  // Use the original platform default with a temporary home.
+  const appData =
     process.platform === "win32"
       ? join(home, "AppData", "Local", "plansplease")
       : process.platform === "darwin"
         ? join(home, "Library", "Application Support", "plansplease")
         : join(home, ".local", "share", "plansplease");
-  const appData = join(dataRoot, "profiles", "branding");
   const source = join(workspace, "fixture.html");
   const port = await freePort();
   const environment = {
@@ -148,7 +146,7 @@ const runSmoke = async () => {
     );
     const cli = findInstalledCli(installPrefix);
     execute = (args, options = {}) =>
-      spawnSync(shellArgument(cli), ["--profile", "branding", ...args].map(shellArgument), {
+      spawnSync(shellArgument(cli), args.map(shellArgument), {
         cwd: workspace,
         env: environment,
         encoding: null,
@@ -166,22 +164,22 @@ const runSmoke = async () => {
 
     const original = "<!doctype html><html><body>cross-platform smoke</body></html>\n";
     writeFileSync(source, original);
-    // Seed existing profile state through the unchanged local API before the new command uses it.
+    // Seed the original default data directory before the installed CLI uses it.
     const { createLocalApplication } = await import(
       pathToFileURL(join(root, "packages/local/dist/index.js")).href
     );
     const { resolveDaemonConfigForTest } = await import(
       pathToFileURL(join(root, "packages/daemon/dist/index.js")).href
     );
-    const existingProfile = createLocalApplication({
-      config: resolveDaemonConfigForTest({ appDataDir: appData, profile: "branding", port }),
+    const existingApplication = createLocalApplication({
+      config: resolveDaemonConfigForTest({ appDataDir: appData, port }, {}),
       daemonScriptPath: join(installedRoot, "dist", "daemon.js"),
     });
-    const existing = await Effect.runPromise(existingProfile.publish(source));
-    const existingStatus = await Effect.runPromise(existingProfile.inspect());
+    const existing = await Effect.runPromise(existingApplication.publish(source));
+    const existingStatus = await Effect.runPromise(existingApplication.inspect());
     assert.equal(existingStatus.state, "running");
     const existingRead = execute(["get", existing.id]);
-    assertSuccessful(existingRead, "packed CLI reads existing profile document");
+    assertSuccessful(existingRead, "packed CLI reads existing local document");
     assert.deepEqual(existingRead.stdout, Buffer.from(original));
     const published = execute(["publish", source]);
     assertSuccessful(published, "packed CLI publish");
@@ -191,16 +189,15 @@ const runSmoke = async () => {
 
     assert.ok(
       existsSync(join(appData, "metadata.sqlite")),
-      "CLI uses the existing plansplease profile path"
+      "CLI uses the original default plansplease data path"
     );
     const running = execute(["status", "--json"]);
     assertSuccessful(running, "running packed CLI status");
     const status = JSON.parse(text(running.stdout));
     assert.equal(status.state, "running");
-    assert.equal(status.profile, "branding");
-    assert.equal(status.pid, existingStatus.pid, "CLI reuses the existing profile daemon");
+    assert.equal(status.pid, existingStatus.pid, "CLI reuses the existing daemon");
     const reused = execute(["start", "--json"]);
-    assertSuccessful(reused, "packed CLI reuses existing profile daemon");
+    assertSuccessful(reused, "packed CLI reuses existing daemon");
     const reusedStatus = JSON.parse(text(reused.stdout));
     assert.equal(reusedStatus.pid, status.pid);
     assert.equal(reusedStatus.reused, true);
@@ -361,16 +358,11 @@ const runSmoke = async () => {
       installed: join(installedRoot, "dist/index.js"),
       workspace,
     });
-    await testInstalledProfiles({
-      root,
-      installed: join(installedRoot, "dist/index.js"),
-      workspace,
-    });
   } finally {
     if (execute !== undefined) {
       execute(["stop"]);
     }
-    rmSync(workspace, { force: true, recursive: true });
+    rmSync(workspace, { force: true, recursive: true, maxRetries: 10, retryDelay: 200 });
   }
 };
 

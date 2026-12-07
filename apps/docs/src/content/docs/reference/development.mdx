@@ -50,19 +50,22 @@ releases quota, and can wait until the next restart if the app is stopped.
 
 ### CLI and MCP
 
-Startup builds the CLI. In another terminal, use a separate profile:
+Startup builds the CLI. In another terminal at the repository root, set a
+checkout-local data directory to keep the development sign-in separate from your
+regular cloud sign-in.
 
 ```sh
-node apps/cli/dist/index.js --profile local-dev login --cloud-url http://127.0.0.1:3000
-node apps/cli/dist/index.js --profile local-dev upload ./example.html
-node apps/cli/dist/index.js --profile local-dev upload ./artifact-folder/
-node apps/cli/dist/index.js --profile local-dev logout
+export PLANSPLEASE_APP_DATA_DIR="$PWD/.plansplease-local/cli"
+unset PLANSPLEASE_RUNTIME_DIR
+node apps/cli/dist/index.js login --cloud-url http://127.0.0.1:3000
+node apps/cli/dist/index.js upload ./example.html
+node apps/cli/dist/index.js upload ./artifact-folder/
+node apps/cli/dist/index.js logout
 ```
 
 Login opens a browser for local sign-in and **Authorize local CLI**. Configure
 an OS browser opener such as `xdg-open` if your terminal cannot open one. Uploads
-use the destination saved at login. Choose another profile name if `local-dev`
-is already in use. The separate `publish` command still serves daemon snapshots
+use the destination saved at login. The `publish` command serves daemon snapshots
 without an app account.
 
 HTTP MCP clients connect to `http://127.0.0.1:3000/mcp` and complete OAuth using
@@ -87,10 +90,14 @@ after editing the runner itself.
 
 ### Reset explicitly
 
-Log out the local CLI profile while the stack is running, then stop the runner:
+Log out of the development workspace while the stack is running. If you started
+a daemon with this data directory, stop it before resetting the workspace.
 
 ```sh
-node apps/cli/dist/index.js --profile local-dev logout
+export PLANSPLEASE_APP_DATA_DIR="$PWD/.plansplease-local/cli"
+unset PLANSPLEASE_RUNTIME_DIR
+node apps/cli/dist/index.js logout
+node apps/cli/dist/index.js stop
 # Stop npm run local with Ctrl-C, then:
 npm run local:reset -- --yes
 npm run local
@@ -98,8 +105,9 @@ npm run local
 
 Reset refuses to run while the runner is active. It permanently deletes this
 checkout's local accounts, sessions, document metadata and bytes, and generated
-secrets. It preserves other CLI profiles, daemon snapshots, the shared Convex
-binary cache, and hosted provider data. Old browser sessions become invalid.
+secrets, as well as any CLI snapshots under this checkout's development data
+directory. The normal CLI data directory, shared Convex binary cache, and hosted
+provider data are outside this reset. Old browser sessions become invalid.
 These are development services for this computer; do not expose them publicly.
 
 ## Work on the docs

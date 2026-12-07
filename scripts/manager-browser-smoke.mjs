@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { normalizeMacosSystemPath, resolveAppDataPaths } from "@plansplease/core";
+import { normalizeMacosSystemPath } from "@plansplease/core";
 import { Effect } from "effect";
 import { chromium } from "playwright";
 import { npmPackFilename } from "./npm-pack-result.mjs";
@@ -36,26 +36,19 @@ const port = await new Promise((resolvePort, reject) => {
 });
 const home = join(fixture, "home");
 mkdirSync(home, { mode: 0o700 });
+const data = normalizeMacosSystemPath(join(fixture, "data"));
 const environment = {
   ...process.env,
   NODE_ENV: "test",
   PLANSPLEASE_TEST_DAEMON_PORT: String(port),
+  PLANSPLEASE_APP_DATA_DIR: data,
+  PLANSPLEASE_RUNTIME_DIR: join(data, "runtime"),
   PLANSPLEASE_DAEMON_STRICT_PORT: "false",
   HOME: home,
   USERPROFILE: home,
   XDG_DATA_HOME: join(home, "data"),
   LOCALAPPDATA: join(home, "local"),
 };
-for (const key of [
-  "PLANSPLEASE_APP_DATA_DIR",
-  "PLANSPLEASE_DATA_DIR",
-  "PLANSPLEASE_RUNTIME_DIR",
-  "PLANSPLEASE_PROFILE",
-])
-  delete environment[key];
-const data = normalizeMacosSystemPath(
-  resolveAppDataPaths({ env: environment, homeDir: home }).appDataDir
-);
 let execute;
 let browser;
 try {
@@ -139,10 +132,6 @@ try {
   });
   const page = await context.newPage();
   const failures = [];
-  let profileRequests = 0;
-  page.on("request", (req) => {
-    if (new URL(req.url()).pathname === "/api/profiles") profileRequests++;
-  });
   page.on("pageerror", (error) => failures.push(error.message));
   const captureDir = process.env.PLANSPLEASE_BROWSER_ARTIFACT_DIR;
   let releaseSession;
@@ -171,31 +160,8 @@ try {
   assert.equal(page.url(), launch.origin + "/", "fragment is removed before requests");
   assert.deepEqual(await context.cookies(launch.origin), []);
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
-  assert.equal(profileRequests, 0, "profile discovery is lazy until explicit panel expansion");
-  await page.getByText("Profile and session", { exact: true }).click();
-  await page.getByText("Profiles & storage", { exact: true }).click();
-  await page.getByLabel("New profile name", { exact: true }).waitFor();
-  await page.getByLabel("New profile name", { exact: true }).fill("../outside");
-  await page.getByRole("button", { name: "Prepare launch command", exact: true }).click();
-  await page.getByRole("alert").filter({ hasText: "profile name" }).waitFor();
-  await page.getByLabel("New profile name", { exact: true }).fill("research");
-  await page.getByRole("button", { name: "Prepare launch command", exact: true }).click();
-  await page.getByRole("region", { name: "Selected profile launch" }).waitFor();
-  await page.getByRole("button", { name: "Copy profile launch command", exact: true }).click();
-  assert.equal(
-    await page.evaluate(() => navigator.clipboard.readText()),
-    "plansplease --profile research ui --open"
-  );
-  assert.equal(execute("--profile", "research", "status").state, "stopped");
-  assert.equal(
-    execute("status").pid,
-    running.pid,
-    "planning does not replace/start/stop any daemon"
-  );
-  assert.equal(
-    execute("profiles", "list").profiles.some((profile) => profile.name === "research"),
-    false
-  );
+  assert.equal(await page.getByText("Profile and session", { exact: true }).count(), 0);
+  assert.equal(await page.getByRole("combobox").count(), 0);
   if (process.env.PLANSPLEASE_TASTE_INSPECTOR) {
     const inspectorLaunch = execute("ui");
     const inspection = spawnSync(
@@ -214,130 +180,6 @@ try {
       `${inspection.stdout}\n${inspection.stderr}\nexit=${inspection.status}\n`
     );
   }
-  const profileArtifacts = process.env.PLANSPLEASE_BROWSER_ARTIFACT_DIR;
-  if (profileArtifacts) {
-    mkdirSync(profileArtifacts, { recursive: true });
-    await page.screenshot({ path: join(profileArtifacts, "manager-profiles.png"), fullPage: true });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({
-      path: join(profileArtifacts, "manager-profiles-mobile.png"),
-      fullPage: true,
-    });
-    assert.equal(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      true,
-      "expanded profile controls must fit mobile width"
-    );
-    await page.setViewportSize({ width: 1440, height: 1100 });
-  }
-  if (profileArtifacts) {
-    for (const [width, height] of [
-      [1440, 900],
-      [1280, 800],
-      [768, 1024],
-      [390, 844],
-    ]) {
-      await page.setViewportSize({ width, height });
-      await page.evaluate(async () => {
-        await document.fonts.ready;
-        window.scrollTo(0, 0);
-      });
-      await page.waitForFunction(() => scrollY === 0);
-      assert.ok(await page.getByRole("link", { name: "plansplease local manager" }).isVisible());
-      await page.screenshot({ path: join(profileArtifacts, `profiles-${width}-viewport.png`) });
-      await page.screenshot({
-        path: join(profileArtifacts, `profiles-${width}-full.png`),
-        fullPage: true,
-      });
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    }
-    await page.setViewportSize({ width: 1440, height: 900 });
-  }
-  if (profileArtifacts) {
-    await page
-      .getByLabel("New profile name", { exact: true })
-      .fill("profile-with-a-long-name-1234567");
-    await page.getByRole("button", { name: "Prepare launch command", exact: true }).click();
-    await page
-      .getByRole("region", { name: "Selected profile launch" })
-      .getByText("Launch profile-with-a-long-name-1234567")
-      .waitFor();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({
-      path: join(profileArtifacts, "long-profile-mobile.png"),
-      fullPage: true,
-    });
-    await page.setViewportSize({ width: 1440, height: 900 });
-  }
-  // This explicit native command is the host authorization, independent of A's session.
-  const secondLaunch = execute("--profile", "research", "ui");
-  const secondStatus = execute("--profile", "research", "status");
-  assert.notEqual(secondStatus.pid, running.pid);
-  assert.notEqual(secondStatus.port, running.port);
-  const secondPage = await context.newPage();
-  const secondSessionResponse = secondPage.waitForResponse(
-    (response) =>
-      response.url() === `${secondLaunch.origin}/api/session` && response.status() === 200
-  );
-  await secondPage.goto(secondLaunch.url);
-  const secondToken = (await (await secondSessionResponse).json()).token;
-  await secondPage.getByRole("heading", { name: "Local snapshots" }).waitFor();
-  if (profileArtifacts)
-    await secondPage.screenshot({ path: join(profileArtifacts, "empty.png"), fullPage: true });
-  assert.equal(
-    (
-      await fetch(`${secondLaunch.origin}/api/status`, {
-        method: "POST",
-        headers: {
-          Origin: secondLaunch.origin,
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: "{}",
-      })
-    ).status,
-    401
-  );
-  assert.equal(
-    (
-      await fetch(`${launch.origin}/api/status`, {
-        method: "POST",
-        headers: {
-          Origin: launch.origin,
-          Authorization: `Bearer ${secondToken}`,
-          "Content-Type": "application/json",
-        },
-        body: "{}",
-      })
-    ).status,
-    401
-  );
-  if (profileArtifacts) {
-    for (let index = 0; index < 12; index++) execute("--profile", "research", "publish", source);
-    await secondPage.getByRole("button", { name: "Refresh", exact: true }).click();
-    await secondPage.getByText("Snapshots 12").waitFor();
-    await secondPage.setViewportSize({ width: 390, height: 844 });
-    await secondPage.screenshot({
-      path: join(profileArtifacts, "dense-mobile.png"),
-      fullPage: true,
-    });
-    await secondPage.setViewportSize({ width: 1440, height: 900 });
-    await secondPage.screenshot({
-      path: join(profileArtifacts, "dense-desktop.png"),
-      fullPage: true,
-    });
-  }
-  await secondPage.close();
-  assert.equal(
-    execute("--profile", "research", "status").pid,
-    secondStatus.pid,
-    "leaving a manager keeps its previews/process alive"
-  );
-  execute("--profile", "research", "stop");
-  assert.equal(execute("status").pid, running.pid, "stopping research leaves default alive");
-  await assert.rejects(fetch(secondLaunch.origin, { signal: AbortSignal.timeout(1000) }));
-  await page.getByText("Profiles & storage", { exact: true }).click();
-  await page.getByText("Profile and session", { exact: true }).click();
   const nativeSecret = JSON.parse(readFileSync(join(data, "runtime/daemon.json"), "utf8")).secret;
   const nativeWithBrowserSession = await fetch(`http://127.0.0.1:${port}/__plansplease/manager`, {
     method: "POST",
@@ -375,9 +217,9 @@ try {
   await popup.locator('body[data-manager-access="blocked"]').waitFor();
   assert.equal(new URL(popup.url()).port, String(port));
   await popup.close();
-  if (profileArtifacts) {
+  if (captureDir) {
     await page.keyboard.press("Tab");
-    await page.screenshot({ path: join(profileArtifacts, "keyboard-focus.png") });
+    await page.screenshot({ path: join(captureDir, "keyboard-focus.png") });
   }
   const original = Buffer.from(
     "\ufeff<!doctype html><h1>Browser import é</h1>\r\n<script>window.artifactExecuted=true</script>"
@@ -456,9 +298,13 @@ try {
   await second.getByRole("alert").filter({ hasText: "one-use launch link" }).waitFor();
   if (artifacts)
     await second.screenshot({ path: join(artifacts, "session-error.png"), fullPage: true });
-  await second.close();
-  await page.getByText("Profile and session", { exact: true }).click();
+  await second.goto(execute("ui").url);
+  await second.getByText(published.id, { exact: true }).waitFor();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await second.getByRole("button", { name: "Refresh", exact: true }).click();
+  await second.getByText(published.id, { exact: true }).waitFor();
+  assert.equal(await second.getByRole("alert").count(), 0);
+  await second.close();
   await page.getByRole("status").filter({ hasText: "Signed out" }).waitFor();
   assert.equal(
     (
@@ -475,7 +321,6 @@ try {
     401
   );
   await page.goto(execute("ui").url);
-  await page.getByText("Profile and session", { exact: true }).click();
   await page.getByRole("button", { name: "Stop daemon & previews", exact: true }).waitFor();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Stop daemon & previews", exact: true }).click();
@@ -493,7 +338,6 @@ try {
 } finally {
   await browser?.close();
   try {
-    execute?.("--profile", "research", "stop");
     execute?.("stop");
   } catch {}
   rmSync(fixture, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });

@@ -28,7 +28,7 @@ share `SITE_URL`, and that the GitHub OAuth callback is
 
 <Code code={`plansplease login --cloud-url ${appUrl.replace(/\/$/, '')}`} lang="sh" />
 
-The saved credential is account-, profile-, and origin-specific. It permits
+The saved credential is specific to the account and cloud origin. It permits
 uploads only. Browser sign-in does not repair or revoke a separate CLI credential.
 Logout contacts the app to revoke the saved credential before deleting it, so it
 needs a connection. Hosted services are currently offline; use the
@@ -49,7 +49,7 @@ and the error result.
 
 ## A local URL fails
 
-Use the exact printed port and selected profile. Run `plansplease status` to inspect
+Use the exact printed port. Run `plansplease status` to inspect
 the daemon. The link is loopback-only and belongs to the computer where it was
 published. If the source changed, publish a new snapshot.
 

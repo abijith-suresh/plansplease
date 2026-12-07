@@ -16,26 +16,7 @@ type Usage = {
   retentionMilliseconds: number;
 };
 type Status = {
-  profile: string;
-  appDataDir: string;
   previewOrigin: string;
-  managerOrigin: string;
-  pid: number;
-  state: "running";
-};
-type ProfileCatalog = {
-  current: { name: string; appDataDir: string };
-  scope: "managed" | "isolated_override";
-  profiles: { name: string; selected: boolean; present: boolean; daemon: "not_checked" }[];
-  limited: boolean;
-  skippedEntries: number;
-};
-type ProfilePlan = {
-  target: { name: string; present: boolean };
-  launchCommand: string;
-  openCommand: string;
-  createCommand: string;
-  message: string;
 };
 type Deletion = { status: string; recovery: string; message?: string };
 const size = (bytes: number) =>
@@ -66,10 +47,6 @@ function Shelf() {
   const [notice, setNotice] = createSignal("");
   const [error, setError] = createSignal("");
   const [status, setStatus] = createSignal<Status>();
-  const [profiles, setProfiles] = createSignal<ProfileCatalog>();
-  const [profilesError, setProfilesError] = createSignal("");
-  const [profileName, setProfileName] = createSignal("");
-  const [profilePlan, setProfilePlan] = createSignal<ProfilePlan>();
   const [usage, setUsage] = createSignal<Usage>();
   const [page, setPage] = createSignal<Page>({ snapshots: [] });
   const [cursor, setCursor] = createSignal<string>();
@@ -112,14 +89,6 @@ function Shelf() {
     setPage(snapshots);
     setCursor(after);
   };
-  const loadProfiles = async () => {
-    try {
-      setProfiles(await request<ProfileCatalog>("profiles", { limit: 50 }));
-      setProfilesError("");
-    } catch (cause) {
-      setProfilesError(describe(cause));
-    }
-  };
   const work = async (action: () => Promise<void>) => {
     setBusy(true);
     setError("");
@@ -140,7 +109,7 @@ function Shelf() {
         history.replaceState(null, "", "/");
         if (!code)
           throw new Error(
-            "Run ui again with the same selected profile for a new one-use launch link. Reloading this page requires a fresh link."
+            "Run plansplease ui again for a new one-use launch link. Reloading this page requires a fresh link."
           );
         const session = await request<{ token: string }>("session", { code });
         token = session.token;
@@ -185,7 +154,7 @@ function Shelf() {
         setNotice("Local snapshot deleted. Cloud copies are independent.");
       else
         setError(
-          `${result.status}: ${result.message ?? "The selected snapshot changed or is still being read."} Recovery: ${result.recovery}. ${result.recovery === "clean" ? `Run plansplease --profile ${status()?.profile ?? "default"} clean for bounded recovery.` : "Refresh the snapshot list before retrying."}`
+          `${result.status}: ${result.message ?? "The selected snapshot changed or is still being read."} Recovery: ${result.recovery}. ${result.recovery === "clean" ? "Run plansplease clean for recovery." : "Refresh the snapshot list before retrying."}`
         );
     });
   return (
@@ -205,13 +174,46 @@ function Shelf() {
       </header>
       <main>
         <div class="intro">
-          <div>
-            <h1>Local snapshots</h1>
-          </div>
-          <div class="profile-label">
-            <span>Profile</span>
-            <strong>{status()?.profile ?? (busy() ? "Connecting…" : "Unavailable")}</strong>
-          </div>
+          <h1>Local snapshots</h1>
+          <Show when={connected() && !stopped()}>
+            <div class="session-actions">
+              <button
+                type="button"
+                class="quiet"
+                disabled={busy()}
+                onClick={() =>
+                  void work(async () => {
+                    await request("logout");
+                    token = undefined;
+                    setConnected(false);
+                    setNotice("Signed out of this browser session. Previews are still running.");
+                  })
+                }
+              >
+                Sign out
+              </button>
+              <button
+                type="button"
+                class="stop"
+                disabled={busy()}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Stop the local daemon? Both the manager and all local preview links stop until the daemon starts again."
+                    )
+                  )
+                    void work(async () => {
+                      await request("stop");
+                      token = undefined;
+                      setConnected(false);
+                      setStopped(true);
+                    });
+                }}
+              >
+                Stop daemon &amp; previews
+              </button>
+            </div>
+          </Show>
         </div>
         <Show when={error()}>
           <p class="message error" role="alert">
@@ -227,8 +229,7 @@ function Shelf() {
           <section class="empty">
             <h2>Manager and previews stopped.</h2>
             <p>
-              Your snapshots remain on disk. Run{" "}
-              <code>plansplease --profile {status()?.profile ?? "NAME"} ui</code> to return.
+              Your snapshots remain on disk. Run <code>plansplease ui</code> to return.
             </p>
           </section>
         </Show>
@@ -240,8 +241,8 @@ function Shelf() {
                 <h2>{busy() ? "Connecting…" : "Connect to the local manager"}</h2>
                 <Show when={!busy()}>
                   <p>
-                    Run <code>plansplease --profile {status()?.profile ?? "NAME"} ui</code> in your
-                    terminal. Add <code>--open</code> to open it yourself.
+                    Run <code>plansplease ui</code> in your terminal. Add <code>--open</code> to
+                    open it in your browser.
                   </p>
                   <p class="muted">
                     Browser access lasts up to 8 hours. Reloading requires a new link.
@@ -251,198 +252,6 @@ function Shelf() {
             </Show>
           }
         >
-          <details class="runtime">
-            <summary>Profile and session</summary>
-            <div class="runtime-content">
-              <div>
-                <details
-                  class="profile-controls"
-                  onToggle={(event) => {
-                    if (event.currentTarget.open && !profiles()) void work(loadProfiles);
-                  }}
-                >
-                  <summary>Profiles &amp; storage</summary>
-                  <p>
-                    Each profile has separate storage, a process and a browser session. Preparing a
-                    command does not switch profiles or stop existing preview links.
-                  </p>
-                  <details class="advanced">
-                    <summary>Advanced details</summary>
-                    <p>
-                      Current process: {status()?.pid}. This manager can stop only{" "}
-                      {status()?.profile}.
-                    </p>
-                    <dl class="profile-facts">
-                      <div>
-                        <dt>Storage</dt>
-                        <dd>
-                          <code>{status()?.appDataDir}</code>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Preview origin</dt>
-                        <dd>
-                          <code>{status()?.previewOrigin}</code>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Manager origin</dt>
-                        <dd>
-                          <code>{status()?.managerOrigin}</code>
-                        </dd>
-                      </div>
-                    </dl>
-                    <p>
-                      Run commands without PLANSPLEASE_APP_DATA_DIR, PLANSPLEASE_DATA_DIR or
-                      PLANSPLEASE_RUNTIME_DIR overrides. Omit --open to print a link instead of
-                      opening a browser.
-                    </p>
-                  </details>
-                  <button
-                    type="button"
-                    class="quiet"
-                    disabled={busy()}
-                    onClick={() => void work(loadProfiles)}
-                  >
-                    Refresh profiles
-                  </button>
-                  <Show when={profilesError()}>
-                    <p role="alert">{profilesError()}</p>
-                  </Show>
-                  <Show when={profiles()?.scope === "isolated_override"}>
-                    <p class="fine-print">
-                      Custom storage/runtime override: only this location is shown. Use a terminal
-                      with the intended environment to discover or launch other profiles.
-                    </p>
-                  </Show>
-                  <Show when={profiles()?.scope === "managed"}>
-                    <label class="profile-picker">
-                      Choose a profile
-                      <select
-                        aria-label="Choose a profile"
-                        value={
-                          profiles()?.profiles.some((profile) => profile.name === profileName())
-                            ? profileName()
-                            : ""
-                        }
-                        onChange={(event) => {
-                          setProfileName(event.currentTarget.value);
-                          setProfilePlan(undefined);
-                        }}
-                        disabled={busy()}
-                      >
-                        <option value="">Select a profile</option>
-                        <For each={profiles()?.profiles ?? []}>
-                          {(profile) => (
-                            <option value={profile.name}>
-                              {profile.name}
-                              {profile.selected ? " · current" : ""}
-                              {profile.present ? "" : " · not created"}
-                            </option>
-                          )}
-                        </For>
-                      </select>
-                    </label>
-                    <label class="profile-picker">
-                      Or use a new name
-                      <input
-                        aria-label="New profile name"
-                        maxlength="32"
-                        value={profileName()}
-                        onInput={(event) => {
-                          setProfileName(event.currentTarget.value);
-                          setProfilePlan(undefined);
-                        }}
-                        placeholder="research"
-                        disabled={busy()}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      class="quiet"
-                      disabled={busy() || !profileName()}
-                      onClick={() =>
-                        void work(async () => {
-                          setProfilePlan(
-                            await request<ProfilePlan>("profile-plan", { name: profileName() })
-                          );
-                        })
-                      }
-                    >
-                      Prepare launch command
-                    </button>
-                    <Show when={profiles()?.limited}>
-                      <p class="fine-print">Partial list. Enter a known name directly.</p>
-                    </Show>
-                  </Show>
-                  <Show when={profilePlan()}>
-                    {(plan) => (
-                      <section class="profile-plan" aria-label="Selected profile launch">
-                        <h3>Launch {plan().target.name}</h3>
-
-                        <p>
-                          {plan().target.present
-                            ? "Existing profile."
-                            : "Created when the command runs."}{" "}
-                          Run this command in a terminal.
-                        </p>
-                        <code>{plan().openCommand}</code>
-                        <button
-                          type="button"
-                          class="quiet"
-                          onClick={() =>
-                            void work(async () => {
-                              await navigator.clipboard.writeText(plan().openCommand);
-                              setNotice("Command copied. This profile remains running.");
-                            })
-                          }
-                        >
-                          Copy profile launch command
-                        </button>
-                      </section>
-                    )}
-                  </Show>
-                </details>
-              </div>
-              <div class="runtime-actions">
-                <button
-                  type="button"
-                  class="quiet"
-                  disabled={busy()}
-                  onClick={() =>
-                    void work(async () => {
-                      await request("logout");
-                      token = undefined;
-                      setConnected(false);
-                      setNotice("Signed out of this browser session. Previews are still running.");
-                    })
-                  }
-                >
-                  Sign out
-                </button>
-                <button
-                  type="button"
-                  class="stop"
-                  disabled={busy()}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "Stop this profile's daemon? Both the manager and all local preview links stop until the daemon starts again."
-                      )
-                    )
-                      void work(async () => {
-                        await request("stop");
-                        token = undefined;
-                        setConnected(false);
-                        setStopped(true);
-                      });
-                  }}
-                >
-                  Stop daemon &amp; previews
-                </button>
-              </div>
-            </div>
-          </details>
           <div class="desk">
             <section class="collection" aria-labelledby="snapshots-heading">
               <div class="section-heading">

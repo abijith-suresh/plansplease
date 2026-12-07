@@ -1,6 +1,4 @@
 import { RUNTIME_VERSION, daemonVersionMatches } from "@plansplease/core";
-import { createProfileOperations } from "./profiles.js";
-export * from "./profiles.js";
 import { randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import {
@@ -18,8 +16,6 @@ import { request as httpRequest } from "node:http";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import {
-  DEFAULT_PROFILE_NAME,
-  isValidProfileName,
   V1_CLEANUP_INTERVAL_HOURS,
   V1_MAX_HTML_SIZE_BYTES,
   validateDocumentId,
@@ -109,6 +105,7 @@ export {
   DAEMON_STATUS_PATH,
 };
 export type { DaemonStatusPayload };
+export { resolveAppDataDirectory } from "./configuration.js";
 
 export {
   DAEMON_DESCRIPTOR_NAME,
@@ -173,7 +170,6 @@ export type RuntimeDescriptor = Readonly<{
   readonly pid: number;
   readonly host: string;
   readonly port: number;
-  readonly profile?: string;
   readonly secret: string;
   readonly startedAt: number;
 }>;
@@ -224,15 +220,6 @@ export class DaemonDescriptorEndpointMismatchError extends Data.TaggedError(
   readonly message: string;
 }> {}
 
-export class DaemonDescriptorProfileMismatchError extends Data.TaggedError(
-  "DaemonDescriptorProfileMismatchError"
-)<{
-  readonly path: string;
-  readonly descriptorProfile: string | undefined;
-  readonly configProfile: string;
-  readonly message: string;
-}> {}
-
 export class DaemonRequestError extends Data.TaggedError("DaemonRequestError")<{
   readonly path: string;
   readonly cause: unknown;
@@ -245,7 +232,6 @@ export type DaemonError =
   | DaemonPortInUseError
   | DaemonDescriptorError
   | DaemonDescriptorEndpointMismatchError
-  | DaemonDescriptorProfileMismatchError
   | DaemonRequestError
   | StorageSchemaError;
 
@@ -433,7 +419,6 @@ const isValidDescriptor = (value: unknown): value is RuntimeDescriptor => {
   if (!isRecord(value)) {
     return false;
   }
-  const profile = recordValue(value, "profile");
   const packageVersion = recordValue(value, "packageVersion");
   return (
     recordValue(value, "version") === DAEMON_DESCRIPTOR_VERSION &&
@@ -443,7 +428,6 @@ const isValidDescriptor = (value: unknown): value is RuntimeDescriptor => {
     (recordValue(value, "pid") as number) > 0 &&
     typeof recordValue(value, "host") === "string" &&
     (recordValue(value, "host") as string).length > 0 &&
-    (profile === undefined || (typeof profile === "string" && isValidProfileName(profile))) &&
     typeof recordValue(value, "port") === "number" &&
     Number.isInteger(recordValue(value, "port")) &&
     (recordValue(value, "port") as number) >= 1 &&
@@ -984,7 +968,6 @@ const openDaemon = async (config: DaemonConfig) => {
       snapshots,
       operationGate,
       cleanExpired,
-      profiles: createProfileOperations(config),
     });
     const launchManager = (requestSignal?: AbortSignal) =>
       operationGate(async (signal) => {
@@ -992,7 +975,6 @@ const openDaemon = async (config: DaemonConfig) => {
         if (managerServer === undefined) {
           managerServer = await openManager({
             application,
-            profile: config.profile,
             appDataDir: config.appDataDir,
             previewOrigin: `http://127.0.0.1:${runtimeDescriptor.port}`,
             requestShutdown,
@@ -1017,7 +999,6 @@ const openDaemon = async (config: DaemonConfig) => {
       pid: process.pid,
       host: config.host,
       port: config.port,
-      profile: config.profile,
       secret: randomBytes(32).toString("base64url"),
       startedAt: Date.now(),
     };
@@ -1358,25 +1339,6 @@ const assertDescriptorEndpoint = (
   });
 };
 
-const assertDescriptorProfile = (
-  config: DaemonConfig,
-  descriptor: Pick<RuntimeDescriptor, "profile">,
-  path: string
-) => {
-  if (descriptor.profile === undefined && config.profile === DEFAULT_PROFILE_NAME) {
-    return;
-  }
-  if (descriptor.profile === config.profile) {
-    return;
-  }
-  throw new DaemonDescriptorProfileMismatchError({
-    path,
-    descriptorProfile: descriptor.profile,
-    configProfile: config.profile,
-    message: `The daemon descriptor belongs to profile ${descriptor.profile ?? DEFAULT_PROFILE_NAME}, but the configured profile is ${config.profile}.`,
-  });
-};
-
 const parseResponse = <Value>(answer: DaemonResponse, path: string, statusCode: number) => {
   if (answer.statusCode !== statusCode) {
     let detail: string | undefined;
@@ -1550,7 +1512,6 @@ const inspectDaemonPromise = async (
   if (descriptor === undefined) {
     return { state: "stopped" };
   }
-  assertDescriptorProfile(config, descriptor, paths.descriptorPath);
   assertDescriptorEndpoint(config, descriptor, paths.descriptorPath);
   try {
     const status = await requestStatus(descriptor, signal);
@@ -1666,7 +1627,6 @@ const waitForReady = async (
       signal?.throwIfAborted();
       const descriptor = await raceWithChild(readDaemonDescriptor(paths));
       if (descriptor !== undefined) {
-        assertDescriptorProfile(config, descriptor, paths.descriptorPath);
         assertDescriptorEndpoint(config, descriptor, paths.descriptorPath);
         try {
           const ready = await raceWithChild(requestReady(descriptor, signal));
@@ -1746,14 +1706,10 @@ const startWithLock = async (
         mismatchedVersion === undefined || mismatchedVersion.length === 0
           ? "an unknown version"
           : `version ${mismatchedVersion}`;
-      const stopCommand =
-        config.profile === DEFAULT_PROFILE_NAME
-          ? "plansplease stop"
-          : `plansplease --profile ${config.profile} stop`;
       throw new DaemonRequestError({
         cause: undefined,
         path: DAEMON_STATUS_PATH,
-        message: `This profile is running a daemon of ${runningLabel} (expected ${RUNTIME_VERSION}). Stop it with ${stopCommand} before starting ${RUNTIME_VERSION}; other profiles are unchanged.`,
+        message: `The running daemon reports ${runningLabel} (expected ${RUNTIME_VERSION}). Run plansplease stop before starting ${RUNTIME_VERSION}.`,
       });
     }
     return { ...current, reused: true };
@@ -1761,7 +1717,6 @@ const startWithLock = async (
 
   const startupDescriptor = await readDescriptorForStartup(paths);
   if (startupDescriptor !== undefined) {
-    assertDescriptorProfile(config, startupDescriptor, paths.descriptorPath);
     assertDescriptorEndpoint(config, startupDescriptor, paths.descriptorPath);
   }
   const { spawn } = await import("node:child_process");
@@ -1928,7 +1883,6 @@ const stopWithLock = async (config: DaemonConfig, signal?: AbortSignal) => {
     signal?.throwIfAborted();
     const descriptor = await readDaemonDescriptor(paths);
     if (descriptor !== undefined) {
-      assertDescriptorProfile(config, descriptor, paths.descriptorPath);
       assertDescriptorEndpoint(config, descriptor, paths.descriptorPath);
     }
     if (descriptor === undefined || !processIsAlive(descriptor.pid)) {
@@ -1988,7 +1942,6 @@ const isDaemonError = (cause: unknown): cause is DaemonError =>
   cause instanceof DaemonPortInUseError ||
   cause instanceof DaemonDescriptorError ||
   cause instanceof DaemonDescriptorEndpointMismatchError ||
-  cause instanceof DaemonDescriptorProfileMismatchError ||
   cause instanceof DaemonRequestError ||
   cause instanceof StorageSchemaError;
 

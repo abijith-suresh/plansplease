@@ -1,4 +1,3 @@
-import { isValidProfileName } from "@plansplease/local";
 import { Data, Effect } from "effect";
 import { COMMANDS, type Command, formatHelp, type HelpTopic } from "./help.js";
 
@@ -22,11 +21,6 @@ type ParsedArguments = Readonly<{
   readonly cloudUrl?: string;
   readonly named?: Readonly<Record<string, string>>;
   readonly operands: readonly string[];
-}>;
-
-type ParsedGlobalArguments = Readonly<{
-  readonly profile?: string;
-  readonly commandArguments: readonly string[];
 }>;
 
 type OptionParserOptions = Readonly<{
@@ -171,62 +165,5 @@ export const parseOptions = (
     ...(cloudUrl === undefined ? {} : { cloudUrl }),
     ...(Object.keys(named).length === 0 ? {} : { named }),
     operands,
-  });
-};
-
-export const parseGlobalOptions = (
-  args: readonly string[]
-): Effect.Effect<ParsedGlobalArguments, InvalidOptionValueError> => {
-  let profile: string | undefined;
-  let index = 0;
-
-  while (index < args.length) {
-    const argument = args[index];
-    if (argument === undefined) {
-      break;
-    }
-    if (argument === "--profile") {
-      const value = args[index + 1];
-      if (value === undefined || value.startsWith("-")) {
-        return Effect.fail(
-          invalidOptionValue("--profile", undefined, "Option --profile requires a profile name.")
-        );
-      }
-      if (!isValidProfileName(value)) {
-        return Effect.fail(
-          invalidOptionValue(
-            "--profile",
-            value,
-            `Invalid profile name: ${value}. Profile names start with a lowercase letter or number and contain only lowercase letters, numbers, hyphens, and underscores.`
-          )
-        );
-      }
-      profile = value;
-      index += 2;
-      continue;
-    }
-
-    if (argument.startsWith("--profile=")) {
-      const value = argument.slice("--profile=".length);
-      if (value.length === 0 || !isValidProfileName(value)) {
-        return Effect.fail(
-          invalidOptionValue(
-            "--profile",
-            value,
-            `Invalid profile name: ${value || "(empty)"}. Profile names start with a lowercase letter or number and contain only lowercase letters, numbers, hyphens, and underscores.`
-          )
-        );
-      }
-      profile = value;
-      index += 1;
-      continue;
-    }
-
-    break;
-  }
-
-  return Effect.succeed({
-    ...(profile === undefined ? {} : { profile }),
-    commandArguments: args.slice(index),
   });
 };

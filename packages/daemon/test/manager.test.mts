@@ -19,6 +19,7 @@ import { createOperationGate } from "../dist/operation-gate.js";
 
 const fixture = async (
   run: (env: {
+    directory: string;
     manager: Awaited<ReturnType<typeof openManager>>;
     origin: string;
     exchange: (code?: string) => Promise<Response>;
@@ -55,7 +56,6 @@ const fixture = async (
       operationGate: gate,
       cleanExpired: async () => {},
     }),
-    profile: "testing",
     appDataDir: directory,
     previewOrigin: "http://127.0.0.1:4777",
     requestShutdown: () => {},
@@ -86,6 +86,7 @@ const fixture = async (
     });
   try {
     await run({
+      directory,
       manager,
       origin,
       token,
@@ -109,7 +110,7 @@ const fixture = async (
 };
 
 test("manager shell is public but data requires an independent one-use session with expiry and revocation", () =>
-  fixture(async ({ manager, origin, token, exchange, api, clock }) => {
+  fixture(async ({ directory, manager, origin, token, exchange, api, clock }) => {
     const shell = await fetch(origin);
     assert.equal(shell.status, 200);
     assert.ok(shell.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"));
@@ -133,7 +134,13 @@ test("manager shell is public but data requires an independent one-use session w
     );
     const status = await api("status");
     assert.equal(status.status, 200);
-    assert.equal(((await status.json()) as { profile: string }).profile, "testing");
+    assert.deepEqual(await status.json(), {
+      state: "running",
+      appDataDir: directory,
+      previewOrigin: "http://127.0.0.1:4777",
+      managerOrigin: origin,
+      pid: process.pid,
+    });
     const unused = new URL(manager.launch().url).hash.slice(1);
     clock(MANAGER_CODE_TTL_MS);
     assert.equal(
@@ -324,7 +331,7 @@ test("manager enforces raw and JSON request byte limits before publication", () 
     assert.equal(((await (await api("usage")).json()) as { bytes: number }).bytes, 0);
   }));
 
-test("sessions remain independent between profile managers", () =>
+test("sessions remain independent between manager listeners", () =>
   fixture(async (first) => {
     await fixture(async (second) => {
       assert.notEqual(first.origin, second.origin);

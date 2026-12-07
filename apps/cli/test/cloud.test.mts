@@ -14,7 +14,7 @@ import {
 import type { FileHandle } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { cloudDocumentTitleMaxLength } from "@plansplease/core/cloud-policy";
 import { resolveAppDataPaths } from "@plansplease/local";
@@ -65,23 +65,13 @@ const waitForTestEvent = async (event: Promise<void>, description: string) => {
 
 const withIsolatedAppData = async (run: (root: string) => Promise<void>) => {
   const root = mkdtempSync(join(tmpdir(), "plansplease-cloud-test-"));
-  const envKeys = ["HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_DATA_HOME"] as const;
-  const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
-  Object.assign(process.env, {
-    HOME: root,
-    USERPROFILE: root,
-    LOCALAPPDATA: join(root, "local-app-data"),
-    XDG_DATA_HOME: join(root, "xdg-data"),
-  });
-
+  const previous = process.env["PLANSPLEASE_APP_DATA_DIR"];
+  process.env["PLANSPLEASE_APP_DATA_DIR"] = join(root, "data");
   try {
     await run(root);
   } finally {
-    for (const key of envKeys) {
-      const value = previous.get(key);
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+    if (previous === undefined) delete process.env["PLANSPLEASE_APP_DATA_DIR"];
+    else process.env["PLANSPLEASE_APP_DATA_DIR"] = previous;
     rmSync(root, { recursive: true, force: true });
   }
 };
@@ -119,12 +109,10 @@ const fakeReader = (options: {
 };
 
 const saveTestCredentials = async (
-  profile: string,
   cloudUrl = "https://cloud.example.test",
   token = "security-test-token"
 ) => {
   await loginToCloud({
-    profile,
     cloudUrl,
     writeStatus: () => undefined,
     openBrowser: async (signInUrl) => {
@@ -149,8 +137,11 @@ const saveTestCredentials = async (
   });
 };
 
-const cloudCredentialsPath = (profile: string) =>
-  join(resolveAppDataPaths({ profile }).appDataDir, "cloud-credentials.json");
+const cloudCredentialsPath = () => {
+  const appDataDir = process.env["PLANSPLEASE_APP_DATA_DIR"];
+  assert.ok(appDataDir);
+  return join(appDataDir, "cloud-credentials.json");
+};
 
 test("cloud login callback and upload preserve the local protocol", async () => {
   await withIsolatedAppData(async (root) => {
@@ -189,7 +180,6 @@ test("cloud login callback and upload preserve the local protocol", async () => 
       let acceptedCallbackStatus = 0;
 
       const login = await loginToCloud({
-        profile: "cloud-test",
         cloudUrl,
         writeStatus: (message) => {
           statuses.push(message);
@@ -260,7 +250,7 @@ test("cloud login callback and upload preserve the local protocol", async () => 
 
       const sourcePath = join(root, "Project plan.HTML");
       writeFileSync(sourcePath, "<!doctype html><title>Plan</title>");
-      const uploaded = await uploadCloudDocument(sourcePath, "cloud-test");
+      const uploaded = await uploadCloudDocument(sourcePath);
       assert.deepEqual(uploaded, {
         id: "folder/document id",
         url: `${cloudUrl}/api/documents/folder%2Fdocument%20id`,
@@ -277,7 +267,7 @@ test("cloud login callback and upload preserve the local protocol", async () => 
         /filename="Project plan\.HTML"\r\nContent-Type: text\/html\r\n\r\n<!doctype html><title>Plan<\/title>/
       );
 
-      await uploadCloudDocument(sourcePath, "cloud-test", {
+      await uploadCloudDocument(sourcePath, {
         title: "x".repeat(cloudDocumentTitleMaxLength + 5),
       });
       assert.ok(
@@ -287,28 +277,19 @@ test("cloud login callback and upload preserve the local protocol", async () => 
       );
 
       responseMode = "expired";
-      await assert.rejects(
-        uploadCloudDocument(sourcePath, "cloud-test"),
-        /credential was rejected/
-      );
+      await assert.rejects(uploadCloudDocument(sourcePath), /credential was rejected/);
       responseMode = "failure";
-      await assert.rejects(
-        uploadCloudDocument(sourcePath, "cloud-test"),
-        /Upload rejected by the test server\./
-      );
+      await assert.rejects(uploadCloudDocument(sourcePath), /Upload rejected by the test server\./);
 
       const oversizedPath = join(root, "too-large.html");
       writeFileSync(oversizedPath, Buffer.alloc(MAX_HTML_SIZE_BYTES + 1));
       const requestCount = uploadRequests.length;
-      await assert.rejects(uploadCloudDocument(oversizedPath, "cloud-test"), /up to 8 MiB/);
+      await assert.rejects(uploadCloudDocument(oversizedPath), /up to 8 MiB/);
       assert.equal(uploadRequests.length, requestCount);
 
-      const credentialsPath = join(
-        resolveAppDataPaths({ profile: "cloud-test" }).appDataDir,
-        "cloud-credentials.json"
-      );
+      const credentialsPath = cloudCredentialsPath();
       assert.ok(readFileSync(credentialsPath, "utf8").includes("plansplease_cli_test-token"));
-      await removeCloudCredentials("cloud-test");
+      await removeCloudCredentials();
       assert.deepEqual(revokedTokens, ["Bearer plansplease_cli_test-token"]);
       assert.equal(existsSync(credentialsPath), false);
     } finally {
@@ -323,9 +304,9 @@ test("logout retains a credential when server revocation fails", async () => {
     const server = createServer((_request, response) => sendJson(response, 503, { error: "down" }));
     const cloudUrl = await listen(server);
     try {
-      await saveTestCredentials("logout-retry", cloudUrl);
-      await assert.rejects(removeCloudCredentials("logout-retry"), /could not revoke/);
-      assert.equal(existsSync(cloudCredentialsPath("logout-retry")), true);
+      await saveTestCredentials(cloudUrl);
+      await assert.rejects(removeCloudCredentials(), /could not revoke/);
+      assert.equal(existsSync(cloudCredentialsPath()), true);
     } finally {
       server.closeAllConnections();
       await close(server);
@@ -339,7 +320,6 @@ test("login defaults to the current plansplease staging origin", async () => {
     delete process.env["PLANSPLEASE_CLOUD_URL"];
     try {
       const result = await loginToCloud({
-        profile: "staging-default",
         writeStatus: () => undefined,
         openBrowser: async (value) => {
           const signIn = new URL(value);
@@ -368,9 +348,8 @@ test("login defaults to the current plansplease staging origin", async () => {
 
 test("saved staging credentials revoke through the confirmed replacement origin", async (t) => {
   await withIsolatedAppData(async () => {
-    const profile = "staging-migration";
-    await saveTestCredentials(profile);
-    const path = cloudCredentialsPath(profile);
+    await saveTestCredentials();
+    const path = cloudCredentialsPath();
     const saved = JSON.parse(readFileSync(path, "utf8"));
     writeFileSync(
       path,
@@ -385,16 +364,15 @@ test("saved staging credentials revoke through the confirmed replacement origin"
       );
       return Response.json({ success: true });
     });
-    await removeCloudCredentials(profile);
+    await removeCloudCredentials();
     assert.equal(existsSync(path), false);
   });
 });
 
 test("failed staging credential migration revocation preserves the saved credential", async (t) => {
   await withIsolatedAppData(async () => {
-    const profile = "staging-migration-retry";
-    await saveTestCredentials(profile);
-    const path = cloudCredentialsPath(profile);
+    await saveTestCredentials();
+    const path = cloudCredentialsPath();
     const saved = JSON.parse(readFileSync(path, "utf8"));
     const original = JSON.stringify({
       ...saved,
@@ -405,16 +383,15 @@ test("failed staging credential migration revocation preserves the saved credent
       assert.equal(input, "https://plansplease-app-staging.up.railway.app/api/cli/session");
       return Response.json({ error: "down" }, { status: 503 });
     });
-    await assert.rejects(removeCloudCredentials(profile), /could not revoke/);
+    await assert.rejects(removeCloudCredentials(), /could not revoke/);
     assert.equal(readFileSync(path, "utf8"), original);
   });
 });
 
 test("a similarly named custom origin never redirects its saved token to staging", async (t) => {
   await withIsolatedAppData(async () => {
-    const profile = "custom-origin";
-    await saveTestCredentials(profile);
-    const path = cloudCredentialsPath(profile);
+    await saveTestCredentials();
+    const path = cloudCredentialsPath();
     const saved = JSON.parse(readFileSync(path, "utf8"));
     const customOrigin = "https://app-staging-a39a.up.railway.app.example.test";
     writeFileSync(path, JSON.stringify({ ...saved, cloudUrl: customOrigin }));
@@ -422,26 +399,25 @@ test("a similarly named custom origin never redirects its saved token to staging
       assert.equal(input, `${customOrigin}/api/cli/session`);
       return Response.json({ success: true });
     });
-    await removeCloudCredentials(profile);
+    await removeCloudCredentials();
   });
 });
 
 test("login and logout can repair a private but invalid credentials file", async () => {
   await withIsolatedAppData(async () => {
-    const profile = "invalid-credentials";
-    await saveTestCredentials(profile);
-    const path = cloudCredentialsPath(profile);
+    await saveTestCredentials();
+    const path = cloudCredentialsPath();
 
     writeFileSync(path, "{invalid json");
-    await assert.rejects(uploadCloudDocument("unused.html", profile), /credentials are invalid/);
-    await saveTestCredentials(profile, "https://cloud.example.test", "replacement-token");
+    await assert.rejects(uploadCloudDocument("unused.html"), /credentials are invalid/);
+    await saveTestCredentials("https://cloud.example.test", "replacement-token");
     assert.match(readFileSync(path, "utf8"), /plansplease_cli_replacement-token/);
 
     writeFileSync(
       path,
       JSON.stringify({ version: 1, cloudUrl: "not a URL", token: "plansplease_cli_bad" })
     );
-    await removeCloudCredentials(profile);
+    await removeCloudCredentials();
     assert.equal(existsSync(path), false);
   });
 });
@@ -459,13 +435,12 @@ test("login refuses to replace a credentials file shared with other users", {
     const cloudUrl = await listen(server);
 
     try {
-      const profile = "unsafe-credentials";
-      await saveTestCredentials(profile, cloudUrl, "previous");
-      const path = cloudCredentialsPath(profile);
+      await saveTestCredentials(cloudUrl, "previous");
+      const path = cloudCredentialsPath();
       chmodSync(path, 0o644);
 
       await assert.rejects(
-        saveTestCredentials(profile, cloudUrl, "replacement"),
+        saveTestCredentials(cloudUrl, "replacement"),
         /not private to the current user/
       );
       assert.match(readFileSync(path, "utf8"), /plansplease_cli_previous/);
@@ -498,25 +473,19 @@ test("signing in again revokes the old credential and retains it when rotation f
     const cloudUrl = await listen(server);
 
     try {
-      await saveTestCredentials("rotation", cloudUrl, "first");
-      await saveTestCredentials("rotation", cloudUrl, "second");
+      await saveTestCredentials(cloudUrl, "first");
+      await saveTestCredentials(cloudUrl, "second");
       assert.deepEqual(revokedTokens, ["Bearer plansplease_cli_first"]);
-      assert.match(
-        readFileSync(cloudCredentialsPath("rotation"), "utf8"),
-        /plansplease_cli_second/
-      );
+      assert.match(readFileSync(cloudCredentialsPath(), "utf8"), /plansplease_cli_second/);
 
       failSecondRevocation = true;
-      await assert.rejects(saveTestCredentials("rotation", cloudUrl, "third"), /could not revoke/);
+      await assert.rejects(saveTestCredentials(cloudUrl, "third"), /could not revoke/);
       assert.deepEqual(revokedTokens, [
         "Bearer plansplease_cli_first",
         "Bearer plansplease_cli_second",
         "Bearer plansplease_cli_third",
       ]);
-      assert.match(
-        readFileSync(cloudCredentialsPath("rotation"), "utf8"),
-        /plansplease_cli_second/
-      );
+      assert.match(readFileSync(cloudCredentialsPath(), "utf8"), /plansplease_cli_second/);
     } finally {
       server.closeAllConnections();
       await close(server);
@@ -558,12 +527,11 @@ const assertCloudUploadTimesOut = async (
 
     try {
       const cloudUrl = await listen(server);
-      const profile = `cloud-timeout-${responseMode}`;
-      await saveTestCredentials(profile, cloudUrl);
+      await saveTestCredentials(cloudUrl);
       const sourcePath = join(root, "timeout.html");
       writeFileSync(sourcePath, "<!doctype html><title>Timeout</title>");
 
-      const upload = uploadCloudDocument(sourcePath, profile, { timeoutMs: 500 }).then(
+      const upload = uploadCloudDocument(sourcePath, { timeoutMs: 500 }).then(
         () => ({ kind: "success" as const }),
         (cause: unknown) => ({ kind: "failure" as const, cause })
       );
@@ -641,15 +609,14 @@ test("bounded cloud reads catch growth at EOF and cap bytes read", async () => {
   assert.equal(contents.at(-1), 0x62);
 });
 
-test("cloud credentials are saved with private file and profile directory modes on POSIX", {
+test("cloud credentials are saved with private file and directory modes on POSIX", {
   skip: process.platform === "win32",
 }, async () => {
   await withIsolatedAppData(async () => {
-    const profile = "cloud-permissions";
-    await saveTestCredentials(profile);
+    await saveTestCredentials();
 
-    const credentialsPath = cloudCredentialsPath(profile);
-    const directoryStats = lstatSync(resolveAppDataPaths({ profile }).appDataDir);
+    const credentialsPath = cloudCredentialsPath();
+    const directoryStats = lstatSync(dirname(credentialsPath));
     const credentialsStats = lstatSync(credentialsPath);
 
     assert.equal(directoryStats.mode & 0o777, 0o700);
@@ -663,11 +630,10 @@ test("cloud upload refuses credentials with permissions shared beyond the curren
   skip: process.platform === "win32",
 }, async () => {
   await withIsolatedAppData(async () => {
-    const profile = "cloud-permissive-credentials";
-    await saveTestCredentials(profile);
-    chmodSync(cloudCredentialsPath(profile), 0o644);
+    await saveTestCredentials();
+    chmodSync(cloudCredentialsPath(), 0o644);
 
-    await assert.rejects(uploadCloudDocument("unused.html", profile), {
+    await assert.rejects(uploadCloudDocument("unused.html"), {
       message: /not private to the current user/,
     });
   });
@@ -677,10 +643,9 @@ test("cloud upload refuses credentials stored through a symbolic link on POSIX",
   skip: process.platform === "win32",
 }, async () => {
   await withIsolatedAppData(async (root) => {
-    const profile = "cloud-symlink-credentials";
-    await saveTestCredentials(profile);
+    await saveTestCredentials();
 
-    const credentialsPath = cloudCredentialsPath(profile);
+    const credentialsPath = cloudCredentialsPath();
     const externalCredentialsPath = join(root, "external-cloud-credentials.json");
     writeFileSync(
       externalCredentialsPath,
@@ -694,7 +659,7 @@ test("cloud upload refuses credentials stored through a symbolic link on POSIX",
     symlinkSync(externalCredentialsPath, credentialsPath);
 
     assert.equal(lstatSync(credentialsPath).isSymbolicLink(), true);
-    await assert.rejects(uploadCloudDocument("unused.html", profile), { code: "ELOOP" });
+    await assert.rejects(uploadCloudDocument("unused.html"), { code: "ELOOP" });
   });
 });
 
@@ -730,22 +695,56 @@ test("cloud upload packs an artifact folder and rejects unsupported entries befo
     });
     try {
       const cloudUrl = await listen(server);
-      await saveTestCredentials("artifact-test", cloudUrl);
+      await saveTestCredentials(cloudUrl);
       const artifact = join(root, "artifact");
       mkdirSync(join(artifact, "scripts"), { recursive: true });
       writeFileSync(join(artifact, "pixel.png"), Buffer.from([137, 80, 78, 71, 0, 255]));
       writeFileSync(join(artifact, "index.html"), '<script src="scripts/main.js"></script>');
       writeFileSync(join(artifact, "scripts", "main.js"), 'document.body.dataset.artifact="yes";');
-      assert.equal((await uploadCloudDocument(artifact, "artifact-test")).id, "artifact-id");
+      assert.equal((await uploadCloudDocument(artifact)).id, "artifact-id");
       assert.equal(uploads, 1);
       writeFileSync(join(artifact, "unsupported.exe"), "unsupported");
-      await assert.rejects(
-        uploadCloudDocument(artifact, "artifact-test"),
-        /Unsupported bundle file extension/
-      );
+      await assert.rejects(uploadCloudDocument(artifact), /Unsupported bundle file extension/);
       assert.equal(uploads, 1);
     } finally {
       await close(server);
     }
   });
+});
+
+test("cloud credentials use the original default app-data directory when overrides are unset", async () => {
+  const root = mkdtempSync(join(tmpdir(), "plansplease-cloud-default-path-"));
+  const home = join(root, "home");
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  const envKeys = [
+    "HOME",
+    "USERPROFILE",
+    "XDG_DATA_HOME",
+    "LOCALAPPDATA",
+    "PLANSPLEASE_APP_DATA_DIR",
+    "PLANSPLEASE_DATA_DIR",
+    "PLANSPLEASE_PROFILE",
+  ] as const;
+  const saved = new Map<string, string | undefined>(envKeys.map((key) => [key, process.env[key]]));
+  process.env["HOME"] = home;
+  process.env["USERPROFILE"] = home;
+  process.env["XDG_DATA_HOME"] = join(root, "xdg");
+  process.env["LOCALAPPDATA"] = join(root, "local");
+  delete process.env["PLANSPLEASE_APP_DATA_DIR"];
+  delete process.env["PLANSPLEASE_DATA_DIR"];
+  process.env["PLANSPLEASE_PROFILE"] = "ignored-profile";
+
+  try {
+    await saveTestCredentials("https://cloud.example.test", "continuity-token");
+    const expectedPath = join(resolveAppDataPaths().appDataDir, "cloud-credentials.json");
+    assert.equal(existsSync(expectedPath), true);
+    assert.match(readFileSync(expectedPath, "utf8"), /plansplease_cli_continuity-token/);
+  } finally {
+    for (const key of envKeys) {
+      const value = saved.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(root, { recursive: true, force: true });
+  }
 });

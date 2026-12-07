@@ -8,7 +8,7 @@ import {
   cloudDocumentTitleMaxLength,
   cloudDocumentTitleMinLength,
 } from "@plansplease/core/cloud-policy";
-import { preparePublishSource, resolveAppDataPaths } from "@plansplease/local";
+import { preparePublishSource, resolveAppDataDirectory } from "@plansplease/local";
 import { MAX_HTML_SIZE_BYTES, readBoundedCloudFile } from "./cloud-file.js";
 
 const DEFAULT_CLOUD_URL = "https://plansplease-app-staging.up.railway.app";
@@ -46,8 +46,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 const isCloudObject = (value: unknown): value is CloudObject => isObject(value);
 
-const credentialPath = (profile?: string) =>
-  join(resolveAppDataPaths(profile === undefined ? {} : { profile }).appDataDir, CREDENTIALS_NAME);
+const credentialPath = () => join(resolveAppDataDirectory(), CREDENTIALS_NAME);
 
 const normalizedCloudUrl = (value: string) => {
   let url: URL;
@@ -89,8 +88,8 @@ const assertCurrentUserFile = (stats: Awaited<ReturnType<typeof lstat>>, label: 
   }
 };
 
-const prepareCredentialsDirectory = async (profile?: string) => {
-  const directory = resolveAppDataPaths(profile === undefined ? {} : { profile }).appDataDir;
+const prepareCredentialsDirectory = async () => {
+  const directory = resolveAppDataDirectory();
   await mkdir(directory, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const stats = await lstat(directory);
 
@@ -108,8 +107,8 @@ const prepareCredentialsDirectory = async (profile?: string) => {
   return directory;
 };
 
-const saveCredentials = async (profile: string | undefined, credentials: Credentials) => {
-  const directory = await prepareCredentialsDirectory(profile);
+const saveCredentials = async (credentials: Credentials) => {
+  const directory = await prepareCredentialsDirectory();
   const targetPath = join(directory, CREDENTIALS_NAME);
   const temporaryPath = join(
     directory,
@@ -146,10 +145,9 @@ const saveCredentials = async (profile: string | undefined, credentials: Credent
 };
 
 const loadCredentials = async (
-  profile?: string,
   options: { allowInvalid?: boolean } = {}
 ): Promise<Credentials | undefined> => {
-  const path = credentialPath(profile);
+  const path = credentialPath();
   let file: FileHandle;
 
   try {
@@ -215,8 +213,8 @@ const revokeCloudCredential = async (credentials: Credentials) => {
   }
 };
 
-export const removeCloudCredentials = async (profile?: string) => {
-  const path = credentialPath(profile);
+export const removeCloudCredentials = async () => {
+  const path = credentialPath();
   const stats = await lstat(path).catch((cause: NodeJS.ErrnoException) => {
     if (cause.code === "ENOENT") return undefined;
     throw cause;
@@ -224,7 +222,7 @@ export const removeCloudCredentials = async (profile?: string) => {
 
   if (stats) {
     assertCurrentUserFile(stats, "the cloud credentials file");
-    const credentials = await loadCredentials(profile, { allowInvalid: true });
+    const credentials = await loadCredentials({ allowInvalid: true });
     if (credentials) await revokeCloudCredential(credentials);
     await unlink(path);
   }
@@ -285,7 +283,6 @@ const closeServer = async (server: Server) =>
   });
 
 export const loginToCloud = async (options: {
-  profile?: string;
   cloudUrl?: string;
   openBrowser: BrowserCallback;
   writeStatus: (message: string) => void | Promise<void>;
@@ -394,12 +391,12 @@ export const loginToCloud = async (options: {
       token: `${CLI_CREDENTIAL_PREFIX}${token}`,
     };
     try {
-      const previous = await loadCredentials(options.profile, { allowInvalid: true });
+      const previous = await loadCredentials({ allowInvalid: true });
       if (previous?.cloudUrl === credentials.cloudUrl && previous.token === credentials.token) {
         return { cloudUrl };
       }
       if (previous) await revokeCloudCredential(previous);
-      await saveCredentials(options.profile, credentials);
+      await saveCredentials(credentials);
     } catch (cause) {
       await revokeCloudCredential(credentials).catch(() => undefined);
       throw cause;
@@ -431,24 +428,23 @@ const readResponseMessage = async (response: Response, signal: AbortSignal) => {
   return `Cloud request failed (${response.status}).`;
 };
 
-const requireCloudCredentials = async (profile?: string) => {
-  const credentials = await loadCredentials(profile);
+const requireCloudCredentials = async () => {
+  const credentials = await loadCredentials();
   if (!credentials) throw new Error("Not signed in to the cloud. Run `plansplease login` first.");
   return credentials;
 };
 
 export const uploadCloudDocument = async (
   sourcePath: string,
-  profile?: string,
   options: { timeoutMs?: number; bundle?: boolean; title?: string } = {}
 ): Promise<CloudDocument> => {
-  const credentials = await requireCloudCredentials(profile);
+  const credentials = await requireCloudCredentials();
   const fileStats = await lstat(sourcePath);
 
   if (fileStats.isDirectory() && !fileStats.isSymbolicLink()) {
     const prepared = await preparePublishSource(sourcePath, { maxBytes: MAX_HTML_SIZE_BYTES });
     try {
-      return await uploadCloudDocument(prepared.sourcePath, profile, {
+      return await uploadCloudDocument(prepared.sourcePath, {
         ...options,
         bundle: true,
         title: basename(sourcePath) || "Artifact",

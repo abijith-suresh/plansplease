@@ -69,8 +69,6 @@ try {
           )
         )
       ));
-  // Packing builds Core before these source-side fixture imports resolve it.
-  const { resolveAppDataPaths } = await import("@plansplease/core");
   const { cliCredentialFromRequest, hashCliCredential } = await import(
     "../apps/app/src/lib/cli-credential.ts"
   );
@@ -143,6 +141,7 @@ try {
   await new Promise((ready) => portServer.listen(0, "127.0.0.1", ready));
   const daemonPort = portServer.address().port;
   await new Promise((done) => portServer.close(done));
+  const directory = join(root, "data");
   const environment = {
     ...process.env,
     HOME: root,
@@ -150,15 +149,12 @@ try {
     XDG_DATA_HOME: join(root, "xdg"),
     LOCALAPPDATA: join(root, "local"),
     NODE_ENV: "test",
+    PLANSPLEASE_APP_DATA_DIR: directory,
+    PLANSPLEASE_RUNTIME_DIR: join(directory, "runtime"),
     PLANSPLEASE_TEST_DAEMON_PORT: String(daemonPort),
   };
   installedCli = cli;
   installedEnvironment = environment;
-  const directory = resolveAppDataPaths({
-    profile: "upload-fixture",
-    env: environment,
-    homeDir: root,
-  }).appDataDir;
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await writeFile(
     join(directory, "cloud-credentials.json"),
@@ -171,11 +167,7 @@ try {
   );
   const source = join(root, "exact source ü.html");
   await writeFile(source, exactBytes);
-  const result = await execute(
-    cli,
-    ["--profile", "upload-fixture", "upload", "--json", source],
-    environment
-  );
+  const result = await execute(cli, ["upload", "--json", source], environment);
   assert.equal(result.code, 0, result.stderr);
   const legacy = JSON.parse(result.stdout);
   assert.ok(legacy.id);
@@ -226,11 +218,7 @@ try {
   );
 } finally {
   if (installedCli && installedEnvironment)
-    await execute(
-      installedCli,
-      ["--profile", "upload-fixture", "stop"],
-      installedEnvironment
-    ).catch(() => undefined);
+    await execute(installedCli, ["stop"], installedEnvironment).catch(() => undefined);
   if (server) {
     server.closeAllConnections();
     await new Promise((resolveClose) => server.close(resolveClose));
