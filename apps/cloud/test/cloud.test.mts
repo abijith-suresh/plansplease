@@ -96,7 +96,7 @@ if (!databaseUrl) {
       const applied = await first`select filename from schema_migrations order by filename`;
       assert.deepEqual(
         applied.map(({ filename }) => filename),
-        ["0001_initial.sql", "0002_better_auth.sql"]
+        ["0001_initial.sql", "0002_better_auth.sql", "0003_documents.sql"]
       );
     });
   });

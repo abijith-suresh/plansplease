@@ -1,9 +1,29 @@
 import { once } from "node:events";
-import { serve } from "@hono/node-server";
+import { createServer } from "node:http";
+import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
 import type { Sql } from "postgres";
-import { createCloudAuth } from "./auth.ts";
+import { type CloudSession, createCloudAuth } from "./auth.ts";
 import { type CloudAppConfig, loadCloudAppConfig } from "./config.ts";
+import {
+  derivePreviewSigningKey,
+  hasPreviewTraversal,
+  openDocumentPreview,
+  previewNotFound,
+  serveDocumentPreview,
+} from "./document-preview.ts";
+import { prepareDocumentUpload, readUploadForm } from "./document-upload.ts";
+import {
+  ACCOUNT_QUOTA_BYTES,
+  createDocument,
+  deleteDocument,
+  DOCUMENT_MAX_BYTES,
+  DocumentQuotaExceededError,
+  DocumentSizeLimitError,
+  DocumentValidationError,
+  getOwnerUsedBytes,
+  listDocuments,
+} from "./documents.ts";
 import { migrate } from "./migrate.ts";
 import { renderSignInPage, renderWorkspacePage } from "./pages.ts";
 
@@ -78,6 +98,7 @@ function formField(body: Record<string, unknown>, key: string): string {
 export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig({})) {
   const app = new Hono();
   const auth = createCloudAuth(sql, config);
+  const previewSigningKey = derivePreviewSigningKey(config.betterAuthSecret);
   const trustedOrigin = new URL(config.betterAuthUrl).origin;
   const githubEnabled = Boolean(config.github);
 
@@ -97,11 +118,73 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     if (!session) {
       return redirectResponse("/sign-in", 302);
     }
-    return htmlResponse(renderWorkspacePage(session.user), 200);
+    return workspaceResponse(session.user);
+  }
+
+  async function workspaceResponse(
+    user: CloudSession["user"],
+    status = 200,
+    error?: string
+  ): Promise<Response> {
+    const list = await listDocuments(sql, user.id);
+    return htmlResponse(renderWorkspacePage(user, { ...list, error }), status);
   }
 
   app.get("/", (context) => serveWorkspace(context.req.raw.headers));
   app.get("/workspace", (context) => serveWorkspace(context.req.raw.headers));
+
+  app.post("/documents", async (context) => {
+    const request = context.req.raw;
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) return redirectResponse("/sign-in", 303);
+    if (!isTrustedSameOriginPost(request, trustedOrigin)) {
+      return context.text("Cross-origin request blocked", 403);
+    }
+
+    const rawLength = request.headers.get("content-length");
+    if (rawLength === null) {
+      return workspaceResponse(session.user, 411, "Upload requires Content-Length.");
+    }
+    if (!/^\d+$/.test(rawLength)) {
+      return workspaceResponse(session.user, 400, "Invalid Content-Length.");
+    }
+
+    try {
+      const length = Number(rawLength);
+      // The multipart request includes the file bytes plus its envelope.
+      if (length > DOCUMENT_MAX_BYTES) throw new DocumentSizeLimitError();
+      if ((await getOwnerUsedBytes(sql, session.user.id)) + length > ACCOUNT_QUOTA_BYTES) {
+        throw new DocumentQuotaExceededError();
+      }
+
+      const form = await readUploadForm(request, length);
+      await createDocument(sql, await prepareDocumentUpload(session.user.id, form));
+      return redirectResponse("/", 303);
+    } catch (error) {
+      if (error instanceof DocumentSizeLimitError || error instanceof DocumentQuotaExceededError) {
+        return workspaceResponse(session.user, 413, error.message);
+      }
+      if (error instanceof DocumentValidationError) {
+        return workspaceResponse(session.user, 400, error.message);
+      }
+      throw error;
+    }
+  });
+
+  app.post("/documents/:id/delete", async (context) => {
+    const request = context.req.raw;
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) return redirectResponse("/sign-in", 303);
+    if (!isTrustedSameOriginPost(request, trustedOrigin)) {
+      return context.text("Cross-origin request blocked", 403);
+    }
+    return (await deleteDocument(sql, session.user.id, context.req.param("id")))
+      ? redirectResponse("/", 303)
+      : context.text("Not found", 404);
+  });
+
+  app.get("/d/*", (context) => openDocumentPreview(sql, auth, previewSigningKey, context.req.raw));
+  app.get("/p/*", (context) => serveDocumentPreview(sql, previewSigningKey, context.req.raw));
 
   app.get("/sign-in", async (context) => {
     const session = await auth.api.getSession({ headers: context.req.raw.headers });
@@ -244,16 +327,25 @@ export async function startCloud(sql: Sql, port: number, config?: CloudAppConfig
   let activeApp: ReturnType<typeof createApp> | undefined = config
     ? createApp(sql, config)
     : undefined;
-  const server = serve({
-    fetch: (request) => {
-      if (!activeApp) {
-        return new Response("Service starting", { status: 503 });
-      }
+  const hostname = "0.0.0.0";
+  const listener = getRequestListener(
+    (request) => {
+      if (!activeApp) return new Response("Service starting", { status: 503 });
       return activeApp.fetch(request);
     },
-    port,
-    hostname: "0.0.0.0",
+    { hostname }
+  );
+  const server = createServer((request, response) => {
+    // The Node Fetch adapter can normalize dot segments before routing.
+    if (request.url && hasPreviewTraversal(request.url)) {
+      const rejected = previewNotFound();
+      response.writeHead(rejected.status, Object.fromEntries(rejected.headers));
+      response.end("Not found");
+      return;
+    }
+    void listener(request, response);
   });
+  server.listen(port, hostname);
   await once(server, "listening");
 
   if (!activeApp) {

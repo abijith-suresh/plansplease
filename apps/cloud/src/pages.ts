@@ -1,10 +1,17 @@
 import type { CloudSession } from "./auth.ts";
+import { ACCOUNT_QUOTA_BYTES, type DocumentSummary } from "./documents.ts";
 
 export interface SignInPageOptions {
   readonly githubEnabled: boolean;
   readonly emailAndPasswordEnabled: boolean;
   readonly error?: string | undefined;
   readonly email?: string | undefined;
+}
+
+export interface WorkspacePageOptions {
+  readonly documents: readonly DocumentSummary[];
+  readonly usedBytes: number;
+  readonly error?: string | undefined;
 }
 
 const SHARED_CSS = `
@@ -218,32 +225,175 @@ details.local-signup .auth-form {
   gap: 1.25rem;
   max-width: 56rem;
   margin: 0 auto;
-  padding: 2.25rem 1.5rem;
+  padding: 2.25rem 1.5rem 3.5rem;
 }
 .workspace-card {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.9rem;
   padding: 1.5rem;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
 }
 .workspace-card p { margin: 0; }
-.account-dl {
+.workspace-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.quota-summary {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.45rem 1.25rem;
-  margin: 0.25rem 0 0;
+  gap: 0.4rem;
+  min-width: min(100%, 16rem);
 }
-.account-dl dt {
+.quota-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
-.account-dl dd {
-  margin: 0;
+.quota-label strong {
   color: var(--text-strong);
-  font-size: 0.9rem;
+  font-weight: 600;
+}
+.quota-bar {
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.quota-bar::-webkit-progress-bar {
+  background: var(--bg);
+  border-radius: 999px;
+}
+.quota-bar::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 999px;
+}
+.quota-bar::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 999px;
+}
+.upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+}
+.upload-panel {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-elevated);
+}
+.upload-panel h2 {
+  font-size: 1rem;
+}
+.file-input {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.file-input::file-selector-button {
+  margin-right: 0.7rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-elevated);
+  color: var(--text-strong);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.doc-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.doc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.doc-info {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.doc-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+.doc-title {
+  color: var(--text-strong);
+  font-weight: 600;
   word-break: break-word;
+}
+.doc-kind {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+.doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+.button-sm {
+  min-height: 44px;
+  padding: 0.5rem 0.95rem;
+  font-size: 0.86rem;
+}
+.button-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 0.95rem;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.button-danger:hover, .button-danger:focus-visible {
+  background: var(--accent-soft);
 }
 `;
 
@@ -350,13 +500,60 @@ export function renderSignInPage(options: SignInPageOptions): string {
   );
 }
 
-export function renderWorkspacePage(user: CloudSession["user"]): string {
+function formatBytes(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`;
+  if (bytes < 1_000_000) return `${(bytes / 1000).toFixed(1)} KB`;
+  return `${(bytes / 1_000_000).toFixed(2)} MB`;
+}
+
+function formatCreatedAt(date: Date): string {
+  const iso = date.toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+}
+
+export function renderWorkspacePage(
+  user: CloudSession["user"],
+  options: WorkspacePageOptions
+): string {
   const displayName = user.name.trim() || user.email;
   const initial = displayName.slice(0, 1).toUpperCase() || "U";
   const avatarUrl = safeImageUrl(user.image);
   const avatarHtml = avatarUrl
     ? `<img src="${escapeHtml(avatarUrl)}" alt="">`
     : `<span>${escapeHtml(initial)}</span>`;
+  const { usedBytes } = options;
+  const alertHtml = options.error
+    ? `<p class="alert" role="alert">${escapeHtml(options.error)}</p>`
+    : "";
+
+  const documentsHtml =
+    options.documents.length === 0
+      ? `<p class="note">No documents uploaded yet.</p>`
+      : `<ul class="doc-list">
+      ${options.documents
+        .map((doc) => {
+          const encodedId = encodeURIComponent(doc.id);
+          return `<li class="doc-row">
+        <div class="doc-info">
+          <div class="doc-title-row">
+            <span class="doc-title">${escapeHtml(doc.title)}</span>
+            <span class="doc-kind">${escapeHtml(doc.kind)}</span>
+          </div>
+          <div class="doc-meta">
+            <span>${escapeHtml(formatBytes(doc.totalSizeBytes))}</span>
+            <time datetime="${escapeHtml(doc.createdAt.toISOString())}">${escapeHtml(formatCreatedAt(doc.createdAt))}</time>
+          </div>
+        </div>
+        <div class="doc-actions">
+          <a class="button-secondary button-sm" href="/d/${encodedId}/">View</a>
+          <form method="post" action="/documents/${encodedId}/delete">
+            <button class="button-danger" type="submit">Delete</button>
+          </form>
+        </div>
+      </li>`;
+        })
+        .join("\n")}
+    </ul>`;
 
   return documentShell(
     "Workspace | plansplease",
@@ -374,16 +571,54 @@ export function renderWorkspacePage(user: CloudSession["user"]): string {
   </div>
 </header>
 <main class="workspace-main">
-  <section class="workspace-card" aria-labelledby="workspace-heading">
-    <p class="eyebrow">Cloud workspace</p>
-    <h1 id="workspace-heading">Signed in as ${escapeHtml(displayName)}</h1>
-    <p class="note">Your cloud session is active. Document uploads, previews, and management will appear here.</p>
-    <dl class="account-dl">
-      <dt>Name</dt>
-      <dd>${escapeHtml(displayName)}</dd>
-      <dt>Email</dt>
-      <dd>${escapeHtml(user.email)}</dd>
-    </dl>
+  ${alertHtml}
+  <section class="workspace-card" aria-labelledby="upload-heading">
+    <div class="workspace-header">
+      <div>
+        <p class="eyebrow">Cloud workspace</p>
+        <h1 id="upload-heading">Upload a document</h1>
+      </div>
+      <div class="quota-summary">
+        <div class="quota-label">
+          <span>Storage quota</span>
+          <strong>${formatBytes(usedBytes)} of 500 MB</strong>
+        </div>
+        <progress class="quota-bar" aria-label="Storage used" max="${ACCOUNT_QUOTA_BYTES}" value="${usedBytes}"></progress>
+      </div>
+    </div>
+    <p class="note">Upload one <code>.html</code> file or a folder with a root <code>index.html</code> (8 MiB max per document).</p>
+    <div class="upload-grid">
+      <form class="upload-panel" method="post" action="/documents" enctype="multipart/form-data">
+        <h2>HTML file</h2>
+        <div class="field">
+          <label for="file-title">Title (optional)</label>
+          <input id="file-title" name="title" type="text" maxlength="200" placeholder="Defaults to file name">
+        </div>
+        <div class="field">
+          <label for="upload-file">Choose a file</label>
+          <input id="upload-file" class="file-input" name="files" type="file" accept=".html" required>
+        </div>
+        <button class="button-primary" type="submit">Upload file</button>
+      </form>
+      <form class="upload-panel" method="post" action="/documents" enctype="multipart/form-data">
+        <h2>Folder</h2>
+        <div class="field">
+          <label for="folder-title">Title (optional)</label>
+          <input id="folder-title" name="title" type="text" maxlength="200" placeholder="Defaults to folder name">
+        </div>
+        <div class="field">
+          <label for="upload-folder">Choose a folder</label>
+          <input id="upload-folder" class="file-input" name="files" type="file" webkitdirectory required>
+        </div>
+        <button class="button-secondary" type="submit">Upload folder</button>
+      </form>
+    </div>
+  </section>
+  <section class="workspace-card" aria-labelledby="documents-heading">
+    <div>
+      <h2 id="documents-heading">Your documents (${options.documents.length})</h2>
+    </div>
+    ${documentsHtml}
   </section>
 </main>`
   );
