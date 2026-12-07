@@ -42,7 +42,7 @@ Commands:
   clean                  Remove expired snapshots and reconcile storage
   profiles               Discover, inspect or deliberately create local profiles
   ui                     Start the local manager and print a one-use launch link
-  build-info             Print offline artifact/source identity as JSON
+  build-info             Print the installed CLI version as JSON
   help [command]         Show help for a command
 
 Global options:
@@ -62,9 +62,8 @@ Skills CLI installs to the project by default; add -g for optional user-wide ins
 const COMMAND_HELP: Record<HelpTopic, string> = {
   "build-info": `Usage: plansplease build-info [--json]
 
-Print this CLI's version and optional build identity without starting a daemon,
-reading credentials or contacting the cloud. Stable/source builds have
-build=null.
+Print this CLI's version as JSON without starting a daemon, reading
+credentials, or contacting the cloud.
 `,
   publish: `Usage: plansplease publish [options] <file|folder>
 

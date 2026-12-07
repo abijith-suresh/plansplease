@@ -221,13 +221,12 @@ plansplease help publish
 .BR npm (1),
 .BR man (1)
 
-.SH BUILD IDENTITY
+.SH BUILD INFO AND VERSION CHECK
 .B build-info [--json]
-prints the installed version and embedded build identity as bounded JSON,
-without starting a daemon or reading cloud credentials. Regular builds report
-build: null.
+prints the installed version as bounded JSON, without starting a daemon or
+reading cloud credentials.
 .PP
-When a build carries an embedded build identity, it refuses to reuse a selected
-profile daemon from another build. Inspect status, then explicitly stop that
-owned profile before starting the new build. Stopping ends both preview and
+The CLI refuses to reuse a selected profile daemon whose reported package
+version differs from its own. Inspect status, then explicitly stop that
+owned profile before starting the new version. Stopping ends both preview and
 manager listeners and old preview links. Other profiles remain independent.

@@ -1,4 +1,4 @@
-import { resolveAppDataPaths, RUNTIME_BUILD } from "@plansplease/core";
+import { resolveAppDataPaths } from "@plansplease/core";
 import { spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -307,10 +307,7 @@ const commandWithProfile = (
       return Effect.fail(
         unexpectedArguments(trailing, "build-info accepts only --json or --help.")
       );
-    return writeOutput(
-      stdout,
-      `${JSON.stringify({ name: packageJson.name, version: VERSION, build: RUNTIME_BUILD })}\n`
-    ).pipe(Effect.as(0));
+    return writeOutput(stdout, `${JSON.stringify({ version: VERSION })}\n`).pipe(Effect.as(0));
   }
 
   if (!isCommand(argument)) {

@@ -158,14 +158,13 @@ retention/1 GiB quota apply per profile. No profile delete, rename or purge exis
 On Windows, profile ownership checks use a bounded hidden PowerShell ACL helper;
 if the OS policy blocks it, discovery fails closed without starting a service.
 
-## Build identity and lifecycle
+## Version check and lifecycle
 
 `plansplease build-info` prints bounded JSON offline with the installed version
-and embedded build identity, or `build: null` for a regular build. It does not
-read credentials or start a daemon.
+(`{"version": "..."}`). It does not read credentials or start a daemon.
 
-When a build carries an embedded build identity, it only starts or reuses a
-matching build in the selected profile. Inspect `plansplease --profile NAME status --json`;
-if another owned build is running, stop it deliberately before starting it.
-Stopping ends its preview and manager listeners, including old preview links, and
-leaves other profiles running.
+The CLI only starts or reuses a daemon in the selected profile whose reported
+`packageVersion` matches its own. Inspect `plansplease --profile NAME status --json`;
+if a daemon of a different or unknown version is running, stop it deliberately
+before starting the new version. Stopping ends its preview and manager
+listeners, including old preview links, and leaves other profiles running.

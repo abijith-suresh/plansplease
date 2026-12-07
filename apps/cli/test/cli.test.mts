@@ -26,7 +26,6 @@ import { DatabaseSync } from "node:sqlite";
 import type { Readable } from "node:stream";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { makeBuildIdentity } from "@plansplease/core";
 import { build as esbuild } from "esbuild";
 import { formatHelp, main, openUrl } from "../dist/index.js";
 
@@ -569,6 +568,7 @@ test("metadata commands emit one JSON object when requested", async () => {
     const runningDocument = JSON.parse(running.stdout);
     assert.deepEqual(runningDocument, {
       state: "running",
+      packageVersion: packageJson.version,
       profile: "default",
       host: "127.0.0.1",
       port,
@@ -1145,18 +1145,18 @@ test("ui help and malformed options leave both listeners stopped", async () => {
   }
 });
 
-test("build-info is bounded offline identity without resolving profile paths", () => {
-  const result = spawnSync(process.execPath, [cli, "build-info", "--json"], {
-    encoding: "utf8",
-    env: { ...homeEnvironment(testHome), PLANSPLEASE_APP_DATA_DIR: "invalid-relative-home" },
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), {
-    name: packageJson.name,
-    version: packageJson.version,
-    build: null,
-  });
-  assert.equal(result.stdout.length < 4096, true);
+test("build-info is bounded offline version metadata without resolving profile paths", () => {
+  for (const args of [["build-info", "--json"], ["build-info"]]) {
+    const result = spawnSync(process.execPath, [cli, ...args], {
+      encoding: "utf8",
+      env: { ...homeEnvironment(testHome), PLANSPLEASE_APP_DATA_DIR: "invalid-relative-home" },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), {
+      version: packageJson.version,
+    });
+    assert.equal(result.stdout.length < 4096, true);
+  }
   assert.equal(spawnSync(process.execPath, [cli, "build-info", "--unexpected"]).status, 1);
 });
 
@@ -1203,25 +1203,16 @@ test("commands that need the local store fail cleanly with a reset message on sc
   }
 });
 
-test("daemon reuse refuses a daemon from a different build and reuses a matching build", async () => {
+test("daemon reuse refuses a daemon of a different version and reuses a matching version", async () => {
   const { runtimeRoot, environment, executeInFixture, cleanup } =
-    await createLocalFixture("build-reuse-cli");
+    await createLocalFixture("version-reuse-cli");
   const workspaceNodeModules = resolve(packageRoot, "../../node_modules");
-  const buildBundle = async (name: string, shaChar: string, attempt: string) => {
-    const build = makeBuildIdentity({
-      sourceSha: shaChar.repeat(40),
-      sourceVersion: packageJson.version,
-      channel: "dev",
-      date: "20261207",
-      runId: "42",
-      attempt,
-    });
+  const buildBundle = async (name: string, version: string) => {
     const dir = join(runtimeRoot, name);
     mkdirSync(join(dir, "dist"), { recursive: true });
     symlinkSync(workspaceNodeModules, join(dir, "node_modules"), "junction");
     const define = {
-      __PLANSPLEASE_VERSION__: JSON.stringify(build.version),
-      __PLANSPLEASE_BUILD__: JSON.stringify(build),
+      __PLANSPLEASE_VERSION__: JSON.stringify(version),
     };
     const plugin = {
       name: "override-package-json",
@@ -1232,7 +1223,7 @@ test("daemon reuse refuses a daemon from a different build and reuses a matching
         ) => void;
       }) {
         pluginBuild.onLoad({ filter: /apps[/\\]cli[/\\]package\.json$/ }, () => ({
-          contents: JSON.stringify({ ...packageJson, version: build.version }),
+          contents: JSON.stringify({ ...packageJson, version }),
           loader: "json",
         }));
       },
@@ -1256,7 +1247,7 @@ test("daemon reuse refuses a daemon from a different build and reuses a matching
       });
     }
     return {
-      build,
+      version,
       cliPath: join(dir, "dist/index.js"),
       run: (...args: string[]) =>
         spawnSync(process.execPath, [join(dir, "dist/index.js"), ...args], {
@@ -1267,26 +1258,28 @@ test("daemon reuse refuses a daemon from a different build and reuses a matching
   };
 
   try {
-    const buildA = await buildBundle("build-a", "a", "1");
-    const buildB = await buildBundle("build-b", "b", "2");
+    const buildA = await buildBundle("build-a", "0.1.8-dev.20261207.1");
+    const buildB = await buildBundle("build-b", "0.1.8-dev.20261207.2");
 
-    const info = buildA.run("build-info", "--json");
-    assert.equal(info.status, 0, info.stderr);
-    assert.deepEqual(JSON.parse(info.stdout), {
-      name: packageJson.name,
-      version: buildA.build.version,
-      build: buildA.build,
-    });
+    for (const args of [["build-info", "--json"], ["build-info"]]) {
+      const info = buildA.run(...args);
+      assert.equal(info.status, 0, info.stderr);
+      assert.deepEqual(JSON.parse(info.stdout), {
+        version: buildA.version,
+      });
+    }
 
-    // Source/unpinned daemon running first: build-tagged CLI must refuse reuse without stopping it.
-    const sourceStart = executeInFixture("start", "--json");
-    assert.equal(sourceStart.status, 0, sourceStart.stderr);
-    const sourcePid = JSON.parse(sourceStart.stdout).pid;
+    // Running daemon from the workspace CLI version must be refused by buildA without stopping it.
+    const workspaceStart = executeInFixture("start", "--json");
+    assert.equal(workspaceStart.status, 0, workspaceStart.stderr);
+    const workspacePid = JSON.parse(workspaceStart.stdout).pid;
 
-    const refusedSource = buildA.run("start", "--json");
-    assert.equal(refusedSource.status, 1);
-    assert.match(refusedSource.stderr, /different build/);
-    assert.equal(JSON.parse(executeInFixture("status", "--json").stdout).pid, sourcePid);
+    const refusedWorkspace = buildA.run("start", "--json");
+    assert.equal(refusedWorkspace.status, 1);
+    assert.match(refusedWorkspace.stderr, /stop/i);
+    assert.ok(refusedWorkspace.stderr.includes(packageJson.version));
+    assert.ok(refusedWorkspace.stderr.includes(buildA.version));
+    assert.equal(JSON.parse(executeInFixture("status", "--json").stdout).pid, workspacePid);
 
     assert.equal(executeInFixture("stop", "--json").status, 0);
 
@@ -1294,19 +1287,22 @@ test("daemon reuse refuses a daemon from a different build and reuses a matching
     assert.equal(startedA.status, 0, startedA.stderr);
     const startedAPayload = JSON.parse(startedA.stdout);
     assert.equal(startedAPayload.reused, false);
-    assert.equal(startedAPayload.packageVersion, buildA.build.version);
-    assert.deepEqual(startedAPayload.build, buildA.build);
+    assert.equal(startedAPayload.packageVersion, buildA.version);
+    assert.equal("build" in startedAPayload, false);
 
     const reusedA = buildA.run("start", "--json");
     assert.equal(reusedA.status, 0, reusedA.stderr);
     const reusedAPayload = JSON.parse(reusedA.stdout);
     assert.equal(reusedAPayload.reused, true);
     assert.equal(reusedAPayload.pid, startedAPayload.pid);
+    assert.equal(reusedAPayload.packageVersion, buildA.version);
 
-    // Different embedded build identity must also be refused while leaving buildA running.
+    // A different version must also be refused while leaving buildA running.
     const refusedB = buildB.run("start", "--json");
     assert.equal(refusedB.status, 1);
-    assert.match(refusedB.stderr, /different build/);
+    assert.match(refusedB.stderr, /stop/i);
+    assert.ok(refusedB.stderr.includes(buildA.version));
+    assert.ok(refusedB.stderr.includes(buildB.version));
     assert.equal(JSON.parse(buildA.run("status", "--json").stdout).pid, startedAPayload.pid);
 
     assert.equal(buildA.run("stop", "--json").status, 0);

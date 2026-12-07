@@ -1,9 +1,4 @@
-import {
-  RUNTIME_BUILD,
-  RUNTIME_VERSION,
-  daemonBuildMatches,
-  type BuildIdentity,
-} from "@plansplease/core";
+import { RUNTIME_VERSION, daemonVersionMatches } from "@plansplease/core";
 import { createProfileOperations } from "./profiles.js";
 export * from "./profiles.js";
 import { randomBytes } from "node:crypto";
@@ -182,7 +177,6 @@ const isTestProcess = () => {
 export type RuntimeDescriptor = Readonly<{
   readonly version: typeof DAEMON_DESCRIPTOR_VERSION;
   readonly packageVersion?: string;
-  readonly build?: BuildIdentity;
   readonly pid: number;
   readonly host: string;
   readonly port: number;
@@ -447,8 +441,10 @@ const isValidDescriptor = (value: unknown): value is RuntimeDescriptor => {
     return false;
   }
   const profile = recordValue(value, "profile");
+  const packageVersion = recordValue(value, "packageVersion");
   return (
     recordValue(value, "version") === DAEMON_DESCRIPTOR_VERSION &&
+    (packageVersion === undefined || typeof packageVersion === "string") &&
     typeof recordValue(value, "pid") === "number" &&
     Number.isSafeInteger(recordValue(value, "pid")) &&
     (recordValue(value, "pid") as number) > 0 &&
@@ -1063,7 +1059,7 @@ const openDaemon = async (config: DaemonConfig) => {
       }, requestSignal);
     const runtimeDescriptor = {
       version: DAEMON_DESCRIPTOR_VERSION as typeof DAEMON_DESCRIPTOR_VERSION,
-      ...(RUNTIME_BUILD === null ? {} : { packageVersion: RUNTIME_VERSION, build: RUNTIME_BUILD }),
+      packageVersion: RUNTIME_VERSION,
       pid: process.pid,
       host: config.host,
       port: config.port,
@@ -1792,13 +1788,24 @@ const startWithLock = async (
 ) => {
   const current = await inspectDaemonPromise(config, signal);
   if (current.state === "running") {
-    if (!daemonBuildMatches(current.descriptor) || !daemonBuildMatches(current.status))
+    if (!daemonVersionMatches(current.descriptor) || !daemonVersionMatches(current.status)) {
+      const mismatchedVersion = !daemonVersionMatches(current.status)
+        ? current.status.packageVersion
+        : current.descriptor.packageVersion;
+      const runningLabel =
+        mismatchedVersion === undefined || mismatchedVersion.length === 0
+          ? "an unknown version"
+          : `version ${mismatchedVersion}`;
+      const stopCommand =
+        config.profile === DEFAULT_PROFILE_NAME
+          ? "plansplease stop"
+          : `plansplease --profile ${config.profile} stop`;
       throw new DaemonRequestError({
         cause: undefined,
         path: DAEMON_STATUS_PATH,
-        message:
-          "This profile is running a different build. Inspect it and explicitly stop that owned profile before starting this build; other profiles are unchanged.",
+        message: `This profile is running a daemon of ${runningLabel} (expected ${RUNTIME_VERSION}). Stop it with ${stopCommand} before starting ${RUNTIME_VERSION}; other profiles are unchanged.`,
       });
+    }
     return { ...current, reused: true };
   }
 
