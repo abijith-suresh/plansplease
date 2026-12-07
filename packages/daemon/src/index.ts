@@ -141,8 +141,7 @@ const DAEMON_LOCK_VERSION = 1;
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const PRIVATE_FILE_MODE = 0o600;
 const REQUEST_TIMEOUT_MS = 1_000;
-export const DAEMON_CLEANUP_TIMEOUT_MIN_MS = 10_000;
-export const DAEMON_CLEANUP_TIMEOUT_MAX_MS = 60_000;
+const DELETE_REQUEST_TIMEOUT_MS = 60_000;
 // Publication is a synchronous request: the 201 response is sent only after
 // the immutable file and metadata row have both committed. Give the largest
 // allowed source a bounded timeout based on a conservative copy rate rather
@@ -150,7 +149,7 @@ export const DAEMON_CLEANUP_TIMEOUT_MAX_MS = 60_000;
 export const DAEMON_PUBLISH_TIMEOUT_MIN_MS = 5_000;
 export const DAEMON_PUBLISH_TIMEOUT_MAX_MS = 60_000;
 const PUBLISH_COPY_RATE_BYTES_PER_SECOND = 1024 * 1024;
-const STARTUP_TIMEOUT_MS = DAEMON_CLEANUP_TIMEOUT_MAX_MS;
+const STARTUP_TIMEOUT_MS = 60_000;
 // A shutdown deadline is enforced by the daemon process. This margin lets a
 // lifecycle caller observe descriptor removal when the event loop is delayed.
 const SHUTDOWN_POLL_GRACE_MS = 2_000;
@@ -867,7 +866,6 @@ const openDaemon = async (config: DaemonConfig) => {
   let descriptor: RuntimeDescriptor | undefined;
   let storageScope: Scope.Closeable | undefined;
   let cleanupTimer: NodeJS.Timeout | undefined;
-  let cleanupDrain: Promise<void> | undefined;
   let startupReady = false;
   let shutdownInitiated = false;
   let shutdownRequested = false;
@@ -970,66 +968,13 @@ const openDaemon = async (config: DaemonConfig) => {
     });
     const cleanExpired = async (signal: AbortSignal) => {
       const cutoff = Math.max(0, Date.now() - V1_RETENTION_MILLISECONDS);
-      if (openedMetadataStore.listDocumentMetadataCandidates(cutoff, 1).rows.length === 0) {
-        return;
+      if (openedMetadataStore.hasDocumentMetadataBefore(cutoff)) {
+        // Publication already holds the mutation gate. Make room before quota admission.
+        await Effect.runPromise(cleanup.clean(signal));
       }
-
-      // Publication already holds the mutation gate. Use the existing cleanup
-      // slices directly so expiry can free space before quota admission.
-      let result: DocumentCleanupResult;
-      do {
-        signal.throwIfAborted();
-        result = await Effect.runPromise(cleanup.clean(signal));
-      } while (result.resumable);
     };
-    const runCleanupSlice = (requestSignal?: AbortSignal) => {
-      // Manual and scheduled cleanup share the same mutation gate. Reads do
-      // not enter it, so a client that stops consuming a response cannot delay
-      // cleanup.
-      return operationGate(
-        (signal) => Effect.runPromise(cleanup.clean(signal), { signal: requestSignal }),
-        requestSignal
-      );
-    };
-    const scheduleCleanupDrain = () => {
-      if (cleanupDrain !== undefined || shutdownInitiated) {
-        return;
-      }
-      const drain = (async () => {
-        while (!shutdownInitiated) {
-          const result = await runCleanupSlice();
-          if (!result.resumable) {
-            return;
-          }
-          // Every slice is bounded; yielding here prevents automatic cleanup
-          // from monopolizing the daemon's event loop while a large store is
-          // being drained.
-          await new Promise<void>((resolvePromise) => setImmediate(resolvePromise));
-        }
-      })();
-      cleanupDrain = drain;
-      void drain.then(
-        () => {
-          if (cleanupDrain === drain) {
-            cleanupDrain = undefined;
-          }
-        },
-        () => {
-          if (cleanupDrain === drain) {
-            cleanupDrain = undefined;
-          }
-        }
-      );
-    };
-    const runCleanup = (requestSignal?: AbortSignal) => {
-      const operation = runCleanupSlice(requestSignal);
-      return operation.then((result) => {
-        if (result.resumable && !shutdownInitiated) {
-          scheduleCleanupDrain();
-        }
-        return result;
-      });
-    };
+    const runCleanup = (requestSignal?: AbortSignal) =>
+      operationGate((signal) => Effect.runPromise(cleanup.clean(signal)), requestSignal);
     const snapshots = createSnapshotManagement({
       metadataStore: openedMetadataStore,
       documentFileStore: openedDocumentFileStore,
@@ -1127,7 +1072,7 @@ const openDaemon = async (config: DaemonConfig) => {
       throw new Error("The daemon listener was not initialized.");
     }
     // Publish the endpoint while startup cleanup is in progress, but keep
-    // readiness false. Callers can distinguish a live, bounded reconciliation
+    // readiness false. Callers can distinguish a live reconciliation
     // from a dead child instead of waiting on an invisible process.
     await writeProtectedDescriptor(paths, descriptor);
     await runCleanup();
@@ -1574,12 +1519,8 @@ const acknowledgeDaemonStartup = async (descriptor: RuntimeDescriptor, signal?: 
   return parseResponse<Record<string, unknown>>(answer, DAEMON_STARTUP_ACK_PATH, 202);
 };
 
-const requestClean = async (
-  descriptor: RuntimeDescriptor,
-  timeoutMs: number,
-  signal?: AbortSignal
-) => {
-  const answer = await request(descriptor, "POST", DAEMON_CLEAN_PATH, undefined, timeoutMs, signal);
+const requestClean = async (descriptor: RuntimeDescriptor, signal?: AbortSignal) => {
+  const answer = await request(descriptor, "POST", DAEMON_CLEAN_PATH, undefined, 0, signal);
   return parseResponse<Record<string, unknown>>(answer, DAEMON_CLEAN_PATH, 200);
 };
 
@@ -1840,10 +1781,9 @@ const startDetachedDaemonPromise = async (
   signal?: AbortSignal
 ) => {
   const paths = await prepareLifecyclePaths(config);
-  const startupTimeoutMs = DAEMON_CLEANUP_TIMEOUT_MAX_MS;
   const lock = await createLock(paths);
   try {
-    return await startWithLock(config, options, paths, lock, startupTimeoutMs, signal);
+    return await startWithLock(config, options, paths, lock, STARTUP_TIMEOUT_MS, signal);
   } finally {
     await lock.release();
   }
@@ -1864,7 +1804,7 @@ const cleanupResultFromPayload = (payload: Record<string, unknown>) => {
       message: `The daemon returned an invalid cleanup result for ${DAEMON_CLEAN_PATH}.`,
     });
   };
-  const numberValue = (field: Exclude<keyof DocumentCleanupResult, "resumable" | "failures">) => {
+  const numberValue = (field: Exclude<keyof DocumentCleanupResult, "failures">) => {
     const value = recordValue(payload, field);
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
       return invalidResult();
@@ -1882,7 +1822,6 @@ const cleanupResultFromPayload = (payload: Record<string, unknown>) => {
     removedFinalizationLocks: numberValue("removedFinalizationLocks"),
     reclaimedBytes: numberValue("reclaimedBytes"),
     retainedEntries: numberValue("retainedEntries"),
-    processedItems: numberValue("processedItems"),
   };
   const rawFailures = recordValue(payload, "failures");
   if (!Array.isArray(rawFailures)) {
@@ -1901,11 +1840,7 @@ const cleanupResultFromPayload = (payload: Record<string, unknown>) => {
     }
     return { phase, ...(id === undefined ? {} : { id }), cause, message };
   });
-  const resumable = recordValue(payload, "resumable");
-  if (typeof resumable !== "boolean") {
-    return invalidResult();
-  }
-  return { ...counts, resumable, failures } satisfies DocumentCleanupResult;
+  return { ...counts, failures } satisfies DocumentCleanupResult;
 };
 
 const publishDocumentPromise = async (
@@ -1947,7 +1882,7 @@ const cleanDaemonPromise = async (
   signal?: AbortSignal
 ) => {
   const running = await startDetachedDaemonPromise(config, options, signal);
-  const payload = await requestClean(running.descriptor, DAEMON_CLEANUP_TIMEOUT_MAX_MS, signal);
+  const payload = await requestClean(running.descriptor, signal);
   return {
     descriptor: running.descriptor,
     reused: running.reused,
@@ -2030,7 +1965,7 @@ const restartDaemonPromise = async (
   const lock = await createLock(paths);
   try {
     await stopWithLock(config, signal);
-    return await startWithLock(config, options, paths, lock, DAEMON_CLEANUP_TIMEOUT_MAX_MS, signal);
+    return await startWithLock(config, options, paths, lock, STARTUP_TIMEOUT_MS, signal);
   } finally {
     await lock.release();
   }
@@ -2129,7 +2064,7 @@ const snapshotRequest = async <A>(
     body === undefined ? "GET" : "POST",
     path,
     body,
-    path === DAEMON_DELETE_PATH ? DAEMON_CLEANUP_TIMEOUT_MAX_MS : REQUEST_TIMEOUT_MS,
+    path === DAEMON_DELETE_PATH ? DELETE_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
     signal,
     128 * 1024
   );

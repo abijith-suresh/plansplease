@@ -26,8 +26,6 @@ const cleanupResult = {
   removedFinalizationLocks: 6,
   reclaimedBytes: 7,
   retainedEntries: 8,
-  processedItems: 9,
-  resumable: true,
   failures: [
     { phase: "staging", cause: "staging failed", message: "staging failed" },
     { phase: "metadata", id: "document", cause: { code: "busy" }, message: "metadata failed" },
@@ -91,7 +89,7 @@ const withCleanupClient = async (
   }
 };
 
-test("cleanup client preserves counts, resumability, and all failure phases", () =>
+test("cleanup client preserves counts and all failure phases", () =>
   withCleanupClient(async (clean) => {
     const response = await Effect.runPromise(clean({ ...cleanupResult, ignored: "extra field" }));
     assert.deepEqual(response.result, cleanupResult);
@@ -106,9 +104,8 @@ test("cleanup client rejects malformed counts and failure records with the proto
     const malformed = [
       { ...cleanupResult, removedDocuments: -1 },
       { ...cleanupResult, reclaimedBytes: 1.5 },
-      { ...cleanupResult, processedItems: Number.MAX_SAFE_INTEGER + 1 },
+      { ...cleanupResult, retainedEntries: Number.MAX_SAFE_INTEGER + 1 },
       { ...cleanupResult, now: "100" },
-      { ...cleanupResult, resumable: undefined },
       { ...cleanupResult, failures: null },
       { ...cleanupResult, failures: [{ phase: "unknown", message: "failed" }] },
       { ...cleanupResult, failures: [{ phase: "staging" }] },

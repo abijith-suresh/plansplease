@@ -147,7 +147,8 @@ Options:
 `,
   clean: `Usage: plansplease clean [options]
 
-Remove expired snapshots and reconcile incomplete storage operations.
+Remove expired snapshots and reconcile incomplete storage operations in one pass.
+Active reads keep their snapshots until the reads finish.
 
 Options:
   -h, --help             Show this help message

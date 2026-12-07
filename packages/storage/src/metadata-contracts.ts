@@ -34,11 +34,6 @@ export type DocumentMetadataSnapshot = Readonly<
 
 export type DocumentMetadataMatch = DocumentMetadataSnapshot;
 
-export type DocumentMetadataAccessCursor = Readonly<{
-  readonly lastAccessedAt: number;
-  readonly id: string;
-}>;
-
 export type DocumentMetadataPage = Readonly<{
   readonly rows: readonly DocumentMetadataSnapshot[];
   readonly hasMore: boolean;
@@ -77,21 +72,10 @@ export interface MetadataStore {
   readonly getDocumentMetadata: (id: string) => DocumentMetadata | undefined;
   readonly getDocumentMetadataSnapshot: (id: string) => DocumentMetadataSnapshot | undefined;
   readonly listDocumentMetadata: () => readonly DocumentMetadata[];
-  /** The rowid high-water mark for a mutation-safe metadata pass. */
-  readonly getDocumentMetadataScanWatermark: () => number;
-  /** Returns a bounded, access-ordered page for retention cleanup. */
-  readonly listDocumentMetadataCandidates: (
-    cutoff: number,
-    limit: number,
-    after?: DocumentMetadataAccessCursor,
-    watermark?: number
-  ) => DocumentMetadataPage;
-  /** Returns a bounded id-ordered page for reconciliation. */
-  readonly listDocumentMetadataPage: (
-    limit: number,
-    afterId?: string,
-    watermark?: number
-  ) => DocumentMetadataPage;
+  readonly listDocumentMetadataSnapshots: () => readonly DocumentMetadataSnapshot[];
+  readonly hasDocumentMetadataBefore: (cutoff: number) => boolean;
+  /** Returns a bounded id-ordered inventory page. */
+  readonly listDocumentMetadataPage: (limit: number, afterId?: string) => DocumentMetadataPage;
   readonly recordDocumentAccess: (id: string, accessedAt?: number) => boolean;
   readonly getDocumentAggregate: () => DocumentAggregate;
   readonly getDocumentStorageUsage: () => DocumentStorageUsage;

@@ -47,8 +47,9 @@ plansplease --profile work publish ./report.html
 ```
 
 `status` inspects without starting the daemon. `clean` removes snapshots older
-than 30 days since last access and reconciles incomplete storage operations.
-The daemon runs that cleanup at startup and every 24 hours. Profiles isolate
+than 30 days since last access and reconciles incomplete storage operations in
+one pass. Active reads keep their snapshots until the reads finish. The daemon
+runs the same cleanup at startup and every 24 hours. Profiles isolate
 local documents, daemon state, and saved cloud credentials.
 
 <span id="cloud-artifact-folders-on-main"></span>
@@ -173,9 +174,9 @@ finishes. Deletion can return `deleted`, `not_found`, `retained`, `stale`, or
 confirmed changes; `fileState` can be `unknown` after a storage failure.
 
 A failure after metadata removal can leave an invisible orphan file. The result
-reports `partial` and `recovery: "clean"`; run `plansplease clean` to resume the
-existing bounded reconciliation. Fresh orphan files stay until the recovery grace
-period passes. Reconciliation also runs after daemon restart. A metadata commit
+reports `partial` and `recovery: "clean"`. Run `plansplease clean` to reconcile
+the remaining files. Fresh orphan files stay until the recovery grace period
+passes. Reconciliation also runs after daemon restart. A metadata commit
 whose acknowledgement fails is partial unless a read proves the snapshot
 is still retained; then retry deletion. `recovery: "inspect"`
 means the metadata state could not be established; list again before choosing

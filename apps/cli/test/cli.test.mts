@@ -603,6 +603,7 @@ test("metadata commands emit one JSON object when requested", async () => {
     assert.equal(cleaned.status, 0, cleaned.stderr);
     const cleanup = JSON.parse(cleaned.stdout);
     assert.equal(Array.isArray(cleanup.failures), true);
+    assert.equal("processedItems" in cleanup || "resumable" in cleanup, false);
     assert.equal(
       cleanup.failures.some((failure: Record<string, unknown>) => "cause" in failure),
       false

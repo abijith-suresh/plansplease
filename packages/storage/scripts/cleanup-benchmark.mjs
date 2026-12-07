@@ -22,13 +22,6 @@ const memory = () => {
   };
 };
 
-const memoryDelta = (value, baseline) => ({
-  rss: value.rss - baseline.rss,
-  heapUsed: value.heapUsed - baseline.heapUsed,
-  external: value.external - baseline.external,
-  arrayBuffers: value.arrayBuffers - baseline.arrayBuffers,
-});
-
 const documentIdFor = (index) => `b${index.toString(36).padStart(20, "0")}`;
 
 const runProbe = async (count) => {
@@ -57,29 +50,13 @@ const runProbe = async (count) => {
       now: () => now,
     });
     const before = memory();
-    let peak = before;
     const startedAt = performance.now();
-    let batches = 0;
-    let processedItems = 0;
-    let removedDocuments = 0;
-    let removedDocumentFiles = 0;
-    let reclaimedBytes = 0;
-    let result;
-    do {
-      result = await Effect.runPromise(cleanup.clean());
-      batches += 1;
-      processedItems += result.processedItems;
-      removedDocuments += result.removedDocuments;
-      removedDocumentFiles += result.removedDocumentFiles;
-      reclaimedBytes += result.reclaimedBytes;
-      const current = memory();
-      peak = {
-        rss: Math.max(peak.rss, current.rss),
-        heapUsed: Math.max(peak.heapUsed, current.heapUsed),
-        external: Math.max(peak.external, current.external),
-        arrayBuffers: Math.max(peak.arrayBuffers, current.arrayBuffers),
-      };
-    } while (result.resumable);
+    const { removedDocuments, removedDocumentFiles, reclaimedBytes } = await Effect.runPromise(
+      cleanup.clean()
+    );
+    if (removedDocuments !== count || removedDocumentFiles !== count) {
+      throw new Error(`Expected to remove ${count} expired snapshots and their files.`);
+    }
     const elapsed = performance.now() - startedAt;
     const after = memory();
     const database = new DatabaseSync(databasePath);
@@ -93,15 +70,11 @@ const runProbe = async (count) => {
       process.stdout.write(
         `${JSON.stringify({
           count,
-          batches,
-          processedItems,
           removedDocuments,
           removedDocumentFiles,
           reclaimedBytes,
           milliseconds: Number(elapsed.toFixed(2)),
-          rss: { before: before.rss, peak: peak.rss, after: after.rss },
-          heapUsed: { before: before.heapUsed, peak: peak.heapUsed, after: after.heapUsed },
-          external: { before: before.external, peak: peak.external, after: after.external },
+          memoryBytes: { before, after },
         })}\n`
       );
     } finally {
@@ -115,27 +88,13 @@ const runProbe = async (count) => {
 };
 
 const runRetainedPhysicalFileProbe = async (count) => {
-  const directory = await mkdtemp(join(tmpdir(), "plansplease-cleanup-file-pages-"));
+  const directory = await mkdtemp(join(tmpdir(), "plansplease-cleanup-orphans-"));
   const documentsDir = join(directory, "documents");
   const stagingDir = join(directory, "staging");
   const databasePath = join(directory, "metadata.sqlite");
   const physicalNow = Date.now();
   const metadataStore = Effect.runSync(openStorage(databasePath));
-  let filePages = 0;
-  let directoryListings = 0;
-  const documentFileStore = Effect.runSync(
-    openDocumentFileStore({
-      documentsDir,
-      stagingDir,
-      documentFileScanStartedAt: () => Number.MAX_SAFE_INTEGER,
-      beforeDocumentFilePageScan: async () => {
-        filePages += 1;
-      },
-      onDocumentFileDirectoryEnumeration: () => {
-        directoryListings += 1;
-      },
-    })
-  );
+  const documentFileStore = Effect.runSync(openDocumentFileStore({ documentsDir, stagingDir }));
 
   try {
     for (let index = 0; index < count; index += 1) {
@@ -149,28 +108,12 @@ const runRetainedPhysicalFileProbe = async (count) => {
       now: () => physicalNow,
     });
     const before = memory();
-    let peak = before;
     const startedAt = performance.now();
-    let batches = 0;
-    let processedItems = 0;
-    let retainedEntries = 0;
-    let result;
-    do {
-      result = await Effect.runPromise(cleanup.clean());
-      batches += 1;
-      processedItems += result.processedItems;
-      retainedEntries += result.retainedEntries;
-      if (result.failures.length > 0 || result.removedDocumentFiles > 0) {
-        throw new Error("The retained physical-file workload changed its files unexpectedly.");
-      }
-      const current = memory();
-      peak = {
-        rss: Math.max(peak.rss, current.rss),
-        heapUsed: Math.max(peak.heapUsed, current.heapUsed),
-        external: Math.max(peak.external, current.external),
-        arrayBuffers: Math.max(peak.arrayBuffers, current.arrayBuffers),
-      };
-    } while (result.resumable);
+    const result = await Effect.runPromise(cleanup.clean());
+    const { retainedEntries } = result;
+    if (result.failures.length > 0 || result.removedDocumentFiles > 0) {
+      throw new Error("The retained physical-file workload changed its files unexpectedly.");
+    }
     const elapsed = performance.now() - startedAt;
     const after = memory();
     const remainingFiles = (await readdir(documentsDir)).filter((name) => name.endsWith(".html"));
@@ -179,26 +122,16 @@ const runRetainedPhysicalFileProbe = async (count) => {
     }
     if (retainedEntries !== count) {
       throw new Error(
-        `The retained physical-file workload expected ${count} retained orphan entries: ${JSON.stringify({ retainedEntries, processedItems, filePages, directoryListings, batches })}`
+        `The retained physical-file workload expected ${count} retained orphan entries: got ${retainedEntries}`
       );
     }
     process.stdout.write(
       `${JSON.stringify({
         workload: "retained-physical-orphans",
         count,
-        batches,
-        processedItems,
         retainedEntries,
-        filePages,
-        directoryListings,
         milliseconds: Number(elapsed.toFixed(2)),
-        memoryBytes: {
-          before,
-          sampledPeak: peak,
-          after,
-          peakDelta: memoryDelta(peak, before),
-          afterDelta: memoryDelta(after, before),
-        },
+        memoryBytes: { before, after },
       })}\n`
     );
   } finally {

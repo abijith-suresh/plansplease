@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { DocumentId } from "@plansplease/core";
 import { Effect } from "effect";
-import type { MetadataStore } from "../dist/index.js";
 import {
   createDocumentCleanupCoordinator,
   createDocumentPublicationCoordinator,
   createMetadataGatedDocumentReader,
   openDocumentFileStore,
-  V1_CLEANUP_ITEM_BUDGET,
   V1_ORPHAN_RECONCILIATION_GRACE_MILLISECONDS,
 } from "../dist/index.js";
 import {
@@ -61,6 +59,26 @@ test("retains the exact 30-day boundary and deletes only older lastAccessed rows
     assert.equal(result.removedDocuments, 1);
     assert.equal(metadataStore.getDocumentMetadata(id("a")), undefined);
     assert.notEqual(metadataStore.getDocumentMetadata(id("b")), undefined);
+  }));
+
+test("keeps an expiry candidate whose access is refreshed during cleanup", () =>
+  withEnvironment(async ({ documentFileStore, metadataStore, directory }) => {
+    const documentId = id("v");
+    const now = DAY * 31 + 1;
+    await publishPhysical({ documentFileStore, metadataStore, directory }, documentId, "refreshed");
+    const cleanup = createDocumentCleanupCoordinator({
+      documentFileStore,
+      metadataStore,
+      now: () => now,
+      beforeDocumentCleanup: async (candidate) => {
+        assert.equal(metadataStore.recordDocumentAccess(candidate, now), true);
+      },
+    });
+
+    const result = await runEffect(cleanup.clean());
+    assert.equal(result.removedDocuments, 0);
+    assert.equal(metadataStore.getDocumentMetadata(documentId)?.lastAccessedAt, now);
+    assert.ok(await documentFileStore.getDocumentFileObservation(documentId));
   }));
 
 test("does not remove an active read and removes it after the stream closes", async () =>
@@ -161,7 +179,6 @@ test("cleanup reports physical bytes rather than trusting metadata sizes", () =>
       now: () => DAY * 31 + 1,
     });
     const result = await runEffect(cleanup.clean());
-    assert.equal(result.resumable, false);
     assert.equal(result.removedDocuments, documents);
     assert.equal(result.removedDocumentFiles, documents);
     assert.equal(result.removedMetadataRows, documents);
@@ -232,12 +249,10 @@ test("reconciliation removes only read markers with a dead local owner", () =>
       await writeFile(join(stagingDir, name), "retain");
     }
 
-    const result = await documentFileStore.reconcileDocumentFiles({ maxItems: 128 });
+    const result = await documentFileStore.reconcileDocumentFiles();
     assert.equal(result.readReferencesRemoved, 1);
     assert.equal(result.finalizationLocksRemoved, 0);
     assert.equal(result.retainedEntries, 6);
-    assert.equal(result.processedItems, 7);
-    assert.equal(result.resumable, false);
     assert.deepEqual(
       (await readdir(stagingDir)).sort(),
       [marker("b"), marker("c"), marker("d"), ...unknownEntries].sort()
@@ -278,102 +293,61 @@ test("rechecks fresh and stale lock state and reports only removed locks", () =>
   }));
 
 test("retains a fresh uncommitted target for an in-flight publisher window", () =>
-  withEnvironment(
-    async ({ documentFileStore, metadataStore, documentsDir }) => {
-      const documentId = id("h");
-      await writeFile(join(documentsDir, `${documentId}.html`), "fresh target");
-      const cleanup = createDocumentCleanupCoordinator({
-        documentFileStore,
-        metadataStore,
-        now: () => Date.now(),
-      });
+  withEnvironment(async ({ documentFileStore, metadataStore, documentsDir }) => {
+    const documentId = id("h");
+    await writeFile(join(documentsDir, `${documentId}.html`), "fresh target");
+    const cleanup = createDocumentCleanupCoordinator({ documentFileStore, metadataStore });
 
-      const result = await runEffect(cleanup.clean());
-      assert.equal(result.removedDocumentFiles, 0);
-      assert.equal(result.retainedEntries, 1);
-      assert.equal(
-        (await readFile(join(documentsDir, `${documentId}.html`))).toString(),
-        "fresh target"
-      );
-    },
-    { documentFileScanStartedAt: () => Number.MAX_SAFE_INTEGER }
-  ));
+    const result = await runEffect(cleanup.clean());
+    assert.equal(result.removedDocumentFiles, 0);
+    assert.equal(result.retainedEntries, 1);
+    assert.equal(
+      (await readFile(join(documentsDir, `${documentId}.html`))).toString(),
+      "fresh target"
+    );
+  }));
 
-test("cleanup cannot delete a hard-linked target while publication commits metadata", () => {
-  let cleanup!: ReturnType<typeof createDocumentCleanupCoordinator>;
-  let publication!: ReturnType<typeof createDocumentPublicationCoordinator>;
-  let targetLinkReadyResolve!: () => void;
-  const targetLinkReady = new Promise<void>((resolve) => {
-    targetLinkReadyResolve = resolve;
-  });
-  let releaseTargetLink!: () => void;
-  const targetLinkRelease = new Promise<void>((resolve) => {
-    releaseTargetLink = resolve;
-  });
-  let sizeEnteredResolve!: () => void;
-  const sizeEntered = new Promise<void>((resolve) => {
-    sizeEnteredResolve = resolve;
-  });
-  let releaseSize!: () => void;
-  const sizeRelease = new Promise<void>((resolve) => {
-    releaseSize = resolve;
-  });
-  return withEnvironment(
-    async ({ documentFileStore, metadataStore, directory, documentsDir }) => {
-      const documentId = id("p");
-      const source = join(directory, "publishing.html");
-      await writeFile(source, "publication fence");
-      cleanup = createDocumentCleanupCoordinator({
-        documentFileStore,
-        metadataStore,
-        now: () => 1_700_000_000_000,
-      });
-      publication = createDocumentPublicationCoordinator({
-        documentFileStore,
-        metadataStore,
-        generateId: () => documentId,
-        now: () => 1_700_000_000_000,
-        readPublishedSize: async () => {
-          sizeEnteredResolve();
-          await sizeRelease;
-          return 17;
-        },
-      });
-
-      const publicationPromise = runEffect(publication.publish(source));
-      await targetLinkReady;
-      const cleanupRun = runEffect(cleanup.clean());
-      const cleanupResult = await cleanupRun;
-      releaseSize();
-      const result = await publicationPromise;
-
-      assert.equal(result.id, documentId);
-      assert.equal(cleanupResult.removedDocumentFiles, 0);
-      assert.equal(cleanupResult.removedMetadataRows, 0);
-      assert.equal(cleanupResult.failures.length, 1);
-      assert.deepEqual(metadataStore.getDocumentMetadata(documentId), result.metadata);
-      assert.equal(
-        (await readFile(join(documentsDir, `${documentId}.html`))).toString(),
-        "publication fence"
-      );
-    },
-    {
-      documentFileScanStartedAt: () => Number.MAX_SAFE_INTEGER,
-      documentFileScanObservation: (observation) => ({
-        ...observation,
-        modifiedAt: 1,
-      }),
-      beforeDocumentFilePageScan: async () => {
-        releaseTargetLink();
-        await sizeEntered;
+test("cleanup cannot delete a hard-linked target while publication commits metadata", () =>
+  withEnvironment(async ({ documentFileStore, metadataStore, directory, documentsDir }) => {
+    const documentId = id("p");
+    const source = join(directory, "publishing.html");
+    const target = join(documentsDir, `${documentId}.html`);
+    await writeFile(source, "publication fence");
+    const targetReady = Promise.withResolvers<void>();
+    const allowCommit = Promise.withResolvers<void>();
+    const cleanup = createDocumentCleanupCoordinator({ documentFileStore, metadataStore });
+    const publication = createDocumentPublicationCoordinator({
+      documentFileStore,
+      metadataStore,
+      generateId: () => documentId,
+      readPublishedSize: async () => {
+        targetReady.resolve();
+        await allowCommit.promise;
+        return 17;
       },
-      beforeFinalizationTargetLink: async () => {
-        targetLinkReadyResolve();
-        await targetLinkRelease;
-      },
-    }
-  );
-});
+    });
+
+    const publicationPromise = runEffect(publication.publish(source));
+    const cleanupResult = await (async () => {
+      try {
+        await Promise.race([targetReady.promise, publicationPromise]);
+        // Make the uncommitted target eligible for orphan cleanup by age.
+        await utimes(target, new Date(1), new Date(1));
+        return await runEffect(cleanup.clean());
+      } finally {
+        allowCommit.resolve();
+        await publicationPromise;
+      }
+    })();
+    const result = await publicationPromise;
+
+    assert.equal(result.id, documentId);
+    assert.equal(cleanupResult.removedDocumentFiles, 0);
+    assert.equal(cleanupResult.removedMetadataRows, 0);
+    assert.equal(cleanupResult.failures.length, 1);
+    assert.deepEqual(metadataStore.getDocumentMetadata(documentId), result.metadata);
+    assert.equal(await readFile(target, "utf8"), "publication fence");
+  }));
 
 test("faults are reported without deleting a candidate", () =>
   withEnvironment(async ({ documentFileStore, metadataStore, directory }) => {
@@ -389,7 +363,6 @@ test("faults are reported without deleting a candidate", () =>
     });
     const result = await runEffect(cleanup.clean());
     assert.equal(result.failures.length, 1);
-    assert.equal(result.resumable, false);
     assert.notEqual(metadataStore.getDocumentMetadata(documentId), undefined);
     assert.equal(
       (await readFile(join(directory, "documents", `${documentId}.html`))).toString(),
@@ -397,254 +370,33 @@ test("faults are reported without deleting a candidate", () =>
     );
   }));
 
-test("canceled cleanup returns a resumable cursor without skipping the active row", () =>
+test("a clean after cancellation starts a fresh pass", () =>
   withEnvironment(async ({ documentFileStore, metadataStore, directory }) => {
-    const documentId = id("n");
-    await publishPhysical({ documentFileStore, metadataStore, directory }, documentId, "resume");
+    const firstId = id("n");
+    const secondId = id("o");
+    const contents = "canceled";
+    await publishPhysical({ documentFileStore, metadataStore, directory }, firstId, contents);
+    await publishPhysical({ documentFileStore, metadataStore, directory }, secondId, contents);
     const controller = new AbortController();
     const cleanup = createDocumentCleanupCoordinator({
       documentFileStore,
       metadataStore,
       now: () => DAY * 31 + 1,
-      beforeDocumentCleanup: async () => {
-        controller.abort(new Error("cleanup canceled"));
-      },
-    });
-
-    const canceled = await runEffect(cleanup.clean(controller.signal));
-    assert.equal(canceled.resumable, true);
-    assert.equal(canceled.removedDocuments, 0);
-    assert.notEqual(metadataStore.getDocumentMetadata(documentId), undefined);
-
-    const resumed = await runEffect(cleanup.clean());
-    assert.equal(resumed.removedDocuments, 1);
-    assert.equal(metadataStore.getDocumentMetadata(documentId), undefined);
-    assert.deepEqual(await readdir(join(directory, "documents")), []);
-  }));
-
-test("pages document files in exact bytewise order and resume without gaps", () => {
-  const ids = [id("A"), id("_"), id("-"), id("a"), id("0")];
-  const insertedId = id("1");
-  return withEnvironment(
-    async ({ documentFileStore, documentsDir }) => {
-      await Promise.all(
-        ids.map((documentId) => writeFile(join(documentsDir, `${documentId}.html`), "x"))
-      );
-      const expected = [...ids].sort((left, right) =>
-        Buffer.compare(Buffer.from(left), Buffer.from(right))
-      );
-      const observed = [];
-      let page = await documentFileStore.listDocumentFilesPage(2);
-      const watermark = page.watermark;
-      observed.push(...page.files.map((file) => file.id));
-      await writeFile(join(documentsDir, `${insertedId}.html`), "new");
-      let after = page.nextId;
-      do {
-        page = await documentFileStore.listDocumentFilesPage(2, after, watermark);
-        assert.strictEqual(page.watermark, watermark);
-        observed.push(...page.files.map((file) => file.id));
-        after = page.nextId;
-      } while (page.hasMore);
-      assert.deepEqual(observed, expected);
-      const fresh = await documentFileStore.listDocumentFilesPage(10);
-      assert.deepEqual(
-        fresh.files.map((file) => file.id),
-        [...expected, insertedId].sort()
-      );
-    },
-    {
-      documentFileScanStartedAt: () => Number.MAX_SAFE_INTEGER,
-    }
-  );
-});
-
-test("defers a post-start file with a coarse birth-time fence without skipping", () => {
-  const firstId = id("a");
-  const candidateId = id("b");
-  const upperId = id("z");
-  let documentsDirectory = "";
-  let inserted = false;
-  return withEnvironment(
-    async ({ documentFileStore, documentsDir }) => {
-      documentsDirectory = documentsDir;
-      await Promise.all([
-        writeFile(join(documentsDir, `${firstId}.html`), "existing"),
-        writeFile(join(documentsDir, `${upperId}.html`), "upper"),
-      ]);
-
-      const first = await documentFileStore.listDocumentFilesPage(1);
-      assert.deepEqual(
-        first.files.map((file) => file.id),
-        [firstId]
-      );
-      assert.equal(first.nextId, firstId);
-      assert.equal(first.watermark?.startedAt, 200);
-
-      const deferred = await documentFileStore.listDocumentFilesPage(
-        1,
-        first.nextId,
-        first.watermark
-      );
-      assert.deepEqual(deferred.files, []);
-      assert.equal(deferred.nextId, candidateId);
-      assert.equal(deferred.hasMore, true);
-
-      const resumed = await documentFileStore.listDocumentFilesPage(
-        1,
-        deferred.nextId,
-        first.watermark
-      );
-      assert.deepEqual(
-        resumed.files.map((file) => file.id),
-        [upperId]
-      );
-    },
-    {
-      documentFileScanStartedAt: () => 200,
-      beforeDocumentFilePageScan: async (startedAt) => {
-        assert.equal(startedAt, 200);
-        if (!inserted) {
-          inserted = true;
-          await writeFile(join(documentsDirectory, `${candidateId}.html`), "post-start");
+      beforeDocumentCleanup: async (id) => {
+        if (id === secondId) {
+          controller.abort(new Error("cleanup canceled"));
         }
       },
-      documentFileScanObservation: (observation) => ({
-        ...observation,
-        identity: {
-          ...observation.identity,
-          birthtimeMs: observation.id === candidateId ? 200 : 100,
-        },
-      }),
-    }
-  );
-});
-
-test("defers entries whose birth time is unavailable", () =>
-  withEnvironment(
-    async ({ documentFileStore, documentsDir }) => {
-      const firstId = id("a");
-      const deferredId = id("b");
-      await writeFile(join(documentsDir, `${firstId}.html`), "existing");
-      await writeFile(join(documentsDir, `${deferredId}.html`), "unavailable");
-      const page = await documentFileStore.listDocumentFilesPage(2);
-      assert.deepEqual(page.files, []);
-      assert.equal(page.nextId, deferredId);
-    },
-    {
-      documentFileScanStartedAt: () => 200,
-      documentFileScanObservation: (observation) => ({
-        ...observation,
-        identity: {
-          ...observation.identity,
-          birthtimeMs: Number.NaN,
-        },
-      }),
-    }
-  ));
-
-test("does not remove a replacement scan marker", () =>
-  withEnvironment(
-    async ({ documentFileStore, documentsDir }) => {
-      await assert.rejects(documentFileStore.listDocumentFilesPage(1), /identity-safe discard/);
-      const entries = await readdir(documentsDir);
-      assert.equal(entries.filter((entry) => entry.startsWith(".scan-")).length, 1);
-    },
-    {
-      documentFileScanStartedAt: () => 100,
-      beforeDocumentFileScanMarkerCleanup: async (markerPath) => {
-        await rm(markerPath);
-        await writeFile(markerPath, "replacement marker");
-      },
-    }
-  ));
-
-test("keeps reconciliation inside the cleanup item budget", () =>
-  withEnvironment(async ({ documentFileStore, stagingDir }) => {
-    const entries = V1_CLEANUP_ITEM_BUDGET + 96;
-    for (let index = 0; index < entries; index += 1) {
-      const handle = `${index.toString(36).padStart(42, "0")}a`;
-      const stagedPath = join(stagingDir, handle);
-      await writeFile(stagedPath, "stale");
-      await utimes(stagedPath, new Date(1), new Date(1));
-    }
-    const cleanup = createDocumentCleanupCoordinator({
-      documentFileStore,
-      metadataStore: {
-        getDocumentMetadataScanWatermark: () => 0,
-        listDocumentMetadataCandidates: () => ({ rows: [], hasMore: false }),
-        listDocumentMetadataPage: () => ({ rows: [], hasMore: false }),
-      } as unknown as MetadataStore,
-      now: () => Date.now() + DAY,
     });
-    const first = await runEffect(cleanup.clean());
-    assert.equal(first.processedItems <= V1_CLEANUP_ITEM_BUDGET, true);
-    assert.equal(first.resumable, true);
-    let result = first;
-    while (result.resumable) {
-      result = await runEffect(cleanup.clean());
-    }
-    assert.deepEqual(await readdir(stagingDir), []);
+
+    await assert.rejects(runEffect(cleanup.clean(controller.signal)), /cleanup canceled/);
+    assert.equal(metadataStore.getDocumentMetadata(firstId), undefined);
+    assert.notEqual(metadataStore.getDocumentMetadata(secondId), undefined);
+
+    await publishPhysical({ documentFileStore, metadataStore, directory }, firstId, contents);
+    assert.equal((await runEffect(cleanup.clean())).removedDocuments, 2);
+    assert.deepEqual(await readdir(join(directory, "documents")), []);
   }));
-
-test("resumes file reconciliation after metadata completes exactly at the item budget", async () => {
-  const now = DAY * 31 + 1;
-  const metadataRows = Array.from({ length: V1_CLEANUP_ITEM_BUDGET }, (_, index) => ({
-    id: index.toString().padStart(4, "0"),
-    createdAt: 1,
-    lastAccessedAt: DAY + 1,
-    size: 4,
-  }));
-  let metadataPageCalls = 0;
-  let filePageCalls = 0;
-  const metadataStore = {
-    getDocumentMetadataScanWatermark: () => metadataRows.length,
-    listDocumentMetadataCandidates: () => ({ rows: [], hasMore: false }),
-    listDocumentMetadataPage: (limit: number, afterId?: string) => {
-      metadataPageCalls += 1;
-      const afterIndex =
-        afterId === undefined ? -1 : metadataRows.findIndex((row) => row.id === afterId);
-      const start = afterIndex + 1;
-      const rows = metadataRows.slice(start, start + limit);
-      return { rows, hasMore: start + rows.length < metadataRows.length };
-    },
-  } as unknown as MetadataStore;
-  const documentFileStore = {
-    reconcileDocumentFiles: async () => ({
-      stagedFilesRemoved: 0,
-      readReferencesRemoved: 0,
-      finalizationLocksRemoved: 0,
-      retainedEntries: 0,
-      processedItems: 0,
-      resumable: false,
-    }),
-    getDocumentFileObservation: async (documentId: string) => ({
-      id: documentId,
-      size: 4,
-      modifiedAt: now,
-      identity: { dev: 0, ino: 0, birthtimeMs: 0 },
-    }),
-    listDocumentFilesPage: async () => {
-      filePageCalls += 1;
-      return { files: [], hasMore: false };
-    },
-  } as unknown as Parameters<typeof createDocumentCleanupCoordinator>[0]["documentFileStore"];
-  const cleanup = createDocumentCleanupCoordinator({
-    documentFileStore,
-    metadataStore,
-    now: () => now,
-  });
-
-  const first = await runEffect(cleanup.clean());
-  assert.equal(first.processedItems, V1_CLEANUP_ITEM_BUDGET);
-  assert.equal(first.resumable, true);
-  assert.equal(filePageCalls, 0);
-  const completedMetadataPageCalls = metadataPageCalls;
-
-  const resumed = await runEffect(cleanup.clean());
-  assert.equal(metadataPageCalls, completedMetadataPageCalls);
-  assert.equal(filePageCalls, 1);
-  assert.equal(resumed.resumable, false);
-});
 
 test("does not delete an ABA-replaced metadata row", () =>
   withEnvironment(async ({ documentFileStore, metadataStore, directory }) => {
@@ -678,7 +430,7 @@ test("does not delete an ABA-replaced metadata row", () =>
     assert.equal((await runEffect(cleanup.clean())).removedDocuments, 1);
   }));
 
-test("defers rows inserted during a cleanup pass to the next watermark", () =>
+test("leaves rows inserted during cleanup for the next pass", () =>
   withEnvironment(async ({ documentFileStore, metadataStore, directory }) => {
     const originalId = id("s");
     const insertedId = id("t");

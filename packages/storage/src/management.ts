@@ -134,7 +134,7 @@ export const createSnapshotManagement = ({
           };
         } catch (cause) {
           // Metadata is the visibility fence. If unlink fails after its removal,
-          // existing bounded orphan reconciliation owns recovery, including restart.
+          // cleanup can reconcile the remaining file, including at startup.
           // Never restore a row with a new generation or claim physical bytes freed.
           let metadataUncertain = metadataDecisionAttempted && !removedMetadata;
           if (metadataUncertain) {
