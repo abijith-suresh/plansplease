@@ -103,10 +103,12 @@ test("local application publishes, retrieves, cleans, restarts, and stops", asyn
     assert.equal(selected.id, published.id);
     const usage = await Effect.runPromise(application.usage());
     assert.equal(usage.documentCount, 1);
-    assert.equal(usage.documentBytes, Buffer.byteLength(source));
-    assert.equal(usage.bytes, Buffer.byteLength(source) + 4096);
+    assert.equal(usage.bytes, Buffer.byteLength(source));
     assert.deepEqual(await Effect.runPromise(application.list()), inventory);
-    assert.equal((await Effect.runPromise(application.deleteSnapshot(selected))).status, "deleted");
+    assert.equal(
+      (await Effect.runPromise(application.deleteSnapshot(selected.id))).status,
+      "deleted"
+    );
     await assert.rejects(
       Effect.runPromise(application.get({ reference: published.id, onChunk: () => undefined }))
     );

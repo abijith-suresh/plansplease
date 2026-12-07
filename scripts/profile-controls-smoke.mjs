@@ -175,7 +175,6 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
     assert.equal(command("default", "profiles", "create", "linked").status, 1);
     assert.deepEqual(readdirSync(outside), []);
     const localId = "p".repeat(21);
-    const selections = [];
     // Closed fixture owners seed identical IDs with different bytes.
     for (const [index, path] of [data, namedData].entries()) {
       const metadata = Effect.runSync(openStorage(join(path, "metadata.sqlite")));
@@ -196,8 +195,6 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
             generateId: () => localId,
           }).publish(source)
         );
-        const row = metadata.getDocumentMetadataSnapshot(localId);
-        selections.push(row);
       } finally {
         await files.close();
         metadata.close();
@@ -248,12 +245,11 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
     const tokenB = await exchange(b);
     assert.equal((await api(b.origin, tokenA, "status")).status, 401);
     assert.equal((await api(a.origin, tokenB, "status")).status, 401);
-    assert.equal((await api(b.origin, tokenA, "delete", selections[1])).status, 401);
+    assert.equal((await api(b.origin, tokenA, "delete", { id: localId })).status, 401);
     assert.equal(
       (
         await api(a.origin, tokenA, "delete", {
           id: localId,
-          generation: selections[0].generation,
           profile: "research",
         })
       ).status,
@@ -289,7 +285,6 @@ export async function testInstalledProfiles({ root, installed, workspace }) {
     const rowA = execute("default", "list").snapshots[0],
       rowB = execute("research", "list").snapshots[0];
     assert.equal(rowA.id, rowB.id);
-    assert.notEqual(rowA.generation, rowB.generation);
     assert.equal(
       await (await fetch(`http://127.0.0.1:${statusA.port}/${localId}`)).text(),
       "<h1>profile 0 é</h1>\r\n"

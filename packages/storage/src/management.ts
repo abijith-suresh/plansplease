@@ -1,25 +1,24 @@
-import { validateDocumentId, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
+import { V1_STORAGE_QUOTA_BYTES, validateDocumentId } from "@plansplease/core";
 import { Data, Effect } from "effect";
 import { V1_RETENTION_MILLISECONDS } from "./cleanup.js";
 import { DocumentFileDeleteError, type DocumentFileStore } from "./document-files.js";
 import type {
-  DocumentMetadataSnapshot,
+  DocumentMetadata,
   DocumentStorageUsage,
   MetadataStore,
 } from "./metadata-contracts.js";
 
 export type SnapshotListOptions = Readonly<{ limit?: number; after?: string }>;
-export type SnapshotSelection = Readonly<{ id: string; generation: string }>;
 export type SnapshotRetention = Readonly<{
   expiresAt: number;
 }>;
 export const snapshotRetention = (
-  row: Pick<DocumentMetadataSnapshot, "lastAccessedAt">
+  row: Pick<DocumentMetadata, "lastAccessedAt">
 ): SnapshotRetention => ({
   expiresAt: row.lastAccessedAt + V1_RETENTION_MILLISECONDS,
 });
 export type SnapshotInventory = Readonly<{
-  snapshots: readonly (DocumentMetadataSnapshot & SnapshotRetention)[];
+  snapshots: readonly (DocumentMetadata & SnapshotRetention)[];
   nextAfter?: string;
 }>;
 export type SnapshotUsage = DocumentStorageUsage &
@@ -27,16 +26,16 @@ export type SnapshotUsage = DocumentStorageUsage &
     quotaBytes: number;
     retentionMilliseconds: number;
   }>;
-export type SnapshotDeleteResult = SnapshotSelection &
-  Readonly<{
-    status: "deleted" | "not_found" | "stale" | "retained" | "partial";
-    removedMetadata: boolean;
-    removedFile: boolean;
-    /** Physical/durable state can be uncertain after unlink or directory sync failure. */
-    fileState: "absent" | "retained" | "unknown";
-    recovery: "none" | "retry_selection" | "clean" | "inspect";
-    message?: string;
-  }>;
+export type SnapshotDeleteResult = Readonly<{
+  id: string;
+  status: "deleted" | "not_found" | "stale" | "retained" | "partial";
+  removedMetadata: boolean;
+  removedFile: boolean;
+  /** Physical/durable state can be uncertain after unlink or directory sync failure. */
+  fileState: "absent" | "retained" | "unknown";
+  recovery: "none" | "retry_selection" | "clean" | "inspect";
+  message?: string;
+}>;
 export class SnapshotManagementError extends Data.TaggedError("SnapshotManagementError")<{
   readonly cause: unknown;
   readonly message: string;
@@ -51,13 +50,6 @@ export const validateSnapshotListOptions = (options: SnapshotListOptions = {}) =
     limit,
     ...(options.after === undefined ? {} : { after: validateDocumentId(options.after) }),
   };
-};
-export const validateSnapshotSelection = (selection: SnapshotSelection) => {
-  const id = validateDocumentId(selection.id);
-  if (typeof selection.generation !== "string" || !/^[0-9a-f-]{36}$/.test(selection.generation)) {
-    throw new TypeError("A snapshot generation from list is required.");
-  }
-  return { id, generation: selection.generation };
 };
 
 const describe = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
@@ -79,9 +71,12 @@ export const createSnapshotManagement = ({
         const page = metadataStore.listDocumentMetadataPage(limit, after);
         const last = page.rows.at(-1);
         return {
-          snapshots: page.rows.map((row) => ({
-            ...row,
-            ...snapshotRetention(row),
+          snapshots: page.rows.map(({ id, createdAt, lastAccessedAt, size }) => ({
+            id,
+            createdAt,
+            lastAccessedAt,
+            size,
+            ...snapshotRetention({ lastAccessedAt }),
           })),
           ...(page.hasMore && last !== undefined ? { nextAfter: last.id } : {}),
         };
@@ -97,31 +92,30 @@ export const createSnapshotManagement = ({
       }),
       catch: failure,
     });
-  const deleteSnapshot = (input: SnapshotSelection, signal?: AbortSignal) =>
+  const deleteSnapshot = (id: string, signal?: AbortSignal) =>
     Effect.tryPromise({
       try: async (): Promise<SnapshotDeleteResult> => {
-        const selection = validateSnapshotSelection(input);
+        const documentId = validateDocumentId(id);
         signal?.throwIfAborted();
-        const row = metadataStore.getDocumentMetadataSnapshot(selection.id);
+        const row = metadataStore.getDocumentMetadataSnapshot(documentId);
         const base = {
-          ...selection,
+          id: documentId,
           removedMetadata: false,
           removedFile: false,
           fileState: "unknown",
           recovery: "none",
         } as const;
         if (row === undefined) return { ...base, status: "not_found" };
-        if (row.generation !== selection.generation) return { ...base, status: "stale" };
         let removedMetadata = false;
         let metadataDecisionAttempted = false;
         try {
-          const file = await documentFileStore.getDocumentFileObservation(selection.id);
+          const file = await documentFileStore.getDocumentFileObservation(documentId);
           signal?.throwIfAborted();
           // The target lock excludes publication and new reads. Existing read leases
           // reject deletion before this callback can remove metadata. Once started,
           // finish the pair without cancellation between SQLite and unlink.
           const removedFile = await documentFileStore.deleteDocumentFileIf(
-            selection.id,
+            documentId,
             (exists) => {
               if (exists && file === undefined) return false;
               metadataDecisionAttempted = true;
@@ -131,7 +125,7 @@ export const createSnapshotManagement = ({
             file?.identity
           );
           return {
-            ...selection,
+            id: documentId,
             status: removedMetadata ? "deleted" : "stale",
             removedMetadata,
             removedFile,
@@ -145,9 +139,9 @@ export const createSnapshotManagement = ({
           let metadataUncertain = metadataDecisionAttempted && !removedMetadata;
           if (metadataUncertain) {
             try {
-              const current = metadataStore.getDocumentMetadataSnapshot(selection.id);
+              const current = metadataStore.getDocumentMetadataSnapshot(documentId);
               removedMetadata = current === undefined;
-              // A proved retained generation can be selected again. Cleanup does
+              // A proved retained generation can be deleted again. Cleanup does
               // not remove an otherwise valid, unexpired snapshot.
               metadataUncertain = current !== undefined && current.generation !== row.generation;
             } catch {
@@ -156,7 +150,7 @@ export const createSnapshotManagement = ({
           }
           const partial = removedMetadata || metadataUncertain;
           return {
-            ...selection,
+            id: documentId,
             status: partial ? "partial" : "retained",
             removedMetadata,
             removedFile: false,

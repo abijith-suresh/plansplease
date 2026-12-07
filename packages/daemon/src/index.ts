@@ -27,9 +27,7 @@ import {
 import {
   createSnapshotManagement,
   validateSnapshotListOptions,
-  validateSnapshotSelection,
   type SnapshotListOptions,
-  type SnapshotSelection,
   createDocumentCleanupCoordinator,
   createDocumentPublicationCoordinator,
   type DocumentCleanupFailure,
@@ -38,6 +36,7 @@ import {
   openStorageScoped,
   STORAGE_SCHEMA_ERROR_PREFIX,
   StorageSchemaError,
+  V1_RETENTION_MILLISECONDS,
 } from "@plansplease/storage";
 import { Data, Effect, Exit, Scope } from "effect";
 import { createDocumentReadAdmission } from "./document-read-admission.js";
@@ -969,6 +968,20 @@ const openDaemon = async (config: DaemonConfig) => {
           }
         : {}),
     });
+    const cleanExpired = async (signal: AbortSignal) => {
+      const cutoff = Math.max(0, Date.now() - V1_RETENTION_MILLISECONDS);
+      if (openedMetadataStore.listDocumentMetadataCandidates(cutoff, 1).rows.length === 0) {
+        return;
+      }
+
+      // Publication already holds the mutation gate. Use the existing cleanup
+      // slices directly so expiry can free space before quota admission.
+      let result: DocumentCleanupResult;
+      do {
+        signal.throwIfAborted();
+        result = await Effect.runPromise(cleanup.clean(signal));
+      } while (result.resumable);
+    };
     const runCleanupSlice = (requestSignal?: AbortSignal) => {
       // Manual and scheduled cleanup share the same mutation gate. Reads do
       // not enter it, so a client that stops consuming a response cannot delay
@@ -1025,6 +1038,7 @@ const openDaemon = async (config: DaemonConfig) => {
       publication: publicationCoordinator,
       snapshots,
       operationGate,
+      cleanExpired,
       profiles: createProfileOperations(config),
     });
     const launchManager = (requestSignal?: AbortSignal) =>
@@ -2147,17 +2161,17 @@ export const getDaemonStorageUsage = (config: DaemonConfig, options: StartDaemon
 export const deleteDaemonSnapshot = (
   config: DaemonConfig,
   options: StartDaemonOptions,
-  input: SnapshotSelection
+  id: string
 ) =>
   daemonEffect(DAEMON_DELETE_PATH, (signal) => {
-    const selection = validateSnapshotSelection(input);
+    const documentId = validateDocumentId(id);
     return snapshotRequest(
       config,
       options,
       DAEMON_DELETE_PATH,
       deletionFromPayload,
       signal,
-      JSON.stringify(selection)
+      JSON.stringify({ id: documentId })
     );
   });
 

@@ -7,9 +7,8 @@ import {
   retentionFromPayload,
 } from "../dist/snapshot-response.js";
 
-const selection = { id: "a".repeat(21), generation: "12345678-1234-1234-1234-123456789012" };
 const row = {
-  ...selection,
+  id: "a".repeat(21),
   createdAt: 1,
   lastAccessedAt: 2,
   expiresAt: 3,
@@ -21,17 +20,24 @@ test("daemon snapshot clients validate bounded responses before exposing them", 
     null,
     {},
     { snapshots: Array(101).fill(row) },
-    { snapshots: [{ ...row, generation: "bad" }] },
+    { snapshots: [{ ...row, id: "bad" }] },
     { snapshots: [{ ...row, lastAccessedAt: 0 }] },
     { snapshots: [{ ...row, size: -1 }] },
     { snapshots: [], nextAfter: "bad" },
   ]) {
     assert.throws(() => inventoryFromPayload(payload));
   }
-  assert.throws(() => usageFromPayload({ bytes: Infinity }));
-  assert.throws(() => usageFromPayload({ bytes: -1 }));
+  const usage = {
+    bytes: 4,
+    documentCount: 1,
+    quotaBytes: 1024 ** 3,
+    retentionMilliseconds: 30 * 86400000,
+  };
+  assert.deepEqual(usageFromPayload(usage), usage);
+  assert.throws(() => usageFromPayload({ ...usage, bytes: Infinity }));
+  assert.throws(() => usageFromPayload({ ...usage, bytes: -1 }));
   const deleted = {
-    ...selection,
+    id: row.id,
     status: "deleted",
     removedMetadata: true,
     removedFile: true,
@@ -40,6 +46,7 @@ test("daemon snapshot clients validate bounded responses before exposing them", 
   };
   assert.deepEqual(deletionFromPayload(deleted), deleted);
   for (const payload of [
+    { ...deleted, id: "bad" },
     { ...deleted, status: "ok" },
     { ...deleted, removedFile: 1 },
     { ...deleted, fileState: "maybe" },

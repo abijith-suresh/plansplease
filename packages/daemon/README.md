@@ -19,9 +19,9 @@ plansplease claims loopback binding and authenticated lifecycle requests, not
 Windows ACL enforcement against a hostile local user.
 
 
-Authenticated snapshot inventory, logical usage and selected-generation deletion
+Authenticated snapshot inventory, storage usage and deletion by ID
 use the same storage owner as publication and cleanup. Inventory does not extend
-retention. Selected deletion enters the shared mutation gate and preserves active
+retention. Deletion enters the shared mutation gate and preserves active
 read leases. CLI clients use bounded HTTP results and never open SQLite to query
 inventory or estimate timeouts. These internal endpoints use the native daemon secret. No local MCP endpoint is
 provided.
@@ -34,7 +34,7 @@ port. The same daemon process owns both listeners and the one open metadata/file
 store. No manager listener starts for ordinary publish/help/version/status calls.
 Both listeners participate in request draining, cancellation and bounded shutdown.
 The application operations shared with native routes serialize publication,
-selected deletion and cleanup through the existing gate and target locks.
+deletion and cleanup through the existing gate and target locks.
 
 The manager loads only the compiled, installed `dist/manager` asset map. Snapshot
 bytes never enter that map or its origin. HTML import accepts at most 10 MiB of

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
-import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
+import { V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Effect, Exit } from "effect";
 import type { DocumentMetadata, MetadataStore } from "../dist/index.js";
 import {
@@ -151,15 +151,11 @@ const openWorker = (databasePath: string) => {
   return { worker, ready: waitForWorkerMessage(worker, "ready") };
 };
 
-test("accounts document bytes and metadata before atomically admitting a publication", () =>
+test("accounts stored snapshot sizes before atomically admitting a publication", () =>
   withStorage(({ storage }) => {
-    storage.insertDocumentMetadata(
-      metadata("full", 1, V1_STORAGE_QUOTA_BYTES - V1_STORAGE_METADATA_BYTES_PER_DOCUMENT)
-    );
+    storage.insertDocumentMetadata(metadata("full", 1, V1_STORAGE_QUOTA_BYTES));
     assert.deepEqual(storage.getDocumentStorageUsage(), {
       bytes: V1_STORAGE_QUOTA_BYTES,
-      documentBytes: V1_STORAGE_QUOTA_BYTES - V1_STORAGE_METADATA_BYTES_PER_DOCUMENT,
-      metadataBytes: V1_STORAGE_METADATA_BYTES_PER_DOCUMENT,
       documentCount: 1,
     });
 
@@ -168,9 +164,10 @@ test("accounts document bytes and metadata before atomically admitting a publica
       (error) =>
         error instanceof StorageQuotaExceededError &&
         error.currentBytes === V1_STORAGE_QUOTA_BYTES &&
-        error.requestedBytes === V1_STORAGE_METADATA_BYTES_PER_DOCUMENT + 1 &&
+        error.requestedBytes === 1 &&
         error.quotaBytes === V1_STORAGE_QUOTA_BYTES &&
-        /fixed 1 GiB limit/.test(error.message)
+        /1 GiB of 1 GiB is used/.test(error.message) &&
+        /plansplease delete <id>/.test(error.message)
     );
     assert.equal(storage.getDocumentMetadata("next"), undefined);
   }));
@@ -207,11 +204,9 @@ test("serializes concurrent quota admission across storage instances", () =>
     }
   }));
 
-test("retention deletion releases the fixed metadata quota charge", () =>
+test("retention deletion releases stored snapshot size quota", () =>
   withStorage(({ storage }) => {
-    storage.insertDocumentMetadata(
-      metadata("expired", 1, V1_STORAGE_QUOTA_BYTES - V1_STORAGE_METADATA_BYTES_PER_DOCUMENT)
-    );
+    storage.insertDocumentMetadata(metadata("expired", 1, V1_STORAGE_QUOTA_BYTES));
     assert.throws(
       () => storage.insertDocumentMetadata(metadata("blocked", 2, 1)),
       StorageQuotaExceededError

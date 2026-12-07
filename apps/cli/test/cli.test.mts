@@ -15,6 +15,7 @@ import {
   readFileSync,
   statSync,
   symlinkSync,
+  truncateSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -1046,7 +1047,7 @@ test("clean uses the authenticated daemon policy and startup reconciliation", as
   }
 });
 
-test("inventory CLI validates input before starting and deletes only a listed generation", async () => {
+test("inventory CLI validates input before starting and deletes by id", async () => {
   const { runtimeRoot, runtimeDir, port, executeInFixture, cleanup } =
     await createLocalFixture("inventory-cli");
   try {
@@ -1055,8 +1056,9 @@ test("inventory CLI validates input before starting and deletes only a listed ge
       ["list", "--limit", "0"],
       ["list", "--after", "bad"],
       ["list", "--limit", "1", "--limit", "2"],
-      ["delete", "a".repeat(21)],
+      ["delete"],
       ["delete", "a".repeat(21), "--generation", "invalid"],
+      ["delete", "--generation", "x", "a".repeat(21)],
       ["usage", "extra"],
       ["usage", "--open"],
     ]) {
@@ -1066,6 +1068,10 @@ test("inventory CLI validates input before starting and deletes only a listed ge
       assert.ok(JSON.parse(result.stderr).error);
       assert.equal(existsSync(join(runtimeDir, "daemon.json")), false);
     }
+    const unknownOption = executeInFixture("delete", "--generation", "x", "a".repeat(21));
+    assert.equal(unknownOption.status, 1);
+    assert.match(unknownOption.stderr, /Unknown option: --generation/);
+
     const sourcePath = join(runtimeRoot, "inventory.html");
     const original = Buffer.from("\ufeff<main>é snapshot</main>\r\n");
     writeFileSync(sourcePath, original);
@@ -1078,12 +1084,13 @@ test("inventory CLI validates input before starting and deletes only a listed ge
     assert.equal(snapshots.length, 1);
     assert.equal(snapshots[0].id, id);
     assert.equal(snapshots[0].size, original.byteLength);
+    assert.equal(Object.hasOwn(snapshots[0], "generation"), false);
     const secondRead = executeInFixture("get", id);
     assert.equal(secondRead.status, 0, secondRead.stderr);
     assert.equal(secondRead.stdout, original.toString("utf8"));
     const usage = executeInFixture("usage", "--json");
     assert.equal(usage.status, 0, usage.stderr);
-    assert.equal(JSON.parse(usage.stdout).bytes, original.byteLength + 4096);
+    assert.equal(JSON.parse(usage.stdout).bytes, original.byteLength);
     for (const path of ["snapshots", "usage", "delete"]) {
       const response = await fetch(`http://127.0.0.1:${port}/__plansplease/${path}`, {
         method: path === "delete" ? "POST" : "GET",
@@ -1099,8 +1106,9 @@ test("inventory CLI validates input before starting and deletes only a listed ge
     }
     for (const body of [
       "not JSON",
-      JSON.stringify({ id }),
-      JSON.stringify({ id, generation: snapshots[0].generation, extra: true }),
+      JSON.stringify({}),
+      JSON.stringify({ id, generation: "x" }),
+      JSON.stringify({ id, extra: true }),
       "x".repeat(17 * 1024),
     ]) {
       const response = await fetch(`http://127.0.0.1:${port}/__plansplease/delete`, {
@@ -1111,29 +1119,62 @@ test("inventory CLI validates input before starting and deletes only a listed ge
       assert.equal(response.status, 400);
     }
     assert.equal(executeInFixture("get", id).status, 0);
-    const stale = executeInFixture(
-      "delete",
-      id,
-      "--generation",
-      "00000000-0000-0000-0000-000000000000",
-      "--json"
-    );
-    assert.equal(stale.status, 1, stale.stderr);
-    assert.equal(JSON.parse(stale.stdout).status, "stale");
-    assert.equal(executeInFixture("get", id).status, 0);
-    const deleted = executeInFixture(
-      "delete",
-      id,
-      "--generation",
-      snapshots[0].generation,
-      "--json"
-    );
+    const deleted = executeInFixture("delete", id, "--json");
     assert.equal(deleted.status, 0, deleted.stderr);
     assert.equal(JSON.parse(deleted.stdout).status, "deleted");
     assert.equal(executeInFixture("get", id).status, 1);
+    const missing = executeInFixture("delete", id, "--json");
+    assert.equal(missing.status, 0, missing.stderr);
+    assert.equal(JSON.parse(missing.stdout).status, "not_found");
     assert.deepEqual(JSON.parse(executeInFixture("list", "--json").stdout), { snapshots: [] });
     assert.equal(JSON.parse(executeInFixture("usage", "--json").stdout).bytes, 0);
   } finally {
+    await cleanup();
+  }
+});
+
+test("publish removes expired snapshots and refuses past 1 GiB with used space and delete guidance", async () => {
+  const { runtimeRoot, appDataDir, executeInFixture, cleanup } =
+    await createLocalFixture("plain-cap-cli");
+  const firstSource = join(runtimeRoot, "first.html");
+  const secondSource = join(runtimeRoot, "second.html");
+  writeFileSync(firstSource, "first");
+  writeFileSync(secondSource, "second");
+  let database: DatabaseSync | undefined;
+  try {
+    const first = executeInFixture("publish", firstSource, "--json");
+    assert.equal(first.status, 0, first.stderr);
+    const firstId = JSON.parse(first.stdout).id;
+    const quotaBytes = 1024 ** 3;
+    truncateSync(join(appDataDir, "documents", `${firstId}.html`), quotaBytes);
+    database = new DatabaseSync(join(appDataDir, "metadata.sqlite"), { timeout: 5000 });
+    database
+      .prepare("UPDATE documents SET size = :size WHERE id = :id")
+      .run({ ":size": quotaBytes, ":id": firstId });
+    database.close();
+    database = undefined;
+
+    const refused = executeInFixture("publish", secondSource);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /1 GiB of 1 GiB is used/);
+    assert.match(refused.stderr, /plansplease delete <id>/);
+
+    database = new DatabaseSync(join(appDataDir, "metadata.sqlite"), { timeout: 5000 });
+    database
+      .prepare("UPDATE documents SET createdAt = 1, lastAccessedAt = 1 WHERE id = :id")
+      .run({ ":id": firstId });
+    database.close();
+    database = undefined;
+
+    const publishedAfterExpiry = executeInFixture("publish", secondSource, "--json");
+    assert.equal(publishedAfterExpiry.status, 0, publishedAfterExpiry.stderr);
+    assert.equal(executeInFixture("get", firstId).status, 1);
+    assert.equal(
+      JSON.parse(executeInFixture("usage", "--json").stdout).bytes,
+      Buffer.byteLength("second")
+    );
+  } finally {
+    database?.close();
     await cleanup();
   }
 });

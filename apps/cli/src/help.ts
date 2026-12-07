@@ -34,8 +34,8 @@ Commands:
   stop                   Gracefully stop the local daemon
   restart                Restart the local daemon
   list                   List local snapshots in bounded pages
-  usage                  Show logical storage usage and retention
-  delete <id>            Delete one listed snapshot generation
+  usage                  Show snapshot storage usage and retention
+  delete <id>            Delete one local snapshot
   clean                  Remove expired snapshots and reconcile storage
   profiles               Discover, inspect or deliberately create local profiles
   ui                     Start the local manager and print a one-use launch link
@@ -66,7 +66,9 @@ credentials, or contacting the cloud.
 
 Publish one immutable HTML snapshot and print its localhost URL.
 The input may be an HTML file or a page folder containing index.html.
-The selected profile owns its documents and local daemon.
+The selected profile owns its documents and local daemon. Publishing removes
+expired snapshots before checking the 1 GiB storage cap. Use plansplease
+delete <id> to free space if the cap would still be exceeded.
 
 Options:
   -h, --help             Show this help message
@@ -164,24 +166,22 @@ Options:
 `,
   usage: `Usage: plansplease usage [options]
 
-Show committed document bytes plus 4 KiB metadata per snapshot, the 1 GiB quota,
-and 30-day last-access retention. This is logical usage, not physical disk use.
+Show stored snapshot bytes, the 1 GiB quota, and 30-day last-access retention.
 Starts or reuses the selected profile's daemon, including startup cleanup.
 
 Options:
   -h, --help             Show this help message
   --json                 Print usage as one JSON object
 `,
-  delete: `Usage: plansplease delete [options] <id> --generation <generation>
+  delete: `Usage: plansplease delete [options] <id>
 
-Delete one local immutable snapshot selected from list. Cloud copies are independent.
-Active reads retain the snapshot. Stale selections never delete a replacement.
+Delete one local snapshot by id. Cloud copies are independent.
+Active reads retain the snapshot until the read finishes.
 Partial file removal reports recovery=clean; run plansplease clean for reconciliation.
-Exit 1 means stale, retained, or partial. A missing snapshot returns exit 0.
+Exit 1 means retained, stale, or partial. A missing snapshot returns exit 0.
 
 Options:
   -h, --help             Show this help message
-  --generation <value>   Immutable generation printed by list (required)
   --json                 Print status, removal flags, file state and recovery
 `,
   profiles: `Usage: plansplease [--profile CURRENT] profiles [list|current|select NAME|create NAME] [options]

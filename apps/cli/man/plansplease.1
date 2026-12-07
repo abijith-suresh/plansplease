@@ -42,7 +42,10 @@ account to be signed in in the browser.
 .B publish [options] file|folder
 Publish an immutable HTML snapshot and print its URL. Use
 .B \-\-open
-to open the URL in the default browser.
+to open the URL in the default browser. Publishing removes expired snapshots
+before checking the 1 GiB storage cap. Use
+.B plansplease delete id
+to free space if the cap would still be exceeded.
 .TP
 .B login [options]
 Open the selected app's account sign-in in a browser and authorize this computer.
@@ -78,25 +81,25 @@ Restart the local daemon.
 Remove expired snapshots and reconcile incomplete storage operations.
 .TP
 .B list [--limit 1..100] [--after id] [--json]
-List an ID-ordered page of local snapshots, including immutable generations and
-expiry timestamps, without extending retention. Default limit is 50.
+List an ID-ordered page of local snapshots and their expiry timestamps without
+extending retention. Default limit is 50.
 .TP
 .B usage [--json]
-Show committed document bytes plus 4 KiB metadata per snapshot, the 1 GiB quota,
-and 30-day last-access retention. This is logical storage, not physical disk use.
+Show the plain sum of stored snapshot sizes, the 1 GiB quota, and 30-day
+last-access retention.
 .TP
-.B delete id --generation value [--json]
-Delete a selected local snapshot generation from list. Active reads retain it;
-stale generations cannot delete replacements. Cloud copies are independent.
-Partial failures require clean for bounded reconciliation, possibly after the
-orphan recovery grace period. Deletion exits 1 for stale, retained or partial;
-missing metadata returns not_found and exit 0 without claiming residual files are gone.
+.B delete id [--json]
+Delete a local snapshot by ID. Active reads retain it until the read finishes.
+Cloud copies are independent. Partial failures require clean for bounded
+reconciliation, possibly after the orphan recovery grace period. Deletion exits 1
+for stale, retained or partial outcomes. Missing metadata returns not_found
+and exit 0. Cleanup reconciles any residual files.
 .TP
 .B ui [--open] [--json]
 Start an optional browser manager in the existing daemon and print a private,
 one-use launch link. Browser opening is explicit with --open. The manager has
 a distinct loopback origin and independent in-memory browser sessions. It lists,
-opens, copies, deletes selected generations, shows storage/retention, and imports
+opens, copies, deletes snapshots by ID, shows storage/retention, and imports
 standalone HTML up to 10 MiB. Launch codes expire after one minute; sessions last
 up to eight hours. Reloading needs a fresh link. Stop daemon & previews or
 plansplease stop shuts down both listeners. No cloud action occurs.

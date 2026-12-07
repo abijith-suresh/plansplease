@@ -245,20 +245,16 @@ export const runInventoryCommand = (
   parseOptions(args, {
     allowJson: true,
     helpTopic: command,
-    valueOptions:
-      command === "list" ? ["--limit", "--after"] : command === "delete" ? ["--generation"] : [],
+    valueOptions: command === "list" ? ["--limit", "--after"] : [],
     allowLeadingHyphenOperand: (argument) => command === "delete" && isValidDocumentId(argument),
   }).pipe(
     Effect.flatMap((parsed): Effect.Effect<number, CliError> => {
       if (parsed.help) return writeHelp(stdout, command);
-      if (
-        parsed.operands.length !== (command === "delete" ? 1 : 0) ||
-        (command === "delete" && parsed.named?.["--generation"] === undefined)
-      ) {
+      if (parsed.operands.length !== (command === "delete" ? 1 : 0)) {
         return Effect.fail(
           unexpectedArguments(
             parsed.operands,
-            `Expected ${command === "delete" ? "one id and --generation" : "no operands"}.\n\n${formatHelp(command)}`
+            `Expected ${command === "delete" ? "one id" : "no operands"}.\n\n${formatHelp(command)}`
           )
         );
       }
@@ -277,10 +273,7 @@ export const runInventoryCommand = (
             result,
             (page) =>
               page.snapshots
-                .map(
-                  (row) =>
-                    `${row.id} ${row.generation} ${row.size} bytes expiresAt=${row.expiresAt}\n`
-                )
+                .map((row) => `${row.id} ${row.size} bytes expiresAt=${row.expiresAt}\n`)
                 .join("") +
               (page.nextAfter === undefined ? "" : `Continue with --after ${page.nextAfter}\n`)
           );
@@ -293,14 +286,11 @@ export const runInventoryCommand = (
             format,
             result,
             (usage) =>
-              `${usage.documentCount} snapshots, ${usage.bytes}/${usage.quotaBytes} logical bytes (${usage.documentBytes} document + ${usage.metadataBytes} metadata). Retention: ${usage.retentionMilliseconds / 86400000} days since last access.\n`
+              `${usage.documentCount} snapshot${usage.documentCount === 1 ? "" : "s"}, ${usage.bytes}/${usage.quotaBytes} bytes. Retention: ${usage.retentionMilliseconds / 86400000} days since last access.\n`
           );
           return 0;
         }
-        const result = yield* application.deleteSnapshot({
-          id: parsed.operands[0] ?? "",
-          generation: parsed.named?.["--generation"] ?? "",
-        });
+        const result = yield* application.deleteSnapshot(parsed.operands[0] ?? "");
         yield* writeCommandResult(
           stdout,
           format,

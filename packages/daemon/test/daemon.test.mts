@@ -982,7 +982,7 @@ test("a stalled raw-socket read does not block publish or clean", async () => {
     );
     assert.equal(inventoryResponse.status, 200);
     const inventory = (await inventoryResponse.json()) as {
-      snapshots: { id: string; generation: string }[];
+      snapshots: { id: string }[];
     };
     const selection = inventory.snapshots.find((row) => row.id === documentId);
     assert.ok(selection);
@@ -990,14 +990,19 @@ test("a stalled raw-socket read does not block publish or clean", async () => {
       fetch(`http://127.0.0.1:${port}/__plansplease/delete`, {
         method: "POST",
         headers: { "x-plansplease-secret": descriptor.secret, "content-type": "application/json" },
-        body: JSON.stringify({ id: selection.id, generation: selection.generation }),
+        body: JSON.stringify({ id: selection.id }),
       }),
       2_000
     );
     assert.equal(selectedDelete.status, 200);
-    const retained = (await selectedDelete.json()) as { status: string; removedMetadata: boolean };
+    const retained = (await selectedDelete.json()) as {
+      status: string;
+      removedMetadata: boolean;
+      message: string;
+    };
     assert.equal(retained.status, "retained");
     assert.equal(retained.removedMetadata, false);
+    assert.match(retained.message, /being read and cannot be deleted yet/);
 
     const publishSource = join(fixture, "unrelated.html");
     writeFileSync(publishSource, "unrelated publish");

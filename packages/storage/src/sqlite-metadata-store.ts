@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
+import { V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Effect } from "effect";
 import { inTransaction, readInteger, readText, rowValue } from "./sqlite-primitives.js";
 import {
@@ -53,6 +53,9 @@ const validateDatabasePath = (path: string) => {
 };
 
 const formatBytes = (bytes: number) => {
+  if (bytes === 0) {
+    return "0 bytes";
+  }
   if (bytes % (1024 * 1024 * 1024) === 0) {
     return `${bytes / (1024 * 1024 * 1024)} GiB`;
   }
@@ -62,7 +65,7 @@ const formatBytes = (bytes: number) => {
   if (bytes % 1024 === 0) {
     return `${bytes / 1024} KiB`;
   }
-  return `${bytes} bytes`;
+  return bytes === 1 ? "1 byte" : `${bytes} bytes`;
 };
 
 const validateId = (id: unknown) => {
@@ -113,29 +116,6 @@ const validateGeneration = (generation: unknown) => {
 
   return generation;
 };
-
-const storageUsageFor = (documentBytes: number, documentCount: number) => {
-  const metadataBytes =
-    documentCount >=
-    Math.ceil((V1_STORAGE_QUOTA_BYTES + 1) / V1_STORAGE_METADATA_BYTES_PER_DOCUMENT)
-      ? V1_STORAGE_QUOTA_BYTES + 1
-      : documentCount * V1_STORAGE_METADATA_BYTES_PER_DOCUMENT;
-  const bytes =
-    documentBytes >= V1_STORAGE_QUOTA_BYTES + 1 - metadataBytes
-      ? V1_STORAGE_QUOTA_BYTES + 1
-      : documentBytes + metadataBytes;
-  return {
-    bytes,
-    documentBytes,
-    metadataBytes,
-    documentCount,
-  } satisfies DocumentStorageUsage;
-};
-
-const quotaChargeFor = (documentBytes: number) =>
-  documentBytes > V1_STORAGE_QUOTA_BYTES - V1_STORAGE_METADATA_BYTES_PER_DOCUMENT
-    ? V1_STORAGE_QUOTA_BYTES + 1
-    : documentBytes + V1_STORAGE_METADATA_BYTES_PER_DOCUMENT;
 
 const validateMetadata = (metadata: DocumentMetadata) => {
   if (metadata === null || typeof metadata !== "object") {
@@ -217,19 +197,19 @@ const createStore = (database: DatabaseSync): MetadataStore => {
       }
 
       const aggregate = database
-        .prepare("SELECT COUNT(*) AS count, COALESCE(SUM(size), 0) AS size FROM documents")
+        .prepare("SELECT COALESCE(SUM(size), 0) AS size FROM documents")
         .get();
-      const current = storageUsageFor(
-        readInteger(aggregate === undefined ? undefined : rowValue(aggregate, "size"), "size"),
-        readInteger(aggregate === undefined ? undefined : rowValue(aggregate, "count"), "count")
+      const currentBytes = readInteger(
+        aggregate === undefined ? undefined : rowValue(aggregate, "size"),
+        "size"
       );
-      const requestedBytes = quotaChargeFor(normalized.size);
-      if (current.bytes + requestedBytes > V1_STORAGE_QUOTA_BYTES) {
+      const requestedBytes = normalized.size;
+      if (currentBytes + requestedBytes > V1_STORAGE_QUOTA_BYTES) {
         throw new StorageQuotaExceededError({
-          currentBytes: current.bytes,
+          currentBytes,
           requestedBytes,
           quotaBytes: V1_STORAGE_QUOTA_BYTES,
-          message: `plansplease storage quota exceeded: this publication needs ${formatBytes(requestedBytes)} but only ${formatBytes(Math.max(0, V1_STORAGE_QUOTA_BYTES - current.bytes))} remains of the fixed ${formatBytes(V1_STORAGE_QUOTA_BYTES)} limit. Run plansplease clean to remove expired snapshots, or use list and delete to remove selected snapshots.`,
+          message: `Local storage quota exceeded. ${formatBytes(currentBytes)} of ${formatBytes(V1_STORAGE_QUOTA_BYTES)} is used. This snapshot needs ${formatBytes(requestedBytes)}. Run plansplease delete <id> to free space.`,
         });
       }
 
@@ -429,9 +409,12 @@ const createStore = (database: DatabaseSync): MetadataStore => {
     };
   };
 
-  const getDocumentStorageUsage = () => {
+  const getDocumentStorageUsage = (): DocumentStorageUsage => {
     const aggregate = getDocumentAggregate();
-    return storageUsageFor(aggregate.size, aggregate.count);
+    return {
+      bytes: aggregate.size,
+      documentCount: aggregate.count,
+    };
   };
 
   const deleteGenerationAfterDocumentDelete = (id: string, generation?: string) => {

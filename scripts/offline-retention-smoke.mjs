@@ -107,7 +107,7 @@ export async function testInstalledRetention({ root, installed, workspace }) {
     execute("stop");
   }
   // Seed an unexpired folder and enough matching sparse files to fill the
-  // actual 1 GiB logical quota, without changing runtime limits or clocks.
+  // actual 1 GiB quota, without changing runtime limits or clocks.
   const metadata = Effect.runSync(openStorage(join(data, "metadata.sqlite")));
   const files = Effect.runSync(
     openDocumentFileStore({
@@ -120,7 +120,7 @@ export async function testInstalledRetention({ root, installed, workspace }) {
   try {
     let remaining = 1024 ** 3;
     for (let index = 0; remaining > 0; index++) {
-      const size = index === 0 ? folderBytes.length : Math.min(10 * 1024 ** 2, remaining - 4096);
+      const size = index === 0 ? folderBytes.length : Math.min(10 * 1024 ** 2, remaining);
       assert.ok(size >= 0);
       if (index === 0) await writeFile(source, folderBytes);
       else {
@@ -140,9 +140,8 @@ export async function testInstalledRetention({ root, installed, workspace }) {
           generateId: () => id,
         }).publish(source)
       );
-      const row = metadata.getDocumentMetadataSnapshot(id);
-      selected.push(row);
-      remaining -= size + 4096;
+      selected.push(id);
+      remaining -= size;
     }
     assert.equal(metadata.getDocumentStorageUsage().bytes, 1024 ** 3);
   } finally {
@@ -176,17 +175,18 @@ export async function testInstalledRetention({ root, installed, workspace }) {
     assert.notEqual(refusedImport.status, 201);
     assert.match(await refusedImport.text(), /quota/);
     const page = execute("list", "--limit", "100");
-    const folder = page.snapshots.find((row) => row.id === selected[0].id);
+    const folder = page.snapshots.find((row) => row.id === selected[0]);
     assert.equal(folder.expiresAt, seededAt + 30 * 86400000);
     assert.equal(folder.lastAccessedAt, seededAt);
-    assert.equal(folder.generation, selected[0].generation);
+    assert.equal(folder.size, folderBytes.length);
     execute("clean");
     assert.equal(execute("usage").documentCount, selected.length);
     assert.deepEqual(await readFile(join(data, "documents", `${folder.id}.html`)), folderBytes);
     await writeFile(source, "new");
     const refused = command("publish", source);
     assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /quota/);
+    assert.match(refused.stderr, /1 GiB of 1 GiB is used/);
+    assert.match(refused.stderr, /plansplease delete <id>/);
     assert.equal(execute("usage").bytes, 1024 ** 3);
     execute("stop");
     await assert.rejects(fetch(manager.origin, { signal: AbortSignal.timeout(1000) }));
@@ -196,8 +196,8 @@ export async function testInstalledRetention({ root, installed, workspace }) {
       selected.length,
       "unexpired snapshots survive restart and startup cleanup"
     );
-    const removed = execute("delete", selected[1].id, "--generation", selected[1].generation);
-    assert.equal(removed.status, "deleted", "manual selected delete removes a snapshot");
+    const removed = execute("delete", selected[1]);
+    assert.equal(removed.status, "deleted", "manual delete by id removes a snapshot");
     const fresh = execute("publish", source);
     let freshRow;
     let after;
@@ -209,7 +209,7 @@ export async function testInstalledRetention({ root, installed, workspace }) {
     assert.ok(freshRow);
     const mutations = await Promise.all([
       concurrent("list", "--limit", "10"),
-      concurrent("delete", fresh.id, "--generation", freshRow.generation),
+      concurrent("delete", fresh.id),
     ]);
     assert.equal(mutations[1].value.status, "deleted");
     assert.ok(Array.isArray(mutations[0].value.snapshots), mutations[0].errors);

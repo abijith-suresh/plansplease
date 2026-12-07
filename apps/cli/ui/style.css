@@ -522,9 +522,6 @@ dialog p {
   border-top: 1px solid var(--line);
   border-radius: 0;
 }
-.advanced {
-  margin: 12px 0;
-}
 @media (max-width: 700px) {
   button,
   .button,

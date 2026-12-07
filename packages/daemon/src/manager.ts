@@ -1,8 +1,8 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { V1_MAX_HTML_SIZE_BYTES } from "@plansplease/core";
-import { validateSnapshotListOptions, validateSnapshotSelection } from "@plansplease/storage";
+import { V1_MAX_HTML_SIZE_BYTES, validateDocumentId } from "@plansplease/core";
+import { validateSnapshotListOptions } from "@plansplease/storage";
 import type { DaemonApplication } from "./application.js";
 import { createDaemonHttpServer, type DaemonHttpServer } from "./http-server.js";
 
@@ -289,14 +289,10 @@ export const openManager = async (options: ManagerOptions) => {
             });
             return;
           case "/api/delete": {
-            only(payload, ["id", "generation"]);
-            if (typeof payload["id"] !== "string" || typeof payload["generation"] !== "string")
-              throw new Error("Select a listed snapshot generation.");
-            const selected = validateSnapshotSelection({
-              id: payload["id"],
-              generation: payload["generation"],
-            });
-            response(res, 200, await options.application.deleteSnapshot(selected, signal));
+            only(payload, ["id"]);
+            if (typeof payload["id"] !== "string") throw new Error("Select a listed snapshot.");
+            const id = validateDocumentId(payload["id"]);
+            response(res, 200, await options.application.deleteSnapshot(id, signal));
             return;
           }
           case "/api/logout": {

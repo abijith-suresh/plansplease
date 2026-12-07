@@ -4,7 +4,7 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { DocumentId } from "@plansplease/core";
-import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
+import { V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Effect } from "effect";
 import type {
   DocumentFileStore,
@@ -76,7 +76,7 @@ test("rejects a publication at the fixed quota and compensates its finalized fil
         id: firstId,
         createdAt: 1,
         lastAccessedAt: 1,
-        size: V1_STORAGE_QUOTA_BYTES - V1_STORAGE_METADATA_BYTES_PER_DOCUMENT,
+        size: V1_STORAGE_QUOTA_BYTES,
       });
       const source = join(directory, "over-quota.html");
       await writeFile(source, "x");
@@ -90,7 +90,8 @@ test("rejects a publication at the fixed quota and compensates its finalized fil
         (error) =>
           error instanceof DocumentPublicationError &&
           error.cause instanceof StorageQuotaExceededError &&
-          /fixed 1 GiB limit/.test(error.cause.message)
+          /1 GiB of 1 GiB is used/.test(error.cause.message) &&
+          /plansplease delete <id>/.test(error.cause.message)
       );
       await assert.rejects(readFile(publicationFile(documentsDir, secondId)), { code: "ENOENT" });
       assert.deepEqual(await readdir(stagingDir), []);
