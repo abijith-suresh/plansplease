@@ -1,14 +1,12 @@
 import postgres from "postgres";
+import { loadCloudConfig } from "./config.ts";
 import { startCloud } from "./server.ts";
 
-const { DATABASE_URL: databaseUrl, PORT: port = "3001" } = process.env;
-if (!databaseUrl || !URL.canParse(databaseUrl)) {
-  throw new Error("Set DATABASE_URL to a PostgreSQL connection URL.");
-}
+const config = loadCloudConfig(process.env);
+const sql = postgres(config.databaseUrl, { connect_timeout: 5 });
 
-const sql = postgres(databaseUrl, { connect_timeout: 5 });
 try {
-  await startCloud(sql, Number(port));
+  await startCloud(sql, config.port, config);
 } catch (error) {
   await sql.end({ timeout: 0 });
   throw error;

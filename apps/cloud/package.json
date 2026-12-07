@@ -15,7 +15,10 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
+    "better-auth": "1.7.12",
     "hono": "4.13.23",
+    "kysely": "0.29.6",
+    "kysely-postgres-js": "5.1.0",
     "postgres": "4.2.0"
   },
   "devDependencies": {
