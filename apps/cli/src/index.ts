@@ -348,13 +348,7 @@ const commandWithProfile = (
     return runDocumentCommand(argument, application, trailing, stdout, openUrl);
   }
 
-  if (
-    argument === "list" ||
-    argument === "usage" ||
-    argument === "delete" ||
-    argument === "pin" ||
-    argument === "unpin"
-  ) {
+  if (argument === "list" || argument === "usage" || argument === "delete") {
     return runInventoryCommand(argument, application, trailing, stdout);
   }
 

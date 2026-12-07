@@ -37,7 +37,7 @@ plansplease publish --json ./report.html
 use the browser to view a folder's `index.html` and asset paths.
 
 The daemon starts on demand. `start`, `status`, `stop`, `restart`, and `clean` manage
-it; `status` is read-only. Unpinned local snapshots expire after 30 days without access.
+it; `status` is read-only. Local snapshots expire 30 days after they are last opened.
 
 ## Cloud upload from the CLI
 
@@ -120,22 +120,6 @@ daemon stops both. There is no browser query editor, cloud mutation, folder
 import or profile switcher in this slice. Agents should continue using the CLI's
 bounded list/usage/delete operations directly.
 
-
-For explicitly requested offline retention, list first, then use `plansplease pin
-ID --generation GENERATION --json` on that existing immutable generation. Never
-auto-pin on publish. Pins survive automatic cleanup but count toward the
-finite 1 GiB logical quota; full pinned storage refuses new publication/import.
-`usage --json` includes pinnedCount and pinnedBytes. Inventory outcomes have
-pinned, expiresAt=null while pinned, and unpinnedExpiresAt.
-
-Before `plansplease unpin ID --generation GENERATION --json`, explain that the
-original access-based expiry returns without renewal. If it has passed, cleanup
-can remove the copy promptly. Pins are not backups or permanent availability.
-Manual selected delete can delete pins; cloud copies/receipts remain independent.
-After lost/unconfirmed pin responses inspect list for the same generation.
-Neither command silently selects a replacement or resurrects a missing copy.
-
-
 Use `plansplease profiles list --json` for offline bounded directory discovery.
 It does not open SQLite, credentials or cloud connections, check every daemon,
 or recurse into artifacts. Daemon state is deliberately not_checked. Follow
@@ -153,8 +137,8 @@ it cannot launch/mutate another profile or transfer its browser session.
 
 Each intentionally active profile retains its own daemon and preview/manager
 origins. Leaving or selecting never stops an old profile: its links may still be
-needed. Stop each with `plansplease --profile NAME stop`. Fixed 30-day unpinned
-retention/1 GiB quota apply per profile. No profile delete, rename or purge exists.
+needed. Stop each with `plansplease --profile NAME stop`. Fixed 30-day retention
+and 1 GiB quota apply per profile. No profile delete, rename or purge exists.
 On Windows, profile ownership checks use a bounded hidden PowerShell ACL helper;
 if the OS policy blocks it, discovery fails closed without starting a service.
 

@@ -34,11 +34,6 @@ const GENERATION_SCHEMA = `
   ) STRICT
 `;
 
-const PIN_SCHEMA = `CREATE TABLE snapshot_pins (
-  id TEXT PRIMARY KEY NOT NULL,
-  generation TEXT NOT NULL
-) STRICT`;
-
 const formatSchemaResetMessage = (databasePath: string, version: number) =>
   `${STORAGE_SCHEMA_ERROR_PREFIX} (expected schema version ${CURRENT_SCHEMA_VERSION}, found ${version}). ${
     databasePath === ":memory:"
@@ -67,7 +62,6 @@ export const initializeSchema = (database: DatabaseSync, databasePath: string) =
       database.exec(DOCUMENT_SCHEMA);
       database.exec(GENERATION_SCHEMA);
       database.exec(DOCUMENT_INDEX_SCHEMA);
-      database.exec(PIN_SCHEMA);
       database.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}`);
       return;
     }

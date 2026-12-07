@@ -79,7 +79,34 @@ export async function testInstalledRetention({ root, installed, workspace }) {
       { path: "assets/note.txt", content: "immutable\r\n" },
     ])
   );
-  // Seed an expired pinned folder and enough matching sparse files to fill the
+  // Seed an expired snapshot first and verify startup cleanup removes it.
+  {
+    const metadata = Effect.runSync(openStorage(join(data, "metadata.sqlite")));
+    const files = Effect.runSync(
+      openDocumentFileStore({
+        documentsDir: join(data, "documents"),
+        stagingDir: join(data, "staging"),
+      })
+    );
+    try {
+      await writeFile(source, "<h1>expired</h1>");
+      await Effect.runPromise(
+        createDocumentPublicationCoordinator({
+          metadataStore: metadata,
+          documentFileStore: files,
+          now: () => 1,
+          generateId: () => "expired" + "0".repeat(14),
+        }).publish(source)
+      );
+    } finally {
+      await files.close();
+      metadata.close();
+    }
+    execute("start");
+    assert.equal(execute("usage").documentCount, 0, "expired snapshot cleaned on startup");
+    execute("stop");
+  }
+  // Seed an unexpired folder and enough matching sparse files to fill the
   // actual 1 GiB logical quota, without changing runtime limits or clocks.
   const metadata = Effect.runSync(openStorage(join(data, "metadata.sqlite")));
   const files = Effect.runSync(
@@ -88,6 +115,7 @@ export async function testInstalledRetention({ root, installed, workspace }) {
       stagingDir: join(data, "staging"),
     })
   );
+  const seededAt = Date.now();
   const selected = [];
   try {
     let remaining = 1024 ** 3;
@@ -103,17 +131,16 @@ export async function testInstalledRetention({ root, installed, workspace }) {
           await file.close();
         }
       }
-      const id = `pin${String(index).padStart(18, "0")}`;
+      const id = `doc${String(index).padStart(18, "0")}`;
       await Effect.runPromise(
         createDocumentPublicationCoordinator({
           metadataStore: metadata,
           documentFileStore: files,
-          now: () => 1,
+          now: () => seededAt,
           generateId: () => id,
         }).publish(source)
       );
       const row = metadata.getDocumentMetadataSnapshot(id);
-      metadata.setDocumentPinned(row, true);
       selected.push(row);
       remaining -= size + 4096;
     }
@@ -129,8 +156,7 @@ export async function testInstalledRetention({ root, installed, workspace }) {
     assert.equal(execute("status").pid, pid);
     const usage = execute("usage");
     assert.equal(usage.bytes, 1024 ** 3);
-    assert.equal(usage.pinnedBytes, usage.bytes);
-    assert.equal(usage.pinnedCount, selected.length);
+    assert.equal(usage.documentCount, selected.length);
     const sessionResponse = await fetch(`${manager.origin}/api/session`, {
       method: "POST",
       headers: { Origin: manager.origin, "Content-Type": "application/json" },
@@ -151,11 +177,9 @@ export async function testInstalledRetention({ root, installed, workspace }) {
     assert.match(await refusedImport.text(), /quota/);
     const page = execute("list", "--limit", "100");
     const folder = page.snapshots.find((row) => row.id === selected[0].id);
-    assert.equal(folder.pinned, true);
-    assert.equal(folder.expiresAt, null);
-    assert.equal(folder.lastAccessedAt, 1);
+    assert.equal(folder.expiresAt, seededAt + 30 * 86400000);
+    assert.equal(folder.lastAccessedAt, seededAt);
     assert.equal(folder.generation, selected[0].generation);
-    assert.ok(folder.unpinnedExpiresAt < Date.now());
     execute("clean");
     assert.equal(execute("usage").documentCount, selected.length);
     assert.deepEqual(await readFile(join(data, "documents", `${folder.id}.html`)), folderBytes);
@@ -163,27 +187,17 @@ export async function testInstalledRetention({ root, installed, workspace }) {
     const refused = command("publish", source);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /quota/);
-    assert.match(refused.stderr, /[Pp]in/);
     assert.equal(execute("usage").bytes, 1024 ** 3);
     execute("stop");
     await assert.rejects(fetch(manager.origin, { signal: AbortSignal.timeout(1000) }));
     execute("start");
     assert.equal(
-      execute("usage").pinnedCount,
+      execute("usage").documentCount,
       selected.length,
-      "pins survive restart and startup cleanup"
+      "unexpired snapshots survive restart and startup cleanup"
     );
-    // Do not preview this expired row: preview reads deliberately renew access.
-    const expired = selected.at(-1);
-    const unpin = execute("unpin", expired.id, "--generation", expired.generation);
-    assert.equal(unpin.retention.expiresAt, 1 + 30 * 86400000);
-    execute("clean");
-    assert.equal(execute("usage").documentCount, selected.length - 1);
     const removed = execute("delete", selected[1].id, "--generation", selected[1].generation);
-    assert.equal(removed.status, "deleted", "manual selected delete can remove pins");
-    const missing = command("pin", selected[1].id, "--generation", selected[1].generation);
-    assert.equal(missing.status, 1);
-    assert.equal(JSON.parse(missing.stdout).status, "not_found");
+    assert.equal(removed.status, "deleted", "manual selected delete removes a snapshot");
     const fresh = execute("publish", source);
     let freshRow;
     let after;
@@ -193,15 +207,12 @@ export async function testInstalledRetention({ root, installed, workspace }) {
       after = page.nextAfter;
     } while (!freshRow && after);
     assert.ok(freshRow);
-    assert.equal(freshRow.pinned, false, "publication never auto-pins");
     const mutations = await Promise.all([
-      concurrent("pin", fresh.id, "--generation", freshRow.generation),
-      concurrent("unpin", fresh.id, "--generation", freshRow.generation),
+      concurrent("list", "--limit", "10"),
       concurrent("delete", fresh.id, "--generation", freshRow.generation),
     ]);
-    assert.equal(mutations[2].value.status, "deleted");
-    for (const mutation of mutations.slice(0, 2))
-      assert.ok(["updated", "not_found"].includes(mutation.value.status), mutation.errors);
+    assert.equal(mutations[1].value.status, "deleted");
+    assert.ok(Array.isArray(mutations[0].value.snapshots), mutations[0].errors);
     let foundAfterDelete = false;
     after = undefined;
     do {
@@ -210,10 +221,6 @@ export async function testInstalledRetention({ root, installed, workspace }) {
       after = page.nextAfter;
     } while (after);
     assert.equal(foundAfterDelete, false, "concurrent mutation cannot resurrect");
-    const pinStarted = performance.now();
-    const stable = execute("pin", folder.id, "--generation", folder.generation);
-    const pinMilliseconds = Math.round(performance.now() - pinStarted);
-    assert.equal(stable.status, "updated");
     const preview = await fetch(`http://127.0.0.1:${port}/${folder.id}/index.html`);
     assert.equal(await preview.text(), "<h1>offline é</h1>\r\n");
     assert.deepEqual(await readFile(join(data, "documents", `${folder.id}.html`)), folderBytes);
@@ -221,13 +228,12 @@ export async function testInstalledRetention({ root, installed, workspace }) {
       JSON.stringify({
         platform: process.platform,
         quotaBytes: 1024 ** 3,
-        seededPinnedCount: selected.length,
+        seededCount: selected.length,
         exactFolderBytes: folderBytes.length,
-        pinMilliseconds,
         sameDaemonForManager: true,
         restartSurvived: true,
         quotaRefusedPublishAndImport: true,
-        expiredUnpinCleaned: true,
+        expiredCleanedOnStartup: true,
         concurrentDeleteDidNotResurrect: true,
       }) + "\n"
     );
@@ -238,7 +244,7 @@ export async function testInstalledRetention({ root, installed, workspace }) {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const workspace = await mkdtemp(join(tmpdir(), "installed-pins-"));
+  const workspace = await mkdtemp(join(tmpdir(), "installed-retention-"));
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   const run = (values) => {
     const result = spawnSync(

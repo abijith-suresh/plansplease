@@ -139,8 +139,8 @@ The installed offline-retention exercise runs with `node scripts/offline-retenti
 after building the CLI. `TARBALL` reuses an already verified package. It seeds an
 isolated profile through storage APIs while the daemon is stopped, closes that
 fixture owner, then exercises only the installed CLI/HTTP operations. The fixture
-fills the real 1 GiB logical quota with matching sparse files and expired pins,
-checks quota refusal for publication/import, restart, unpin expiry, explicit
+fills the real 1 GiB logical quota with matching sparse files and an expired snapshot,
+checks expired-snapshot cleanup, quota refusal for publication/import, restart, explicit
 delete, concurrent mutations and exact bundle bytes. The same exercise runs in
 native Windows/macOS packed smoke and Linux packaging CI. It changes no runtime
 quota, retention clock or shared settings.
@@ -149,7 +149,7 @@ quota, retention clock or shared settings.
 Installed profile checks run with `node scripts/profile-controls-smoke.mjs`
 after a CLI build; `TARBALL` can reuse a verified package. The same helper runs
 inside native Windows/macOS packed smoke. It checks offline discovery/creation,
-malformed and stale current-profile descriptors, same-ID byte/pin/receipt isolation,
+malformed and stale current-profile descriptors, same-ID byte isolation,
 independent ports and sessions, native-secret rejection, bounded profile counts
 and symlinks/junctions. It measures daemon PID counts across planning, explicit
 launch and independent shutdown. Its browser-launch observer intercepts the

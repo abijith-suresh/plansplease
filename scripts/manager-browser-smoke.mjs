@@ -91,8 +91,7 @@ try {
     JSON.parse(
       command(process.execPath, [installed, ...args, "--json"], { cwd: fixture, env: environment })
     );
-  // Seed only while no daemon exists, then close the fixture owner. This lets the
-  // real UI show original expired eligibility without a test clock/runtime API.
+  // Seed an expired snapshot while no daemon exists, then verify startup cleanup removes it.
   const expiredId = "expired" + "0".repeat(14);
   mkdirSync(data, { recursive: true, mode: 0o700 });
   const { openStorage, openDocumentFileStore, createDocumentPublicationCoordinator } = await import(
@@ -107,7 +106,7 @@ try {
   );
   try {
     const oldSource = join(fixture, "expired.html");
-    writeFileSync(oldSource, "<h1>Offline copy</h1>");
+    writeFileSync(oldSource, "<h1>Expired copy</h1>");
     await Effect.runPromise(
       createDocumentPublicationCoordinator({
         metadataStore: metadata,
@@ -116,7 +115,6 @@ try {
         generateId: () => expiredId,
       }).publish(oldSource)
     );
-    metadata.setDocumentPinned(metadata.getDocumentMetadataSnapshot(expiredId), true);
   } finally {
     await files.close();
     metadata.close();
@@ -356,59 +354,16 @@ try {
     body: "{}",
   });
   assert.equal(browserWithNativeSecret.status, 401);
-  await page.getByRole("button", { name: `Unpin ${expiredId}`, exact: true }).waitFor();
-  const artifactsBeforeUnpin = process.env.PLANSPLEASE_BROWSER_ARTIFACT_DIR;
-  if (artifactsBeforeUnpin) {
-    mkdirSync(artifactsBeforeUnpin, { recursive: true });
-    await page.screenshot({
-      path: join(artifactsBeforeUnpin, "manager-pinned.png"),
-      fullPage: true,
-    });
-  }
-  page.once("dialog", (dialog) => {
-    assert.match(dialog.message(), /already expired and may be cleaned promptly/);
-    void dialog.dismiss();
-  });
-  await page.getByRole("button", { name: `Unpin ${expiredId}`, exact: true }).click();
-  assert.equal(execute("list").snapshots.find((row) => row.id === expiredId).pinned, true);
-  page.once("dialog", (dialog) => {
-    assert.match(dialog.message(), /already expired and may be cleaned promptly/);
-    void dialog.accept();
-  });
-  await page.getByRole("button", { name: `Unpin ${expiredId}`, exact: true }).click();
-  await page.getByRole("button", { name: `Pin ${expiredId}`, exact: true }).waitFor();
   assert.equal(
-    execute("list").snapshots.find((row) => row.id === expiredId).expiresAt,
-    1 + 30 * 86400000
+    execute("list").snapshots.some((row) => row.id === expiredId),
+    false,
+    "expired snapshot is cleaned on daemon startup"
   );
-  execute("clean");
-  await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await page
-    .getByRole("button", { name: `Pin ${expiredId}`, exact: true })
-    .waitFor({ state: "hidden" });
-  const beforePin = execute("list").snapshots.find((row) => row.id === published.id);
-  await page.getByRole("button", { name: `Pin ${published.id}`, exact: true }).click();
-  await page.getByText("Pinned · no automatic expiry", { exact: true }).waitFor();
-  const pinned = execute("list").snapshots.find((row) => row.id === published.id);
-  assert.equal(pinned.pinned, true);
-  assert.equal(pinned.expiresAt, null);
-  assert.equal(pinned.lastAccessedAt, beforePin.lastAccessedAt);
-  page.once("dialog", (dialog) => {
-    assert.match(dialog.message(), /Original access-based expiry/);
-    void dialog.dismiss();
-  });
-  await page.getByRole("button", { name: `Unpin ${published.id}`, exact: true }).click();
-  assert.equal(execute("list").snapshots.find((row) => row.id === published.id).pinned, true);
-  page.once("dialog", (dialog) => {
-    assert.match(dialog.message(), /does not renew retention/);
-    void dialog.accept();
-  });
-  await page.getByRole("button", { name: `Unpin ${published.id}`, exact: true }).click();
-  await page.getByRole("button", { name: `Pin ${published.id}`, exact: true }).waitFor();
-  const unpinned = execute("list").snapshots.find((row) => row.id === published.id);
-  assert.equal(unpinned.pinned, false);
-  assert.equal(unpinned.expiresAt, beforePin.expiresAt);
-  assert.equal(unpinned.lastAccessedAt, beforePin.lastAccessedAt);
+  assert.equal(await page.getByRole("button", { name: /^(Pin|Unpin)\b/ }).count(), 0);
+  assert.equal(await page.getByText(/Pinned/).count(), 0);
+  const snapshotRow = execute("list").snapshots.find((row) => row.id === published.id);
+  assert.ok(snapshotRow);
+  assert.equal(snapshotRow.expiresAt, snapshotRow.lastAccessedAt + 30 * 86400000);
   await page.getByRole("button", { name: `Copy link ${published.id}`, exact: true }).click();
   assert.equal(
     await page.evaluate(() => navigator.clipboard.readText()),
@@ -420,9 +375,9 @@ try {
   await popup.locator('body[data-manager-access="blocked"]').waitFor();
   assert.equal(new URL(popup.url()).port, String(port));
   await popup.close();
-  if (artifactsBeforeUnpin) {
+  if (profileArtifacts) {
     await page.keyboard.press("Tab");
-    await page.screenshot({ path: join(artifactsBeforeUnpin, "keyboard-focus.png") });
+    await page.screenshot({ path: join(profileArtifacts, "keyboard-focus.png") });
   }
   const original = Buffer.from(
     "\ufeff<!doctype html><h1>Browser import é</h1>\r\n<script>window.artifactExecuted=true</script>"

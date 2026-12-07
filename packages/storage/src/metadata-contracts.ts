@@ -31,7 +31,6 @@ export type DocumentMetadataSnapshot = Readonly<
   DocumentMetadata & {
     /** Immutable token for conditional cleanup deletion. */
     readonly generation: string;
-    readonly pinned: boolean;
   }
 >;
 
@@ -75,12 +74,6 @@ export class StorageInvariantError extends Data.TaggedError("StorageInvariantErr
 }> {}
 
 export interface MetadataStore {
-  /** Conditional generation mutation; never updates the access clock. */
-  readonly setDocumentPinned: (
-    selection: { id: string; generation: string },
-    pinned: boolean
-  ) => "updated" | "not_found" | "stale";
-  readonly getPinnedStorageUsage: () => { pinnedBytes: number; pinnedCount: number };
   readonly close: () => void;
   readonly insertDocumentMetadata: (metadata: DocumentMetadata) => void;
   readonly getDocumentMetadata: (id: string) => DocumentMetadata | undefined;
@@ -105,14 +98,11 @@ export interface MetadataStore {
   readonly getDocumentAggregate: () => DocumentAggregate;
   readonly getDocumentStorageUsage: () => DocumentStorageUsage;
   readonly deleteDocument: (id: string) => boolean;
-  /** Automatic expiry deletion, fenced against current pins and refreshed access. */
+  /** Automatic expiry deletion, fenced against refreshed access. */
   readonly deleteDocumentIfLastAccessedBefore: (
     candidate: string | DocumentMetadataSnapshot,
     cutoff: number
   ) => DocumentMetadata | undefined;
-  /** Deletes only when fields/generation match. Automatic recovery also refuses current pins. */
-  readonly deleteDocumentIfMatches: (
-    metadata: DocumentMetadataMatch,
-    automatic?: boolean
-  ) => boolean;
+  /** Deletes only when fields and generation match. */
+  readonly deleteDocumentIfMatches: (metadata: DocumentMetadataMatch) => boolean;
 }
