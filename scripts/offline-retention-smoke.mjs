@@ -156,21 +156,6 @@ export async function testInstalledRetention({ root, installed, workspace }) {
     assert.equal(folder.lastAccessedAt, 1);
     assert.equal(folder.generation, selected[0].generation);
     assert.ok(folder.unpinnedExpiresAt < Date.now());
-    const inspection = execute("share", folder.id, "--inspect");
-    assert.equal(inspection.local.pinned, true);
-    assert.equal(inspection.local.expiresAt, null);
-    const share = command("share", folder.id);
-    assert.equal(share.status, 1);
-    const outcome = JSON.parse(share.stdout);
-    assert.equal(outcome.cloud.status, "failed");
-    assert.equal(outcome.local.pinned, true);
-    assert.equal(outcome.local.expiresAt, null);
-    assert.equal(outcome.local.generation, folder.generation);
-    assert.equal(
-      execute("share", folder.id, "--inspect").attempts.length,
-      0,
-      "no credential means no cloud admission or auto-pin"
-    );
     execute("clean");
     assert.equal(execute("usage").documentCount, selected.length);
     assert.deepEqual(await readFile(join(data, "documents", `${folder.id}.html`)), folderBytes);

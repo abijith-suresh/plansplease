@@ -312,6 +312,20 @@ test("unknown options fail with a useful error", () => {
   assert.match(result.stderr, /Usage: plansplease \[global-options\] <command>/);
 });
 
+test("removed share command reports an unknown command", () => {
+  const result = execute("share");
+
+  assert.equal(result.status, 1);
+  assert.equal(result.error, undefined);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /^Unknown command: share\n/);
+
+  const helpResult = execute("help", "share");
+  assert.equal(helpResult.status, 1);
+  assert.equal(helpResult.stdout, "");
+  assert.match(helpResult.stderr, /^Unknown help topic: share\n/);
+});
+
 test("JSON errors stay machine-readable on stderr", () => {
   const result = execute("publish", "--json", "--unknown");
 

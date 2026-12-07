@@ -1,16 +1,11 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
-import {
-  cloudUploadFingerprint,
-  V1_STORAGE_METADATA_BYTES_PER_DOCUMENT,
-  V1_STORAGE_QUOTA_BYTES,
-} from "@plansplease/core";
+import { V1_STORAGE_METADATA_BYTES_PER_DOCUMENT, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Effect, Exit } from "effect";
 import type { DocumentMetadata, MetadataStore } from "../dist/index.js";
 import {
@@ -257,8 +252,6 @@ test("fresh store creates current schema directly and supports reopen", () =>
         "document_generations",
         "documents",
         "documents_last_accessed_at_idx",
-        "share_attempts",
-        "share_scope_idx",
         "snapshot_pins",
       ]);
     } finally {
@@ -268,6 +261,37 @@ test("fresh store creates current schema directly and supports reopen", () =>
     const reopened = Effect.runSync(openStorage(databasePath));
     try {
       assert.equal(reopened.getDocumentMetadata("fresh-doc")?.size, 31);
+    } finally {
+      reopened.close();
+    }
+  }));
+
+test("existing v4 store with leftover share tables opens and ignores them", () =>
+  withTempDirectory("plansplease-storage-legacy-share-", (directory) => {
+    const databasePath = join(directory, "metadata.sqlite");
+    const store = Effect.runSync(openStorage(databasePath));
+    store.close();
+
+    const database = new DatabaseSync(databasePath);
+    try {
+      database.exec(`
+        CREATE TABLE share_attempts (
+          operationKey TEXT PRIMARY KEY NOT NULL,
+          localId TEXT NOT NULL,
+          origin TEXT NOT NULL,
+          accountId TEXT NOT NULL,
+          record TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX share_scope_idx ON share_attempts (localId, origin, accountId);
+      `);
+    } finally {
+      database.close();
+    }
+
+    const reopened = Effect.runSync(openStorage(databasePath));
+    try {
+      reopened.insertDocumentMetadata(metadata("existing-v4-doc", 10, 42, 10));
+      assert.equal(reopened.getDocumentMetadata("existing-v4-doc")?.size, 42);
     } finally {
       reopened.close();
     }
@@ -357,62 +381,6 @@ test("rejects newer and unknown schema versions with the same reset message with
     });
   }
 });
-
-test("persists share attempts across reopen and rejects corrupted identity mismatch", () =>
-  withTempDirectory("plansplease-storage-share-", (directory) => {
-    const databasePath = join(directory, "metadata.sqlite");
-    const id = "a".repeat(21);
-    let storage = Effect.runSync(openStorage(databasePath));
-    const contentSha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-    let attempt: ReturnType<MetadataStore["getShareAttempt"]>;
-    try {
-      storage.insertDocumentMetadata(metadata(id, 1, 0));
-      const generation = storage.getDocumentMetadataSnapshot(id)?.generation;
-      assert.ok(generation);
-      attempt = {
-        version: 1,
-        id,
-        generation,
-        key: randomUUID(),
-        origin: "https://cloud.example",
-        accountId: "a",
-        title: "Snapshot",
-        contentType: "text/html",
-        size: 0,
-        contentSha256,
-        fingerprint: cloudUploadFingerprint("Snapshot", "text/html", 0, contentSha256),
-        createdAt: 1,
-        status: "unknown",
-      };
-      storage.insertShareAttempt(attempt);
-    } finally {
-      storage.close();
-    }
-
-    assert.ok(attempt);
-    storage = Effect.runSync(openStorage(databasePath));
-    try {
-      assert.deepEqual(storage.latestShareAttempt(attempt), attempt);
-      storage.deleteDocument(id);
-      assert.deepEqual(storage.getShareAttempt(attempt.key), attempt);
-    } finally {
-      storage.close();
-    }
-
-    const database = new DatabaseSync(databasePath);
-    try {
-      database.prepare("UPDATE share_attempts SET accountId = ?").run("other");
-    } finally {
-      database.close();
-    }
-
-    storage = Effect.runSync(openStorage(databasePath));
-    try {
-      assert.throws(() => storage.getShareAttempt(attempt.key), /identity mismatch/);
-    } finally {
-      storage.close();
-    }
-  }));
 
 test("metadata cursors use SQLite bytewise order and a rowid watermark", () =>
   withStorage(({ storage }) => {

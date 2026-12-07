@@ -63,8 +63,7 @@ Optional [keyed upload operations](../upload-operations/) bind the authenticated
 account and configured app origin to exact server-hashed bytes and metadata.
 Receipt admission, document commit and failure fencing use the existing backend
 transactions; repeated requests return a durable outcome without replaying bytes.
-Legacy uploads remain unkeyed. Explicit local-first CLI sharing uses daemon-owned immutable bytes and a durable
-local attempt before admission; recovery performs authenticated receipt lookup.
+Legacy uploads remain unkeyed.
 
 The provider adapter owns uploads, read URLs, and deletion. Standalone HTML
 previews download from storage in the browser after the app checks ownership.
@@ -90,4 +89,4 @@ share lifecycle and stop together. Generation-bound pin/unpin uses shared daemon
 operations and SQLite state; automatic cleanup checks current pins at final deletion.
 Pins count toward finite quota and do not renew access clocks. Offline profile discovery and native creation share validated directory operations.
 Browser selection prepares a CLI instruction and cannot launch or mutate another
-profile. No central daemon is introduced; CLI sharing does not expose cloud credentials or mutation to the manager.
+profile. No central daemon is introduced.

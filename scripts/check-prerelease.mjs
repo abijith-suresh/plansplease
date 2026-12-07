@@ -67,7 +67,8 @@ export async function checkInstalledPrerelease(installation, manifest, options =
       build: manifest.build,
     });
     assert.match(execute("--help"), /Usage: plansplease/);
-    assert.match(execute("share", "--help"), /local-id/);
+    assert.match(execute("upload", "--help"), /Upload an HTML file/);
+    assert.equal(command("share").status, 1);
     assert.equal(existsSync(data), false, "Version, help and build identity remain offline");
     const home = join(installation.directory, "node_modules/@abijith-suresh/plansplease");
     assert.match(readFileSync(join(home, "skills/plansplease/SKILL.md"), "utf8"), /plansplease/);
@@ -154,7 +155,6 @@ export async function checkInstalledPrerelease(installation, manifest, options =
         matchingDaemonReuse: true,
         profiles: true,
         retention: true,
-        sharingProtocol: true,
         browser: options.browser === true,
       })}\n`
     );

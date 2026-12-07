@@ -1,4 +1,3 @@
-import type { ShareAttempt, ShareScope } from "./sharing.js";
 import { Data } from "effect";
 
 export type DocumentMetadata = {
@@ -82,14 +81,6 @@ export interface MetadataStore {
     pinned: boolean
   ) => "updated" | "not_found" | "stale";
   readonly getPinnedStorageUsage: () => { pinnedBytes: number; pinnedCount: number };
-  readonly getShareAttempt: (key: string) => ShareAttempt | undefined;
-  readonly latestShareAttempt: (scope: ShareScope) => ShareAttempt | undefined;
-  readonly listShareAttempts: (id: string) => {
-    attempts: readonly ShareAttempt[];
-    hasMore: boolean;
-  };
-  readonly insertShareAttempt: (attempt: ShareAttempt) => void;
-  readonly recordShareReceipt: (key: string, receipt: unknown) => ShareAttempt;
   readonly close: () => void;
   readonly insertDocumentMetadata: (metadata: DocumentMetadata) => void;
   readonly getDocumentMetadata: (id: string) => DocumentMetadata | undefined;
