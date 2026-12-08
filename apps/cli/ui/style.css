@@ -66,18 +66,6 @@ select:focus-visible {
   font-weight: 700;
   text-decoration: none;
 }
-.local-label {
-  color: var(--muted);
-  font-size: 13px;
-}
-.dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #397d57;
-  margin-right: 7px;
-}
 .intro {
   display: flex;
   align-items: center;
@@ -112,7 +100,6 @@ h3 {
   align-items: start;
 }
 .collection,
-.import-panel,
 .storage-panel {
   background: #fff;
   border: 1px solid var(--line);
@@ -207,53 +194,18 @@ aside {
   display: grid;
   gap: 16px;
 }
-.import-panel,
 .storage-panel {
   padding: 20px;
 }
-.import-panel p,
 .storage-panel p {
   font-size: 13px;
   color: var(--muted);
   margin: 10px 0;
   line-height: 1.5;
 }
-.file-picker {
-  display: block;
-  margin: 14px 0;
-}
-.file-picker > span {
-  display: none;
-}
-input[type="file"] {
-  width: 100%;
-  font-size: 13px;
-}
-input[type="file"]::file-selector-button {
-  font: inherit;
-  background: #fff;
-  border: 1px solid #c8c8cd;
-  border-radius: 5px;
-  padding: 8px;
-  margin-right: 8px;
-  cursor: pointer;
-}
-.primary {
-  background: #202024;
-  color: #fff;
-  border-color: #202024;
-  width: 100%;
-  margin-top: 4px;
-}
-.primary:hover:enabled {
-  background: #3b3b40;
-}
 .fine-print {
   font-size: 12px !important;
   color: var(--muted) !important;
-}
-.chosen-file {
-  overflow-wrap: anywhere;
 }
 .storage-total {
   font-size: 20px !important;
@@ -391,9 +343,6 @@ dialog p {
   aside {
     width: 100%;
   }
-  aside {
-    grid-template-columns: 1fr 1fr;
-  }
   .row-actions button,
   .row-actions .button {
     min-height: 44px;
@@ -403,16 +352,12 @@ dialog p {
   }
 }
 @media (max-width: 480px) {
-  aside {
-    grid-template-columns: 1fr;
-  }
   .intro {
     align-items: flex-start;
     flex-direction: column;
     gap: 8px;
   }
   .collection,
-  .import-panel,
   .storage-panel {
     padding: 16px;
   }
@@ -445,8 +390,7 @@ dialog p {
   --control-height: 36px;
 }
 button,
-.button,
-input[type="file"]::file-selector-button {
+.button {
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius);
   min-height: var(--control-height);
@@ -465,7 +409,6 @@ button,
   padding: 8px 12px;
 }
 .collection,
-.import-panel,
 .storage-panel,
 dialog {
   border-radius: var(--panel-radius);
@@ -483,8 +426,7 @@ dialog {
   }
 }
 button,
-.button,
-input[type="file"]::file-selector-button {
+.button {
   font-size: 13px;
   padding: 8px 10px;
 }

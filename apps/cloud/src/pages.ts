@@ -281,43 +281,6 @@ details.local-signup .auth-form {
   background: var(--accent);
   border-radius: 999px;
 }
-.upload-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 1rem;
-}
-.upload-panel {
-  display: grid;
-  gap: 0.75rem;
-  padding: 1.15rem;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-elevated);
-}
-.upload-panel h2 {
-  font-size: 1rem;
-}
-.file-input {
-  width: 100%;
-  padding: 0.55rem 0.7rem;
-  border: 1px dashed var(--border-strong);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-.file-input::file-selector-button {
-  margin-right: 0.7rem;
-  padding: 0.45rem 0.8rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: var(--surface-elevated);
-  color: var(--text-strong);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
 .doc-list {
   display: grid;
   margin: 0;
@@ -619,11 +582,11 @@ export function renderWorkspacePage(
 </header>
 <main class="workspace-main">
   ${alertHtml}
-  <section class="workspace-card" aria-labelledby="upload-heading">
+  <section class="workspace-card" aria-labelledby="documents-heading">
     <div class="workspace-header">
       <div>
         <p class="eyebrow">Cloud workspace</p>
-        <h1 id="upload-heading">Upload a document</h1>
+        <h1 id="documents-heading">Your documents (${options.documents.length})</h1>
       </div>
       <div class="quota-summary">
         <div class="quota-label">
@@ -632,38 +595,6 @@ export function renderWorkspacePage(
         </div>
         <progress class="quota-bar" aria-label="Storage used" max="${ACCOUNT_QUOTA_BYTES}" value="${usedBytes}"></progress>
       </div>
-    </div>
-    <p class="note">Upload one <code>.html</code> file or a folder with a root <code>index.html</code> (8 MiB max per document).</p>
-    <div class="upload-grid">
-      <form class="upload-panel" method="post" action="/documents" enctype="multipart/form-data">
-        <h2>HTML file</h2>
-        <div class="field">
-          <label for="file-title">Title (optional)</label>
-          <input id="file-title" name="title" type="text" maxlength="200" placeholder="Defaults to file name">
-        </div>
-        <div class="field">
-          <label for="upload-file">Choose a file</label>
-          <input id="upload-file" class="file-input" name="files" type="file" accept=".html" required>
-        </div>
-        <button class="button-primary" type="submit">Upload file</button>
-      </form>
-      <form class="upload-panel" method="post" action="/documents" enctype="multipart/form-data">
-        <h2>Folder</h2>
-        <div class="field">
-          <label for="folder-title">Title (optional)</label>
-          <input id="folder-title" name="title" type="text" maxlength="200" placeholder="Defaults to folder name">
-        </div>
-        <div class="field">
-          <label for="upload-folder">Choose a folder</label>
-          <input id="upload-folder" class="file-input" name="files" type="file" webkitdirectory required>
-        </div>
-        <button class="button-secondary" type="submit">Upload folder</button>
-      </form>
-    </div>
-  </section>
-  <section class="workspace-card" aria-labelledby="documents-heading">
-    <div>
-      <h2 id="documents-heading">Your documents (${options.documents.length})</h2>
     </div>
     ${documentsHtml}
   </section>

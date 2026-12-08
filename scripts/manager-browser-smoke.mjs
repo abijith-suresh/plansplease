@@ -124,7 +124,8 @@ try {
     source,
     `<!doctype html><h1>Artifact origin</h1><script>fetch(${JSON.stringify(launch.origin + "/api/status")},{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",credentials:"include"}).then(()=>document.body.dataset.managerAccess="allowed").catch(()=>document.body.dataset.managerAccess="blocked")</script>`
   );
-  const published = execute("publish", source);
+  const extraSource = join(fixture, "extra.html");
+  writeFileSync(extraSource, "<!doctype html><h1>Extra snapshot</h1>");
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
@@ -156,12 +157,36 @@ try {
   }
   const { token } = await (await sessionResponse).json();
   await page.getByRole("heading", { name: "Local snapshots" }).waitFor();
-  await page.getByText(published.id, { exact: true }).waitFor();
   assert.equal(page.url(), launch.origin + "/", "fragment is removed before requests");
   assert.deepEqual(await context.cookies(launch.origin), []);
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   assert.equal(await page.getByText("Profile and session", { exact: true }).count(), 0);
   assert.equal(await page.getByRole("combobox").count(), 0);
+  assert.equal(await page.locator('input[type="file"]').count(), 0);
+  assert.equal(await page.getByRole("heading", { name: "Import HTML" }).count(), 0);
+  assert.equal(await page.getByText("Local manager").count(), 0);
+  assert.ok(await page.getByRole("link", { name: "plansplease", exact: true }).isVisible());
+  await page.getByRole("heading", { name: "No snapshots yet.", exact: true }).waitFor();
+  await page.getByText("plansplease publish ./report.html", { exact: true }).waitFor();
+  assert.equal(
+    (
+      await fetch(`${launch.origin}/api/import`, {
+        method: "POST",
+        headers: {
+          Origin: launch.origin,
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      })
+    ).status,
+    404
+  );
+  const published = execute("publish", source);
+  const extra = execute("publish", extraSource);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByText(published.id, { exact: true }).waitFor();
+  await page.getByText(extra.id, { exact: true }).waitFor();
   if (process.env.PLANSPLEASE_TASTE_INSPECTOR) {
     const inspectorLaunch = execute("ui");
     const inspection = spawnSync(
@@ -221,24 +246,6 @@ try {
     await page.keyboard.press("Tab");
     await page.screenshot({ path: join(captureDir, "keyboard-focus.png") });
   }
-  const original = Buffer.from(
-    "\ufeff<!doctype html><h1>Browser import é</h1>\r\n<script>window.artifactExecuted=true</script>"
-  );
-  await page
-    .getByLabel("Choose HTML file", { exact: true })
-    .setInputFiles({ name: "report.html", mimeType: "text/html", buffer: original });
-  await page.getByRole("button", { name: "Import snapshot", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "Imported" }).waitFor();
-  const imported = execute("list").snapshots.find((row) => row.id !== published.id);
-  assert.ok(imported);
-  const retrieved = spawnSync(process.execPath, [installed, "get", imported.id], {
-    cwd: fixture,
-    env: environment,
-  });
-  assert.equal(retrieved.status, 0, retrieved.stderr?.toString().slice(0, 4096));
-  assert.deepEqual(retrieved.stdout, original);
-  assert.equal(await page.evaluate(() => window.artifactExecuted), undefined);
-  assert.equal((await fetch(`${launch.origin}/${imported.id}`)).status, 404);
   const artifacts = process.env.PLANSPLEASE_BROWSER_ARTIFACT_DIR;
   if (artifacts) {
     mkdirSync(artifacts, { recursive: true });
@@ -270,7 +277,7 @@ try {
         window.scrollTo(0, 0);
       });
       await page.waitForFunction(() => scrollY === 0);
-      assert.ok(await page.getByRole("link", { name: "plansplease local manager" }).isVisible());
+      assert.ok(await page.getByRole("link", { name: "plansplease", exact: true }).isVisible());
       await page.screenshot({ path: join(artifacts, `inventory-${width}-viewport.png`) });
       await page.screenshot({
         path: join(artifacts, `inventory-${width}-full.png`),
@@ -282,7 +289,7 @@ try {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.screenshot({ path: join(artifacts, "inventory-desktop-scrolled.png") });
   }
-  await page.getByRole("button", { name: `Delete ${imported.id}`, exact: true }).click();
+  await page.getByRole("button", { name: `Delete ${extra.id}`, exact: true }).click();
   await page.getByRole("dialog").waitFor();
   if (artifacts) {
     await page.screenshot({ path: join(artifacts, "delete-dialog.png") });
@@ -333,7 +340,7 @@ try {
   assert.deepEqual(failures, []);
   await context.close();
   process.stdout.write(
-    "Installed manager browser smoke passed: session isolation, exact-byte import, open/copy/delete, hostile preview boundary, mobile layout, logout, and both-listener shutdown.\n"
+    "Installed manager browser smoke passed: session isolation, list/open/copy/delete, hostile preview boundary, mobile layout, logout, and both-listener shutdown.\n"
   );
 } finally {
   await browser?.close();

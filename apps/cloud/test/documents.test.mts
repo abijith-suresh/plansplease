@@ -9,6 +9,7 @@ import {
   createDocument,
   DOCUMENT_MAX_BYTES,
   DocumentQuotaExceededError,
+  DocumentValidationError,
   getOwnerUsedBytes,
 } from "../src/documents.ts";
 import { migrate } from "../src/migrate.ts";
@@ -19,25 +20,7 @@ const databaseUrl = TEST_DATABASE_URL || DATABASE_URL;
 const origin = "http://localhost:3001";
 const config = loadCloudAppConfig({ ALLOW_EMAIL_PASSWORD: "true", BETTER_AUTH_URL: origin });
 const html = "<h1>Private notes</h1>";
-
-function uploadForm(...files: [path: string, contents: string][]) {
-  const form = new FormData();
-  for (const [path, contents] of files) form.append("files", new Blob([contents]), path);
-  return form;
-}
-
-async function multipartRequest(form: FormData) {
-  const encoded = new Response(form);
-  const body = await encoded.arrayBuffer();
-  return {
-    body,
-    headers: {
-      "content-type": encoded.headers.get("content-type") ?? "",
-      "content-length": String(body.byteLength),
-      origin,
-    },
-  };
-}
+const encoder = new TextEncoder();
 
 function assertPreviewHeaders(response: Response) {
   const policy = response.headers.get("content-security-policy");
@@ -99,24 +82,32 @@ if (!databaseUrl) {
         return { cookie, id: user.id };
       }
 
-      async function upload(cookie: string, form: FormData) {
-        const { body, headers } = await multipartRequest(form);
-        return app.request(`${origin}/documents`, {
-          method: "POST",
-          headers: { ...headers, cookie },
-          body,
+      async function createHtmlDocument(userId: string, title: string, content = html) {
+        return createDocument(sql, {
+          userId,
+          title,
+          kind: "file",
+          files: [{ relativePath: "index.html", bytes: encoder.encode(content) }],
         });
       }
 
-      async function findDocument(title: string) {
-        const [document] = await sql<
-          { id: string }[]
-        >`select id from documents where title = ${title}`;
-        assert.ok(document);
-        return document.id;
+      async function createFolderDocument(
+        userId: string,
+        title: string,
+        files: readonly (readonly [relativePath: string, contents: string])[]
+      ) {
+        return createDocument(sql, {
+          userId,
+          title,
+          kind: "folder",
+          files: files.map(([relativePath, contents]) => ({
+            relativePath,
+            bytes: encoder.encode(contents),
+          })),
+        });
       }
 
-      return { sql, app, signUp, upload, findDocument };
+      return { sql, app, signUp, createHtmlDocument, createFolderDocument };
     }
 
     async function seedUsage(sql: Sql, owner: string, bytes: number) {
@@ -129,16 +120,17 @@ if (!databaseUrl) {
       `;
     }
 
-    it("uploads, lists and serves a private HTML file", async (test) => {
-      const { app, signUp, upload, findDocument } = await setup(test);
+    it("lists and serves a private HTML file without offering browser upload", async (test) => {
+      const { app, signUp, createHtmlDocument } = await setup(test);
       const owner = await signUp("owner");
       const other = await signUp("other");
-      const form = uploadForm(["notes.html", html]);
-      form.set("title", "<Private notes>");
-      const uploaded = await upload(owner.cookie, form);
-      assert.equal(uploaded.status, 303);
-      assert.equal(uploaded.headers.get("location"), "/");
-      const id = await findDocument("<Private notes>");
+      const { id } = await createHtmlDocument(owner.id, "<Private notes>");
+
+      const uploadRoute = await app.request(`${origin}/documents`, {
+        method: "POST",
+        headers: { origin, cookie: owner.cookie },
+      });
+      assert.equal(uploadRoute.status, 404);
 
       const workspace = await app.request(`${origin}/workspace`, {
         headers: { cookie: owner.cookie },
@@ -148,6 +140,9 @@ if (!databaseUrl) {
       assert.match(page, new RegExp(`${Buffer.byteLength(html)} B of 500 MB`));
       assert.match(page, /<time datetime="/);
       assert.ok(page.includes(`href="/d/${id}/"`));
+      assert.doesNotMatch(page, /action="\/documents"/);
+      assert.doesNotMatch(page, /type="file"/);
+      assert.doesNotMatch(page, /Upload a document/);
       const otherWorkspace = await app.request(`${origin}/workspace`, {
         headers: { cookie: other.cookie },
       });
@@ -168,17 +163,15 @@ if (!databaseUrl) {
       }
     });
 
-    it("serves nested folder assets and rejects unsafe paths and invalid uploads", async (test) => {
-      const { sql, app, signUp, upload, findDocument } = await setup(test);
+    it("serves nested folder assets and rejects unsafe paths and invalid creates", async (test) => {
+      const { sql, app, signUp, createFolderDocument } = await setup(test);
       const owner = await signUp("folder-owner");
       const css = "h1 { color: green }";
       const index = '<link rel="stylesheet" href="assets/site%20style.css"><h1>Folder</h1>';
-      const uploaded = await upload(
-        owner.cookie,
-        uploadForm(["meeting/index.html", index], ["meeting/assets/site style.css", css])
-      );
-      assert.equal(uploaded.status, 303);
-      const id = await findDocument("meeting");
+      const { id } = await createFolderDocument(owner.id, "meeting", [
+        ["index.html", index],
+        ["assets/site style.css", css],
+      ]);
 
       const root = await previewLocation(app, owner.cookie, id);
       const asset = `${root}assets/site%20style.css`;
@@ -219,13 +212,18 @@ if (!databaseUrl) {
         assert.equal(status, 404, suffix);
       }
 
-      for (const form of [
-        uploadForm(["unsafe/../index.html", html]),
-        uploadForm(["nested/child/index.html", html]),
-        uploadForm(["duplicate/index.html", html], ["duplicate/index.html", html]),
-        uploadForm(["not-html.txt", html]),
+      for (const invalidFiles of [
+        [["unsafe/../index.html", html]] as const,
+        [["child/index.html", html]] as const,
+        [
+          ["index.html", html],
+          ["index.html", html],
+        ] as const,
       ]) {
-        assert.equal((await upload(owner.cookie, form)).status, 400);
+        await assert.rejects(
+          createFolderDocument(owner.id, "invalid", invalidFiles),
+          DocumentValidationError
+        );
       }
       const [{ count } = { count: 0 }] = await sql<
         { count: number }[]
@@ -242,16 +240,13 @@ if (!databaseUrl) {
     });
 
     it("binds signed previews to one document and rejects expired or tampered tokens", async (test) => {
-      const { app, signUp, upload, findDocument } = await setup(test);
+      const { app, signUp, createHtmlDocument, createFolderDocument } = await setup(test);
       const owner = await signUp("token-owner");
-      assert.equal((await upload(owner.cookie, uploadForm(["a.html", html]))).status, 303);
-      assert.equal(
-        (await upload(owner.cookie, uploadForm(["b/index.html", html], ["b/private.css", "b {}"])))
-          .status,
-        303
-      );
-      const a = await findDocument("a.html");
-      const b = await findDocument("b");
+      const { id: a } = await createHtmlDocument(owner.id, "a.html");
+      const { id: b } = await createFolderDocument(owner.id, "b", [
+        ["index.html", html],
+        ["private.css", "b {}"],
+      ]);
       const before = Math.floor(Date.now() / 1000);
       const location = await previewLocation(app, owner.cookie, a);
       const token = location.slice(3, -1);
@@ -288,55 +283,14 @@ if (!databaseUrl) {
       assertPreviewHeaders(deletedPreview);
     });
 
-    it("refuses missing length, large requests and requests over quota before reading the body", async (test) => {
-      const { app, sql, signUp } = await setup(test);
-      const owner = await signUp("quota-owner");
-      await seedUsage(sql, owner.id, ACCOUNT_QUOTA_BYTES - 500);
-      for (const [length, expectedStatus, error] of [
-        [undefined, 411, /requires Content-Length/],
-        [DOCUMENT_MAX_BYTES + 1, 413, /8 MiB/],
-        [501, 413, /500 MB account storage quota/],
-      ] as const) {
-        let pulls = 0;
-        const body = new ReadableStream<Uint8Array>(
-          {
-            pull(controller) {
-              pulls++;
-              controller.error(new Error("The refused upload reached its body"));
-            },
-          },
-          { highWaterMark: 0 }
-        );
-        const headers = new Headers({
-          origin,
-          cookie: owner.cookie,
-          "content-type": "multipart/form-data; boundary=refused",
-        });
-        if (length !== undefined) headers.set("content-length", String(length));
-        const request = new Request(`${origin}/documents`, {
-          method: "POST",
-          headers,
-          body,
-          duplex: "half",
-        });
-        const response = await app.fetch(request);
-        assert.equal(response.status, expectedStatus);
-        assert.match(await response.text(), error);
-        assert.equal(pulls, 0);
-        assert.equal(request.bodyUsed, false);
-      }
-    });
-
     it("deletes only the owner's document and immediately makes its bytes available", async (test) => {
-      const { app, sql, signUp, upload, findDocument } = await setup(test);
+      const { app, sql, signUp, createHtmlDocument } = await setup(test);
       const owner = await signUp("delete-owner");
       const other = await signUp("delete-other");
       const before = "x".repeat(1024);
-      assert.equal((await upload(owner.cookie, uploadForm(["delete.html", before]))).status, 303);
-      const id = await findDocument("delete.html");
+      const { id } = await createHtmlDocument(owner.id, "delete.html", before);
       await seedUsage(sql, owner.id, ACCOUNT_QUOTA_BYTES - before.length);
-      const next = uploadForm(["new.html", html]);
-      assert.equal((await upload(owner.cookie, next)).status, 413);
+      await assert.rejects(createHtmlDocument(owner.id, "new.html"), DocumentQuotaExceededError);
 
       const path = `${origin}/documents/${id}/delete`;
       const remove = (cookie: string, postOrigin = origin) =>
@@ -346,7 +300,7 @@ if (!databaseUrl) {
       assert.equal((await remove(owner.cookie)).status, 303);
       assert.equal((await sql`select 1 from document_files where document_id = ${id}`).length, 0);
       assert.equal(await getOwnerUsedBytes(sql, owner.id), ACCOUNT_QUOTA_BYTES - before.length);
-      assert.equal((await upload(owner.cookie, next)).status, 303);
+      await createHtmlDocument(owner.id, "new.html");
       assert.equal(
         await getOwnerUsedBytes(sql, owner.id),
         ACCOUNT_QUOTA_BYTES - before.length + html.length

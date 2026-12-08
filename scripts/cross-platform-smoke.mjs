@@ -301,39 +301,34 @@ const runSmoke = async () => {
       ).status,
       403
     );
-    const importedBytes = Buffer.from("\ufeff<h1>installed browser import é</h1>\r\n");
-    const importResponse = await fetch(`${manager.origin}/api/import`, {
-      method: "POST",
-      headers: {
-        ...managerHeaders,
-        "Content-Type": "application/octet-stream",
-        "x-plansplease-filename": "installed.html",
-      },
-      body: importedBytes,
-    });
-    assert.equal(importResponse.status, 201);
-    const imported = await importResponse.json();
-    assert.equal((await fetch(`${manager.origin}/${imported.id}`)).status, 404);
-    const importedRead = execute(["get", imported.id]);
-    assertSuccessful(importedRead, "packed CLI retrieves exact manager import bytes");
-    assert.deepEqual(importedRead.stdout, importedBytes);
+    assert.equal(
+      (
+        await fetch(`${manager.origin}/api/import`, {
+          method: "POST",
+          headers: managerHeaders,
+          body: "{}",
+        })
+      ).status,
+      404
+    );
     const inventoryResponse = await fetch(`${manager.origin}/api/list`, {
       method: "POST",
       headers: managerHeaders,
       body: "{}",
     });
-    const selectedImport = (await inventoryResponse.json()).snapshots.find(
-      (row) => row.id === imported.id
-    );
-    const removeImported = await fetch(`${manager.origin}/api/delete`, {
+    assert.equal(inventoryResponse.status, 200);
+    const inventory = await inventoryResponse.json();
+    assert.equal(inventory.snapshots.length, 2);
+    const selectedFromManager = inventory.snapshots[0];
+    const removeSelected = await fetch(`${manager.origin}/api/delete`, {
       method: "POST",
       headers: managerHeaders,
-      body: JSON.stringify({ id: selectedImport.id }),
+      body: JSON.stringify({ id: selectedFromManager.id }),
     });
-    assert.equal((await removeImported.json()).status, "deleted");
-    assert.equal(execute(["get", imported.id]).status, 1);
+    assert.equal((await removeSelected.json()).status, "deleted");
+    assert.equal(execute(["get", selectedFromManager.id]).status, 1);
 
-    // An authenticated browser can disappear midway through an upload. Native
+    // An authenticated browser can disappear midway through a request. Native
     // stop must cancel that request and close both listeners before storage closes.
     const managerPort = Number(new URL(manager.origin).port);
     const interrupted = createConnection({ host: "127.0.0.1", port: managerPort });
@@ -343,7 +338,7 @@ const runSmoke = async () => {
       interrupted.once("error", reject);
     });
     interrupted.write(
-      `POST /api/import HTTP/1.1\r\nHost: 127.0.0.1:${managerPort}\r\nOrigin: ${manager.origin}\r\nAuthorization: Bearer ${session.token}\r\nContent-Type: application/octet-stream\r\nx-plansplease-filename: interrupted.html\r\nContent-Length: 10485760\r\n\r\n<`
+      `POST /api/list HTTP/1.1\r\nHost: 127.0.0.1:${managerPort}\r\nOrigin: ${manager.origin}\r\nAuthorization: Bearer ${session.token}\r\nContent-Type: application/json\r\nContent-Length: 2048\r\n\r\n{`
     );
     const stopped = execute(["stop"]);
     interrupted.destroy();

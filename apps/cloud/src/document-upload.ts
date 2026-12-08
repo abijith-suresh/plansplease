@@ -11,17 +11,13 @@ import {
   ACCOUNT_QUOTA_BYTES,
   type CreateDocumentInput,
   DOCUMENT_MAX_BYTES,
-  DOCUMENT_MAX_FILES,
   DOCUMENT_MAX_TITLE_LENGTH,
   DocumentQuotaExceededError,
   DocumentSizeLimitError,
   DocumentValidationError,
   getOwnerUsedBytes,
-  normalizeDocumentTitle,
-  validateRelativePath,
 } from "./documents.ts";
 
-const BROWSER_MAX_PATH_BYTES = 512;
 const CLI_MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
 export async function checkUploadQuota(sql: Sql, userId: string, bytes: number) {
@@ -104,59 +100,6 @@ export async function readUploadForm(request: Request, length: number): Promise<
   } catch {
     throw new DocumentValidationError("The multipart upload could not be read.");
   }
-}
-
-export async function prepareDocumentUpload(
-  userId: string,
-  form: FormData
-): Promise<CreateDocumentInput> {
-  const uploads = form.getAll("files");
-  const first = uploads[0];
-  if (!(first instanceof File) || first.name === "") {
-    throw new DocumentValidationError("Choose an HTML file or folder to upload.");
-  }
-  if (uploads.length > DOCUMENT_MAX_FILES) {
-    throw new DocumentValidationError(`Folders may contain at most ${DOCUMENT_MAX_FILES} files.`);
-  }
-
-  const firstPath = validateRelativePath(first.name, BROWSER_MAX_PATH_BYTES);
-  const slash = firstPath.indexOf("/");
-  const kind = slash === -1 ? "file" : "folder";
-  const folderPrefix = firstPath.slice(0, slash + 1);
-  if (kind === "file" && (uploads.length !== 1 || !/\.html$/i.test(firstPath))) {
-    throw new DocumentValidationError("Choose a single .html file.");
-  }
-
-  const selected: { file: File; relativePath: string }[] = [];
-  let totalSize = 0;
-  for (const file of uploads) {
-    if (!(file instanceof File) || !file.name.startsWith(folderPrefix)) {
-      throw new DocumentValidationError("Choose files from one folder.");
-    }
-    const path = validateRelativePath(file.name, BROWSER_MAX_PATH_BYTES);
-    const relativePath = kind === "file" ? "index.html" : path.slice(folderPrefix.length);
-    totalSize += file.size;
-    if (totalSize > DOCUMENT_MAX_BYTES) {
-      throw new DocumentSizeLimitError();
-    }
-    selected.push({ file, relativePath });
-  }
-
-  const title = form.get("title");
-  return {
-    userId,
-    title: normalizeDocumentTitle(
-      typeof title === "string" ? title : "",
-      folderPrefix.slice(0, -1) || firstPath
-    ),
-    kind,
-    files: await Promise.all(
-      selected.map(async ({ file, relativePath }) => ({
-        relativePath,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      }))
-    ),
-  };
 }
 
 export async function readCliUpload(

@@ -132,13 +132,8 @@ daemon. Wait for code expiry, sign out of another session, or restart the daemon
 if a limit is reached.
 
 Use the shelf to list snapshots, open them on their preview origin, copy links,
-delete a local snapshot by ID, inspect quota/retention, and
-import one `.html` or `.htm` file up to 10 MiB. Import keeps the exact bytes and
-uses the existing publication and quota operations. It cannot read an absolute
-browser-supplied path, import a folder bundle, or execute artifact HTML on the
-manager origin. Temporary source files are removed after each import attempt.
-If an import response is lost, refresh inventory before selecting the file
-again. Do not assume a failed response means publication did not commit.
+delete a local snapshot by ID, and inspect quota/retention. Publish new snapshots
+with `plansplease publish` from your terminal.
 
 Inventory is paged at 50 rows and does not extend retention. Preview reads can
 extend the fixed 30-day last-access period. The 1 GiB quota counts the plain sum

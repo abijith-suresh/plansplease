@@ -6,7 +6,6 @@ import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { Effect } from "effect";
-import { BUNDLE_MAGIC_BYTES } from "@plansplease/core";
 import {
   openStorage,
   openDocumentFileStore,
@@ -237,65 +236,26 @@ test("strict Host, Origin and method checks apply before session exchange and al
     assert.equal((await fetch(`${origin}/?code=secret`)).status, 403);
   }));
 
-test("bounded HTML import uses exact immutable publication bytes, remains off the manager origin, and shares deletion", () =>
-  fixture(async ({ origin, token, api, publication }) => {
+test("manager lists and deletes published snapshots and rejects /api/import", () =>
+  fixture(async ({ directory, origin, api, publication }) => {
+    const source = join(directory, "report.html");
     const original = Buffer.from(
       "\ufeff<!doctype html><h1>é\r\n</h1><script>parent.untrusted=true</script>"
     );
-    const upload = await fetch(`${origin}/api/import`, {
-      method: "POST",
-      headers: {
-        Origin: origin,
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/octet-stream",
-        "x-plansplease-filename": "report.html",
-      },
-      body: original,
-    });
-    assert.equal(upload.status, 201);
-    const published = (await upload.json()) as {
-      id: Parameters<typeof publication.readPublishedDocument>[0];
-      url: string;
-    };
-    assert.ok(published.url.startsWith("http://127.0.0.1:4777/"));
+    await writeFile(source, original);
+    const published = await Effect.runPromise(publication.publish(source));
     const stream = await Effect.runPromise(publication.readPublishedDocument(published.id));
     assert.deepEqual(Buffer.concat(await stream.toArray()), original);
     const previewAtManager = await fetch(`${origin}/${published.id}`);
     assert.equal(previewAtManager.status, 404);
-    assert.equal(
-      (
-        await fetch(`${origin}/api/import`, {
-          method: "POST",
-          headers: {
-            Origin: origin,
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/octet-stream",
-            "x-plansplease-filename": "..%2Foutside.html",
-          },
-          body: original,
-        })
-      ).status,
-      400
-    );
-    assert.equal(
-      (
-        await fetch(`${origin}/api/import`, {
-          method: "POST",
-          headers: {
-            Origin: origin,
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/octet-stream",
-            "x-plansplease-filename": "bundle.html",
-          },
-          body: Buffer.from(BUNDLE_MAGIC_BYTES),
-        })
-      ).status,
-      400
-    );
+    assert.equal((await api("import")).status, 404);
+
     const listed = await api("list");
+    assert.equal(listed.status, 200);
     const page = (await listed.json()) as { snapshots: { id: string }[] };
     assert.equal(page.snapshots.length, 1);
     const selected = page.snapshots[0]!;
+    assert.equal(selected.id, published.id);
     assert.equal((await api("delete", { id: selected.id, generation: "x" })).status, 400);
     assert.equal((await api("delete", { id: selected.id, sourcePath: "/outside" })).status, 400);
     const result = await api("delete", { id: selected.id });
@@ -314,19 +274,8 @@ test("manager bounds launch/session counts and malformed requests", () =>
     assert.equal((await api("usage", { unknown: true })).status, 400);
   }));
 
-test("manager enforces raw and JSON request byte limits before publication", () =>
-  fixture(async ({ origin, token, api }) => {
-    const response = await fetch(`${origin}/api/import`, {
-      method: "POST",
-      headers: {
-        Origin: origin,
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/octet-stream",
-        "x-plansplease-filename": "large.html",
-      },
-      body: Buffer.alloc(10 * 1024 * 1024 + 1, 60),
-    });
-    assert.equal(response.status, 400);
+test("manager enforces JSON request byte limits", () =>
+  fixture(async ({ api }) => {
     assert.equal((await api("list", { after: "x".repeat(5000) })).status, 400);
     assert.equal(((await (await api("usage")).json()) as { bytes: number }).bytes, 0);
   }));
