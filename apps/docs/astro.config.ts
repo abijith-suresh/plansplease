@@ -35,20 +35,43 @@ export default defineConfig({
       customCss: ["./src/styles/docs.css"],
       tableOfContents: false,
       expressiveCode: {
-        themes: ["starlight-dark"],
+        themes: ["github-dark-default", "github-light-default"],
         useDarkModeMediaQuery: false,
         styleOverrides: {
-          borderColor: "rgba(255, 255, 255, 0.08)",
+          borderRadius: "4px",
+          borderColor: "var(--pp-border)",
+          codeFontFamily: "var(--pp-font-mono)",
+          uiFontFamily: "var(--pp-font-sans)",
           frames: {
-            editorBackground: "#121214",
-            terminalBackground: "#121214",
-            inlineButtonForeground: "#d9d9dc",
+            editorBackground: "var(--pp-surface)",
+            terminalBackground: "var(--pp-surface)",
+            editorActiveTabBackground: "var(--pp-surface)",
+            editorTabBarBackground: "var(--pp-surface-raised)",
+            editorTabBarBorderBottomColor: "var(--pp-border)",
+            terminalTitlebarBackground: "var(--pp-surface-raised)",
+            terminalTitlebarForeground: "var(--pp-text-muted)",
+            terminalTitlebarBorderBottomColor: "var(--pp-border)",
+            inlineButtonForeground: "var(--pp-text)",
+            inlineButtonBackground: "var(--pp-surface-raised)",
+            inlineButtonBorder: "var(--pp-border)",
             frameBoxShadowCssValue: "none",
+            shadowColor: "transparent",
           },
         },
       },
       head: [
-        { tag: "meta", attrs: { name: "theme-color", content: "#0c0c0e" } },
+        {
+          tag: "meta",
+          attrs: {
+            name: "theme-color",
+            content: "#f5f8fa",
+            media: "(prefers-color-scheme: light)",
+          },
+        },
+        {
+          tag: "meta",
+          attrs: { name: "theme-color", content: "#0a1219", media: "(prefers-color-scheme: dark)" },
+        },
         {
           tag: "link",
           attrs: {
@@ -96,9 +119,6 @@ export default defineConfig({
       ],
       components: {
         Header: "./src/components/Header.astro",
-        ThemeProvider: "./src/components/DarkTheme.astro",
-        ThemeSelect: "./src/components/Empty.astro",
-        MobileMenuFooter: "./src/components/Empty.astro",
       },
       editLink: { baseUrl: "https://github.com/abijith-suresh/plansplease/edit/main/apps/docs/" },
       sidebar: [
