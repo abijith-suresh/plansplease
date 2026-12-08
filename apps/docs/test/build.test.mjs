@@ -69,6 +69,16 @@ test("production root and prefixed builds contain complete navigation, search, a
         JSON.parse(readFileSync(join(output, "docs-runtime.json"), "utf8")).basePath,
         base
       );
+      const css = files(join(output, "_astro"))
+        .filter((file) => file.endsWith(".css"))
+        .map((file) => readFileSync(file, "utf8"))
+        .join("\n");
+      assert.ok(css.includes("--pp-bg"), "build includes Blueprint design tokens");
+      assert.ok(css.includes("Onest"), "build includes Onest font");
+      assert.ok(css.includes("JetBrains Mono"), "build includes JetBrains Mono font");
+      assert.ok(!css.includes("Schibsted Grotesk"), "no legacy docs display font");
+      assert.ok(!css.includes("Instrument Sans"), "no legacy docs body font");
+      assert.ok(!css.includes("Fragment Mono"), "no legacy docs mono font");
       for (const file of files(output).filter((path) => path.endsWith(".html"))) {
         const route = relative(output, file)
           .replace(/\\/g, "/")
@@ -83,10 +93,10 @@ test("production root and prefixed builds contain complete navigation, search, a
         assert.ok(html.includes(`href="${base}apple-touch-icon.png?v=2"`));
         assert.ok(html.includes("<site-search"), `search UI on ${route}`);
         assert.ok(
-          html.includes('dataset["theme"] = "dark"'),
-          `dark theme before paint on ${route}`
+          html.includes("StarlightThemeProvider"),
+          `theme provider before paint on ${route}`
         );
-        assert.ok(!html.includes("<starlight-theme-select"), `no theme picker on ${route}`);
+        assert.ok(html.includes("<starlight-theme-select"), `theme picker on ${route}`);
         assert.ok(!html.includes("<starlight-toc"), `no permanent contents column on ${route}`);
         if (!file.endsWith("404.html"))
           assert.ok(html.includes(`href="${docsUrl}${route}"`), `canonical ${route}`);

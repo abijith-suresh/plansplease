@@ -16,7 +16,7 @@ const allowedDependencies = new Map([
   ["@plansplease/app", ["@plansplease/core"]],
   ["@plansplease/cloud", ["@plansplease/core"]],
   ["@plansplease/site", []],
-  ["@plansplease/docs", []],
+  ["@plansplease/docs", ["@plansplease/design"]],
 ]);
 const dependencyFields = [
   "dependencies",
