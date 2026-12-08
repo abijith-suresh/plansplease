@@ -4,6 +4,13 @@ import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
 import type { Sql } from "postgres";
 import { type CloudSession, createCloudAuth } from "./auth.ts";
+import {
+  cliTokenHash,
+  issueCliCredential,
+  parseCliAuthorization,
+  revokeCliCredential,
+} from "./cli-credentials.ts";
+import { createCliDocumentRoutes } from "./cli-documents.ts";
 import { type CloudAppConfig, loadCloudAppConfig } from "./config.ts";
 import {
   derivePreviewSigningKey,
@@ -12,20 +19,18 @@ import {
   previewNotFound,
   serveDocumentPreview,
 } from "./document-preview.ts";
-import { prepareDocumentUpload, readUploadForm } from "./document-upload.ts";
+import { checkUploadQuota, prepareDocumentUpload, readUploadForm } from "./document-upload.ts";
 import {
-  ACCOUNT_QUOTA_BYTES,
   createDocument,
   deleteDocument,
   DOCUMENT_MAX_BYTES,
   DocumentQuotaExceededError,
   DocumentSizeLimitError,
   DocumentValidationError,
-  getOwnerUsedBytes,
   listDocuments,
 } from "./documents.ts";
 import { migrate } from "./migrate.ts";
-import { renderSignInPage, renderWorkspacePage } from "./pages.ts";
+import { renderCliAuthorizationPage, renderSignInPage, renderWorkspacePage } from "./pages.ts";
 
 const PAGE_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -153,9 +158,7 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
       const length = Number(rawLength);
       // The multipart request includes the file bytes plus its envelope.
       if (length > DOCUMENT_MAX_BYTES) throw new DocumentSizeLimitError();
-      if ((await getOwnerUsedBytes(sql, session.user.id)) + length > ACCOUNT_QUOTA_BYTES) {
-        throw new DocumentQuotaExceededError();
-      }
+      await checkUploadQuota(sql, session.user.id, length);
 
       const form = await readUploadForm(request, length);
       await createDocument(sql, await prepareDocumentUpload(session.user.id, form));
@@ -185,6 +188,62 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
 
   app.get("/d/*", (context) => openDocumentPreview(sql, auth, previewSigningKey, context.req.raw));
   app.get("/p/*", (context) => serveDocumentPreview(sql, previewSigningKey, context.req.raw));
+  app.get("/api/documents/:id", (context) =>
+    openDocumentPreview(sql, auth, previewSigningKey, context.req.raw)
+  );
+  app.route("/api/documents", createCliDocumentRoutes(sql));
+
+  app.delete("/api/cli/session", async (context) => {
+    context.header("Cache-Control", "private, no-store");
+    const hash = cliTokenHash(context.req.raw);
+    if (!hash) return context.json({ error: "CLI credential required" }, 401);
+    await revokeCliCredential(sql, hash);
+    return context.body(null, 204);
+  });
+
+  app.get("/cli/authorize", async (context) => {
+    const authorization = parseCliAuthorization(new URL(context.req.url));
+    if (!authorization) return context.text("Invalid CLI authorization request", 400);
+
+    const session = await auth.api.getSession({ headers: context.req.raw.headers });
+    if (!session?.session.signedInWithGitHub) {
+      const query = new URLSearchParams({ returnTo: authorization.path });
+      return redirectResponse(`/auth/login?${query}`);
+    }
+
+    const response = htmlResponse(renderCliAuthorizationPage(session.user, authorization.path));
+    // Allow the form's redirect to the validated loopback callback in browsers that check it.
+    response.headers.set(
+      "content-security-policy",
+      PAGE_CSP.replace("form-action 'self'", `form-action 'self' ${authorization.callback.origin}`)
+    );
+    response.headers.set("referrer-policy", "same-origin");
+    return response;
+  });
+
+  app.post("/cli/authorize", async (context) => {
+    const request = context.req.raw;
+    const authorization = parseCliAuthorization(new URL(request.url));
+    if (!authorization) return context.text("Invalid CLI authorization request", 400);
+    if (
+      request.headers.get("origin") !== trustedOrigin ||
+      !isTrustedSameOriginPost(request, trustedOrigin)
+    ) {
+      return context.text("Cross-origin request blocked", 403);
+    }
+
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session?.session.signedInWithGitHub) return context.text("GitHub sign-in required", 401);
+
+    const token = await issueCliCredential(sql, session.user.id);
+    authorization.callback.hash = new URLSearchParams({
+      state: authorization.state,
+      token,
+    }).toString();
+    const response = redirectResponse(authorization.callback.href, 303);
+    response.headers.set("referrer-policy", "no-referrer");
+    return response;
+  });
 
   app.get("/sign-in", async (context) => {
     const session = await auth.api.getSession({ headers: context.req.raw.headers });
@@ -202,7 +261,7 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     );
   });
 
-  app.get("/auth/github", async (context) => {
+  async function startGitHubSignIn(headers: Headers, callbackURL: string) {
     if (!config.github) {
       return htmlResponse(
         renderSignInPage({
@@ -215,10 +274,10 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     }
 
     const authResponse = await auth.api.signInSocial({
-      headers: context.req.raw.headers,
+      headers,
       body: {
         provider: "github",
-        callbackURL: "/",
+        callbackURL,
       },
       asResponse: true,
     });
@@ -234,6 +293,18 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
       );
     }
     return redirectResponse(location, 302, authResponse.headers.getSetCookie());
+  }
+
+  app.get("/auth/github", (context) => startGitHubSignIn(context.req.raw.headers, "/"));
+
+  app.get("/auth/login", (context) => {
+    const returnTo = context.req.query("returnTo");
+    if (returnTo === undefined) return startGitHubSignIn(context.req.raw.headers, "/");
+
+    const returnUrl = URL.parse(returnTo, trustedOrigin);
+    const authorization = returnUrl?.origin === trustedOrigin && parseCliAuthorization(returnUrl);
+    if (!authorization) return context.text("Invalid CLI sign-in return URL", 400);
+    return startGitHubSignIn(context.req.raw.headers, authorization.path);
   });
 
   app.post("/auth/sign-in", async (context) => {

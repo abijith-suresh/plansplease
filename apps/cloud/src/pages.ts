@@ -500,6 +500,22 @@ export function renderSignInPage(options: SignInPageOptions): string {
   );
 }
 
+export function renderCliAuthorizationPage(user: CloudSession["user"], path: string): string {
+  return documentShell(
+    "Authorize CLI | plansplease",
+    `<main class="sign-in-page">
+  <div class="sign-in-card">
+    <h1>Authorize this computer</h1>
+    <p>The plansplease CLI is requesting permission to upload, list, and delete documents as ${escapeHtml(user.name || user.email)}.</p>
+    <form class="auth-form" method="post" action="${escapeHtml(path)}">
+      <button class="button-primary" type="submit">Authorize local CLI</button>
+      <a href="/">Cancel</a>
+    </form>
+  </div>
+</main>`
+  );
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1000) return `${bytes} B`;
   if (bytes < 1_000_000) return `${(bytes / 1000).toFixed(1)} KB`;

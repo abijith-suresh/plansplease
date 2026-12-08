@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { V1_MAX_BUNDLE_FILES, V1_MAX_BUNDLE_PATH_BYTES } from "@plansplease/core";
+import { cloudDocumentMaxBytes, cloudDocumentTitleMaxLength } from "@plansplease/core/cloud-policy";
 import type { Sql, TransactionSql } from "postgres";
 
-export const DOCUMENT_MAX_BYTES = 8 * 1024 * 1024;
+export const DOCUMENT_MAX_BYTES = cloudDocumentMaxBytes;
 export const ACCOUNT_QUOTA_BYTES = 500_000_000;
-export const DOCUMENT_MAX_FILES = 512;
-export const DOCUMENT_MAX_TITLE_LENGTH = 200;
-export const DOCUMENT_MAX_PATH_BYTES = 512;
+export const DOCUMENT_MAX_FILES = V1_MAX_BUNDLE_FILES;
+export const DOCUMENT_MAX_TITLE_LENGTH = cloudDocumentTitleMaxLength;
 
 export type DocumentKind = "file" | "folder";
 
@@ -108,8 +109,8 @@ function hasControlChars(value: string): boolean {
   return false;
 }
 
-export function validateRelativePath(path: string): string {
-  if (!path || Buffer.byteLength(path, "utf8") > DOCUMENT_MAX_PATH_BYTES) {
+export function validateRelativePath(path: string, maxBytes = V1_MAX_BUNDLE_PATH_BYTES): string {
+  if (!path || Buffer.byteLength(path, "utf8") > maxBytes) {
     throw new DocumentValidationError("File path is missing or too long.");
   }
   if (path.includes("\\") || path.startsWith("/") || path.endsWith("/") || hasControlChars(path)) {
@@ -127,7 +128,7 @@ export function validateRelativePath(path: string): string {
 function mimeTypeForPath(relativePath: string): string {
   const filename = relativePath.split("/").at(-1) ?? "";
   const dotIndex = filename.lastIndexOf(".");
-  if (dotIndex <= 0 || dotIndex === filename.length - 1) {
+  if (dotIndex < 0 || dotIndex === filename.length - 1) {
     return "application/octet-stream";
   }
   const extension = filename.slice(dotIndex + 1).toLowerCase();
@@ -178,14 +179,23 @@ export async function getOwnerUsedBytes(
   return Number(rows[0]?.used ?? 0);
 }
 
-export async function listDocuments(sql: Sql, userId: string): Promise<DocumentListResult> {
+export async function listDocumentSummaries(
+  sql: Sql,
+  userId: string,
+  limit: number | null = null
+): Promise<readonly DocumentSummary[]> {
   const rows = await sql<DocumentRow[]>`
     select "id", "user_id", "title", "kind", "total_size_bytes", "created_at"
     from "documents"
     where "user_id" = ${userId}
     order by "created_at" desc, "id" desc
+    limit ${limit}
   `;
-  const documents = rows.map(toDocumentSummary);
+  return rows.map(toDocumentSummary);
+}
+
+export async function listDocuments(sql: Sql, userId: string): Promise<DocumentListResult> {
+  const documents = await listDocumentSummaries(sql, userId);
   const usedBytes = documents.reduce((sum, doc) => sum + doc.totalSizeBytes, 0);
   return { documents, usedBytes };
 }
