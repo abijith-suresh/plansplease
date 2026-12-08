@@ -9,6 +9,7 @@ export interface CloudAppConfig {
   readonly betterAuthUrl: string;
   readonly github: GitHubOAuthConfig | undefined;
   readonly emailAndPasswordEnabled: boolean;
+  readonly mcpAllowLegacyClients?: boolean;
 }
 
 export interface CloudConfig extends CloudAppConfig {
@@ -80,6 +81,7 @@ export function loadCloudAppConfig(
     BETTER_AUTH_URL,
     GITHUB_CLIENT_ID,
     GITHUB_CLIENT_SECRET,
+    MCP_ALLOW_LEGACY_CLIENTS,
   } = env;
   const isProduction = parseNonEmpty(NODE_ENV) === "production";
   const allowEmailPassword = parseBooleanFlag(ALLOW_EMAIL_PASSWORD, "ALLOW_EMAIL_PASSWORD");
@@ -126,6 +128,7 @@ export function loadCloudAppConfig(
     betterAuthUrl,
     github,
     emailAndPasswordEnabled: !isProduction && allowEmailPassword,
+    mcpAllowLegacyClients: parseBooleanFlag(MCP_ALLOW_LEGACY_CLIENTS, "MCP_ALLOW_LEGACY_CLIENTS"),
   };
 }
 

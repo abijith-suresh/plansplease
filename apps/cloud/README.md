@@ -21,6 +21,7 @@ Check the service with `curl http://localhost:3001/health`, or open `http://loca
 | `GITHUB_CLIENT_ID` | Production | — | GitHub OAuth App client ID. |
 | `GITHUB_CLIENT_SECRET` | Production | — | GitHub OAuth App client secret. |
 | `ALLOW_EMAIL_PASSWORD` | No | `false` | Set to `true` outside production to enable local email/password sign-in. Rejected in production. |
+| `MCP_ALLOW_LEGACY_CLIENTS` | No | `false` | Enables dynamic client registration and the older stateless MCP transport for legacy clients. |
 
 ### GitHub OAuth callback URL
 
@@ -32,6 +33,12 @@ Register the GitHub OAuth App callback URL as:
 
 For local development on the default port, use `http://localhost:3001/api/auth/callback/github`.
 
+## Hosted MCP
+
+Connect your MCP client to `<BETTER_AUTH_URL>/mcp`. The client discovers the OAuth server, then opens the sign-in and consent flow. The public service URL uses HTTPS. Local loopback URLs can use HTTP.
+
+The endpoint accepts clients that publish a Client ID Metadata Document. For clients that use dynamic registration, set `MCP_ALLOW_LEGACY_CLIENTS=true`.
+
 ## Integration tests
 
-To run the integration tests, set `TEST_DATABASE_URL` or `DATABASE_URL` and run `npm test` from this directory. The tests create and remove temporary schemas. Run `docker compose down` to stop Postgres.
+To run the integration tests, set `TEST_DATABASE_URL` or `DATABASE_URL` and run `npm test` from this directory. Test files run serially because Better Auth's schema check inspects the whole database while the tests create and remove temporary schemas. Run `docker compose down` to stop Postgres.

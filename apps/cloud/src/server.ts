@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
 import type { Sql } from "postgres";
@@ -29,20 +30,35 @@ import {
   DocumentValidationError,
   listDocuments,
 } from "./documents.ts";
+import { createHostedMcpHandler } from "./hosted-mcp.ts";
 import { migrate } from "./migrate.ts";
-import { renderCliAuthorizationPage, renderSignInPage, renderWorkspacePage } from "./pages.ts";
+import {
+  renderCliAuthorizationPage,
+  renderMcpConsentPage,
+  renderSignInPage,
+  renderWorkspacePage,
+} from "./pages.ts";
 
 const PAGE_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-function htmlResponse(html: string, status = 200): Response {
+function htmlResponse(html: string, status = 200, signedOAuthQuery?: string): Response {
+  const redirectUri = new URLSearchParams(signedOAuthQuery).get("redirect_uri");
+  const callback = redirectUri ? URL.parse(redirectUri) : null;
+  const callbackSource = callback?.origin === "null" ? callback.protocol : callback?.origin;
+  // Some browsers apply form-action to the 303 after the same-origin OAuth form POST.
+  const csp =
+    callbackSource && !/[\s;,]/.test(callbackSource)
+      ? PAGE_CSP.replace("form-action 'self'", `form-action 'self' ${callbackSource}`)
+      : PAGE_CSP;
   return new Response(html, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
-      "content-security-policy": PAGE_CSP,
+      "content-security-policy": csp,
+      "referrer-policy": "same-origin",
     },
   });
 }
@@ -95,6 +111,14 @@ async function extractAuthError(response: Response, fallback: string): Promise<s
   return fallback;
 }
 
+async function oauthRedirectLocation(response: Response): Promise<string | null> {
+  const location = response.headers.get("location");
+  if (location) return location;
+  if (!response.ok) return null;
+  const result = (await response.json()) as { redirect?: unknown; url?: unknown };
+  return result.redirect === true && typeof result.url === "string" ? result.url : null;
+}
+
 function formField(body: Record<string, unknown>, key: string): string {
   const value = body[key];
   return typeof value === "string" ? value : "";
@@ -106,6 +130,30 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
   const previewSigningKey = derivePreviewSigningKey(config.betterAuthSecret);
   const trustedOrigin = new URL(config.betterAuthUrl).origin;
   const githubEnabled = Boolean(config.github);
+  const hostedMcp = createHostedMcpHandler(
+    sql,
+    auth,
+    trustedOrigin,
+    config.mcpAllowLegacyClients ?? false
+  );
+
+  async function isSignedOAuthQuery(query: string) {
+    return query.length <= 16_384 && verifyOAuthQueryParams(query, config.betterAuthSecret);
+  }
+
+  function postAuth(path: string, sourceHeaders: Headers, body: object) {
+    // The OAuth provider resumes authorization with the originating HTTP request context.
+    const headers = new Headers(sourceHeaders);
+    headers.set("content-type", "application/json");
+    headers.delete("content-length");
+    return auth.handler(
+      new Request(new URL(path, trustedOrigin), {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      })
+    );
+  }
 
   app.get("/health", async (context) => {
     try {
@@ -117,6 +165,48 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
   });
 
   app.on(["GET", "POST"], "/api/auth/*", (context) => auth.handler(context.req.raw));
+  app.on(
+    ["GET", "HEAD"],
+    [
+      "/.well-known/oauth-protected-resource",
+      "/.well-known/oauth-protected-resource/mcp",
+      "/.well-known/oauth-authorization-server/api/auth",
+    ],
+    (context) => auth.handler(context.req.raw)
+  );
+  app.on(["GET", "POST", "DELETE"], "/mcp", (context) => hostedMcp(context.req.raw));
+
+  app.get("/mcp/consent", async (context) => {
+    const url = new URL(context.req.url);
+    const query = url.search.slice(1);
+    if (!(await isSignedOAuthQuery(query)))
+      return context.text("Invalid authorization request", 400);
+    const session = await auth.api.getSession({ headers: context.req.raw.headers });
+    if (!session) return redirectResponse(`/sign-in?${query}`);
+    return htmlResponse(renderMcpConsentPage(session.user.email, query), 200, query);
+  });
+
+  app.post("/mcp/consent", async (context) => {
+    const request = context.req.raw;
+    if (!isTrustedSameOriginPost(request, trustedOrigin)) {
+      return context.text("Cross-origin request blocked", 403);
+    }
+    const body = await context.req.parseBody();
+    const decision = formField(body, "decision");
+    if (decision !== "allow" && decision !== "deny") return context.text("Invalid decision", 400);
+    const oauthQuery = formField(body, "oauth_query");
+    if (!(await isSignedOAuthQuery(oauthQuery))) {
+      return context.text("Invalid authorization request", 400);
+    }
+    const response = await postAuth("/api/auth/oauth2/consent", request.headers, {
+      accept: decision === "allow",
+      oauth_query: oauthQuery,
+    });
+    const location = await oauthRedirectLocation(response);
+    return location
+      ? redirectResponse(location, 303, response.headers.getSetCookie())
+      : context.text("Could not complete authorization", response.status === 401 ? 401 : 400);
+  });
 
   async function serveWorkspace(headers: Headers): Promise<Response> {
     const session = await auth.api.getSession({ headers });
@@ -246,8 +336,13 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
   });
 
   app.get("/sign-in", async (context) => {
+    const url = new URL(context.req.url);
+    const oauthQuery = url.searchParams.has("sig") ? url.search.slice(1) : undefined;
+    if (oauthQuery && !(await isSignedOAuthQuery(oauthQuery))) {
+      return context.text("Invalid authorization request", 400);
+    }
     const session = await auth.api.getSession({ headers: context.req.raw.headers });
-    if (session) {
+    if (session && !oauthQuery) {
       return redirectResponse("/", 302);
     }
     const hasError = Boolean(context.req.query("error"));
@@ -256,12 +351,14 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
         githubEnabled,
         emailAndPasswordEnabled: config.emailAndPasswordEnabled,
         error: hasError ? "Sign-in could not be completed. Try again." : undefined,
+        oauthQuery,
       }),
-      200
+      200,
+      oauthQuery
     );
   });
 
-  async function startGitHubSignIn(headers: Headers, callbackURL: string) {
+  async function startGitHubSignIn(headers: Headers, callbackURL: string, oauthQuery?: string) {
     if (!config.github) {
       return htmlResponse(
         renderSignInPage({
@@ -273,14 +370,10 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
       );
     }
 
-    const authResponse = await auth.api.signInSocial({
-      headers,
-      body: {
-        provider: "github",
-        callbackURL,
-      },
-      asResponse: true,
-    });
+    const body = { provider: "github" as const, callbackURL };
+    const authResponse = oauthQuery
+      ? await postAuth("/api/auth/sign-in/social", headers, { ...body, oauth_query: oauthQuery })
+      : await auth.api.signInSocial({ headers, body, asResponse: true });
     const location = authResponse.headers.get("location");
     if (!authResponse.ok || !location) {
       return htmlResponse(
@@ -295,7 +388,9 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     return redirectResponse(location, 302, authResponse.headers.getSetCookie());
   }
 
-  app.get("/auth/github", (context) => startGitHubSignIn(context.req.raw.headers, "/"));
+  app.get("/auth/github", (context) =>
+    startGitHubSignIn(context.req.raw.headers, "/", context.req.query("oauth_query"))
+  );
 
   app.get("/auth/login", (context) => {
     const returnTo = context.req.query("returnTo");
@@ -318,15 +413,30 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     const body = (await context.req.parseBody()) as Record<string, unknown>;
     const email = formField(body, "email").trim();
     const password = formField(body, "password");
+    const oauthQuery = formField(body, "oauth_query") || undefined;
+    if (oauthQuery && !(await isSignedOAuthQuery(oauthQuery))) {
+      return context.text("Invalid authorization request", 400);
+    }
 
-    const authResponse = await auth.api.signInEmail({
-      headers: context.req.raw.headers,
-      body: { email, password },
-      asResponse: true,
-    });
+    const credentials = { email, password };
+    const authResponse = oauthQuery
+      ? await postAuth("/api/auth/sign-in/email", context.req.raw.headers, {
+          ...credentials,
+          oauth_query: oauthQuery,
+        })
+      : await auth.api.signInEmail({
+          headers: context.req.raw.headers,
+          body: credentials,
+          asResponse: true,
+        });
 
-    if (authResponse.ok) {
-      return redirectResponse("/", 303, authResponse.headers.getSetCookie());
+    const location = oauthQuery
+      ? await oauthRedirectLocation(authResponse)
+      : authResponse.ok
+        ? "/"
+        : null;
+    if (location) {
+      return redirectResponse(location, 303, authResponse.headers.getSetCookie());
     }
 
     const message = await extractAuthError(authResponse, "Invalid email or password.");
@@ -336,8 +446,10 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
         emailAndPasswordEnabled: true,
         email,
         error: message,
+        oauthQuery,
       }),
-      authResponse.status === 401 ? 401 : 400
+      authResponse.status === 401 ? 401 : 400,
+      oauthQuery
     );
   });
 
@@ -353,15 +465,30 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     const name = formField(body, "name").trim();
     const email = formField(body, "email").trim();
     const password = formField(body, "password");
+    const oauthQuery = formField(body, "oauth_query") || undefined;
+    if (oauthQuery && !(await isSignedOAuthQuery(oauthQuery))) {
+      return context.text("Invalid authorization request", 400);
+    }
 
-    const authResponse = await auth.api.signUpEmail({
-      headers: context.req.raw.headers,
-      body: { name, email, password },
-      asResponse: true,
-    });
+    const credentials = { name, email, password };
+    const authResponse = oauthQuery
+      ? await postAuth("/api/auth/sign-up/email", context.req.raw.headers, {
+          ...credentials,
+          oauth_query: oauthQuery,
+        })
+      : await auth.api.signUpEmail({
+          headers: context.req.raw.headers,
+          body: credentials,
+          asResponse: true,
+        });
 
-    if (authResponse.ok) {
-      return redirectResponse("/", 303, authResponse.headers.getSetCookie());
+    const location = oauthQuery
+      ? await oauthRedirectLocation(authResponse)
+      : authResponse.ok
+        ? "/"
+        : null;
+    if (location) {
+      return redirectResponse(location, 303, authResponse.headers.getSetCookie());
     }
 
     const message = await extractAuthError(authResponse, "Could not create account.");
@@ -371,8 +498,10 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
         emailAndPasswordEnabled: true,
         email,
         error: message,
+        oauthQuery,
       }),
-      400
+      400,
+      oauthQuery
     );
   });
 

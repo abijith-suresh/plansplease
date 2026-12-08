@@ -6,6 +6,7 @@ export interface SignInPageOptions {
   readonly emailAndPasswordEnabled: boolean;
   readonly error?: string | undefined;
   readonly email?: string | undefined;
+  readonly oauthQuery?: string | undefined;
 }
 
 export interface WorkspacePageOptions {
@@ -438,13 +439,20 @@ export function renderSignInPage(options: SignInPageOptions): string {
     ? `<p class="alert" role="alert">${escapeHtml(options.error)}</p>`
     : "";
 
+  const githubQuery = options.oauthQuery
+    ? `?${new URLSearchParams({ oauth_query: options.oauthQuery })}`
+    : "";
+  const oauthField = options.oauthQuery
+    ? `<input type="hidden" name="oauth_query" value="${escapeHtml(options.oauthQuery)}">`
+    : "";
   const githubHtml = options.githubEnabled
-    ? `<a class="button-primary" href="/auth/github">${GITHUB_ICON}<span>Continue with GitHub</span></a>`
+    ? `<a class="button-primary" href="/auth/github${escapeHtml(githubQuery)}">${GITHUB_ICON}<span>Continue with GitHub</span></a>`
     : "";
 
   const emailPasswordHtml = options.emailAndPasswordEnabled
     ? `<section aria-labelledby="local-auth-heading">
         <form class="auth-form" method="post" action="/auth/sign-in">
+          ${oauthField}
           <p class="eyebrow" id="local-auth-heading">Local development</p>
           <div class="field">
             <label for="sign-in-email">Email</label>
@@ -459,6 +467,7 @@ export function renderSignInPage(options: SignInPageOptions): string {
         <details class="local-signup">
           <summary>Create a local account</summary>
           <form class="auth-form" method="post" action="/auth/sign-up">
+            ${oauthField}
             <div class="field">
               <label for="sign-up-name">Name</label>
               <input id="sign-up-name" name="name" type="text" autocomplete="name" maxlength="100" required>
@@ -513,6 +522,28 @@ export function renderCliAuthorizationPage(user: CloudSession["user"], path: str
     </form>
   </div>
 </main>`
+  );
+}
+
+export function renderMcpConsentPage(email: string, query: string) {
+  const params = new URLSearchParams(query);
+  const clientId = params.get("client_id") ?? "";
+  const scope = params.get("scope") ?? "";
+  return documentShell(
+    "Authorize cloud access | plansplease",
+    `
+    <main>
+      <h1>Authorize cloud access</h1>
+      <p>Signed in as ${escapeHtml(email)}.</p>
+      <p>Client: ${escapeHtml(clientId)}</p>
+      <p>Requested permissions: ${escapeHtml(scope)}</p>
+      ${scope.split(" ").includes("cloud:documents") ? "<p>This lets the client list, read, upload, and delete your cloud documents.</p>" : ""}
+      <form method="post" action="/mcp/consent">
+        <input type="hidden" name="oauth_query" value="${escapeHtml(query)}">
+        <button class="button-primary" name="decision" value="allow">Allow access</button>
+        <button class="button-secondary" name="decision" value="deny">Deny</button>
+      </form>
+    </main>`
   );
 }
 

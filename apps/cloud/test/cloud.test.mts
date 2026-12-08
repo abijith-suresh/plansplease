@@ -101,6 +101,7 @@ if (!databaseUrl) {
           "0002_better_auth.sql",
           "0003_documents.sql",
           "0004_cli_credentials.sql",
+          "0005_hosted_mcp.sql",
         ]
       );
     });
