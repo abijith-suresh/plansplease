@@ -178,7 +178,8 @@ jobs:
     name: packed CLI smoke (macOS)
     needs: changes
     if: needs.changes.outputs.cli == 'true'
-    runs-on: macos-latest
+    # Pin an Intel x64 runner because macOS arm64 runners (which macos-latest resolves to) hit capacity queue cancellations.
+    runs-on: macos-26-intel
     timeout-minutes: 20
     permissions:
       contents: read
