@@ -12,7 +12,6 @@ import type {
 } from "@plansplease/storage";
 import { Effect } from "effect";
 import type { OperationGate } from "./operation-gate.js";
-import type { ProfileOperations } from "./profiles.js";
 
 /** Shared daemon operations for native CLI requests and the browser adapter. */
 export const createDaemonApplication = ({
@@ -20,13 +19,11 @@ export const createDaemonApplication = ({
   snapshots,
   operationGate,
   cleanExpired,
-  profiles,
 }: {
   publication: DocumentPublicationCoordinator;
   snapshots: ReturnType<typeof createSnapshotManagement>;
   operationGate: OperationGate;
   cleanExpired: (signal: AbortSignal) => Promise<void>;
-  profiles?: ProfileOperations;
 }) => {
   const publishSource = (path: string, signal?: AbortSignal) =>
     operationGate(async (activeSignal) => {
@@ -56,14 +53,6 @@ export const createDaemonApplication = ({
     }
   };
   return {
-    profilesList: (limit?: number) => {
-      if (!profiles) throw new Error("Profile discovery is unavailable.");
-      return profiles.list(limit);
-    },
-    profilePlan: (name: string) => {
-      if (!profiles) throw new Error("Profile selection is unavailable.");
-      return profiles.plan(name);
-    },
     list: (options: Parameters<typeof snapshots.list>[0]) =>
       Effect.runPromise(snapshots.list(options)),
     usage: () => Effect.runPromise(snapshots.usage()),

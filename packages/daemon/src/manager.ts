@@ -95,7 +95,6 @@ const loadAssets = async (root: URL) => {
 
 export type ManagerOptions = {
   application: DaemonApplication;
-  profile: string;
   appDataDir: string;
   previewOrigin: string;
   requestShutdown: () => void;
@@ -201,7 +200,7 @@ export const openManager = async (options: ManagerOptions) => {
           if (typeof code !== "string" || consume(codes, code, true) === undefined) {
             response(res, 401, {
               error: "invalid_launch",
-              message: "Run ui again with the same selected profile for a new one-use launch link.",
+              message: "Run plansplease ui again for a new one-use launch link.",
             });
             return;
           }
@@ -222,7 +221,7 @@ export const openManager = async (options: ManagerOptions) => {
         if (!authenticate(req)) {
           response(res, 401, {
             error: "unauthorized",
-            message: "Run ui again with the same selected profile for a fresh launch link.",
+            message: "Run plansplease ui again for a fresh launch link.",
           });
           return;
         }
@@ -257,22 +256,6 @@ export const openManager = async (options: ManagerOptions) => {
             response(res, 200, await options.application.list(args));
             return;
           }
-          case "/api/profiles":
-            only(payload, ["limit"]);
-            response(
-              res,
-              200,
-              await options.application.profilesList(
-                payload["limit"] === undefined ? undefined : (payload["limit"] as number)
-              )
-            );
-            return;
-          case "/api/profile-plan":
-            only(payload, ["name"]);
-            if (typeof payload["name"] !== "string")
-              throw new Error("Select a valid profile name.");
-            response(res, 200, await options.application.profilePlan(payload["name"]));
-            return;
           case "/api/usage":
             only(payload, []);
             response(res, 200, await options.application.usage());
@@ -280,7 +263,6 @@ export const openManager = async (options: ManagerOptions) => {
           case "/api/status":
             only(payload, []);
             response(res, 200, {
-              profile: options.profile,
               appDataDir: options.appDataDir,
               previewOrigin: options.previewOrigin,
               pid: process.pid,

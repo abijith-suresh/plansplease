@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
-import { DEFAULT_PROFILE_NAME, validateDocumentId, type DocumentId } from "@plansplease/core";
+import { validateDocumentId, type DocumentId } from "@plansplease/core";
 import {
   validateSnapshotListOptions,
   DocumentPublicationNotFoundError,
@@ -47,7 +47,6 @@ type DaemonRouteDescriptor = Readonly<{
   readonly pid: number;
   readonly host: string;
   readonly port: number;
-  readonly profile?: string;
   readonly secret: string;
   readonly startedAt: number;
   readonly packageVersion?: string;
@@ -55,7 +54,6 @@ type DaemonRouteDescriptor = Readonly<{
 
 export type DaemonStatusPayload = Readonly<{
   readonly state: "running";
-  readonly profile: string;
   readonly pid: number;
   readonly host: string;
   readonly port: number;
@@ -102,7 +100,6 @@ const statusPayload = (descriptor: DaemonRouteDescriptor) =>
     ...(descriptor.packageVersion === undefined
       ? {}
       : { packageVersion: descriptor.packageVersion }),
-    profile: descriptor.profile ?? DEFAULT_PROFILE_NAME,
     pid: descriptor.pid,
     host: descriptor.host,
     port: descriptor.port,

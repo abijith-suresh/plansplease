@@ -85,6 +85,4 @@ application operations as the native API. It owns no SQLite connection, cloud
 client or additional persistent process. Browser sessions and native daemon
 credentials are separate. Only packaged trusted assets run on the manager
 origin; arbitrary HTML snapshots remain on the preview origin. Both listeners
-share lifecycle and stop together. Offline profile discovery and native creation share validated directory operations.
-Browser selection prepares a CLI instruction and cannot launch or mutate another
-profile. No central daemon is introduced.
+share a lifecycle and stop together.

@@ -1,9 +1,5 @@
-import { DEFAULT_PROFILE_NAME, type DocumentId } from "@plansplease/core";
+import { type DocumentId } from "@plansplease/core";
 import {
-  createProfileOperations,
-  type ProfileCatalog,
-  type ProfilePlan,
-  type ProfileLocation,
   launchDaemonManager,
   type ManagerLaunch,
   listDaemonSnapshots,
@@ -33,7 +29,6 @@ import { preparePublishSource } from "./publish-source.js";
 import { parseDocumentReferenceDetails } from "./reference.js";
 
 export type LocalOperation =
-  | "profiles"
   | "publish"
   | "get"
   | "start"
@@ -57,7 +52,6 @@ export type LocalApplicationFailure = LocalApplicationError | DaemonError;
 export type LocalApplicationOptions = Readonly<{
   readonly daemonScriptPath: string;
   readonly config?: DaemonConfig;
-  readonly profile?: string;
 }>;
 
 export type LocalPublishedDocument = Readonly<{
@@ -68,7 +62,6 @@ export type LocalPublishedDocument = Readonly<{
 export type LocalDaemonRunningStatus = Readonly<{
   readonly state: "running";
   readonly packageVersion?: string;
-  readonly profile: string;
   readonly pid: number;
   readonly host: string;
   readonly port: number;
@@ -87,17 +80,7 @@ export type LocalGetOptions = Readonly<{
   readonly onChunk: (chunk: Uint8Array) => void | Promise<void>;
 }>;
 
-export type LocalProfileCurrent = Readonly<{
-  current: ProfileLocation;
-  daemon: LocalDaemonStatus | { state: "unavailable"; message: string };
-}>;
 export type LocalApplication = Readonly<{
-  readonly profilesList: (limit?: number) => Effect.Effect<ProfileCatalog, LocalApplicationFailure>;
-  readonly profilePlan: (name: string) => Effect.Effect<ProfilePlan, LocalApplicationFailure>;
-  readonly profileCreate: (
-    name: string
-  ) => Effect.Effect<ProfileLocation & { created: boolean }, LocalApplicationFailure>;
-  readonly profileCurrent: () => Effect.Effect<LocalProfileCurrent, LocalApplicationFailure>;
   readonly manager: () => Effect.Effect<ManagerLaunch, LocalApplicationFailure>;
   readonly list: (
     options?: SnapshotListOptions
@@ -128,7 +111,6 @@ const localFailure = (operation: LocalOperation, cause: unknown) =>
 
 const statusFromDescriptor = (descriptor: {
   readonly packageVersion?: string;
-  readonly profile?: string;
   readonly pid: number;
   readonly host: string;
   readonly port: number;
@@ -136,7 +118,6 @@ const statusFromDescriptor = (descriptor: {
 }): LocalDaemonRunningStatus => ({
   state: "running",
   ...(descriptor.packageVersion === undefined ? {} : { packageVersion: descriptor.packageVersion }),
-  profile: descriptor.profile ?? DEFAULT_PROFILE_NAME,
   pid: descriptor.pid,
   host: descriptor.host,
   port: descriptor.port,
@@ -161,10 +142,9 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
       return options.config;
     }
     const { NODE_ENV, PLANSPLEASE_TEST_DAEMON_PORT: configuredTestPort } = process.env;
-    const profile = options.profile === undefined ? {} : { profile: options.profile };
     return NODE_ENV === "test" && configuredTestPort !== undefined
-      ? resolveDaemonConfigForTest({ ...profile, port: Number(configuredTestPort) })
-      : resolveDaemonConfig(profile);
+      ? resolveDaemonConfigForTest({ port: Number(configuredTestPort) })
+      : resolveDaemonConfig();
   };
   const daemonOptions = { daemonScriptPath: options.daemonScriptPath };
 
@@ -214,7 +194,7 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
           localFailure(
             "get",
             new Error(
-              `The URL uses port ${parsed.port}, but profile ${config.profile} is running on port ${running.descriptor.port}.`
+              `The URL uses port ${parsed.port}, but the local daemon is running on port ${running.descriptor.port}.`
             )
           )
         );
@@ -280,40 +260,7 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
     );
   const manager = () =>
     withConfig("ui", resolveConfig, (config) => launchDaemonManager(config, daemonOptions));
-  const offlineProfile = <T>(
-    operation: (profiles: ReturnType<typeof createProfileOperations>) => Promise<T>
-  ) =>
-    withConfig("profiles", resolveConfig, (config) =>
-      Effect.tryPromise({
-        try: () => operation(createProfileOperations(config)),
-        catch: (cause) => localFailure("profiles", cause),
-      })
-    );
   return {
-    profilesList: (limit) => offlineProfile((profiles) => profiles.list(limit)),
-    profilePlan: (name) => offlineProfile((profiles) => profiles.plan(name)),
-    profileCreate: (name) => offlineProfile((profiles) => profiles.create(name)),
-    profileCurrent: () =>
-      withConfig("profiles", resolveConfig, (config) =>
-        Effect.gen(function* () {
-          const current = yield* Effect.tryPromise({
-            try: () => createProfileOperations(config).current(),
-            catch: (cause) => localFailure("profiles", cause),
-          });
-          const daemon = yield* inspectDaemon(config).pipe(
-            Effect.map((status) =>
-              status.state === "running" ? statusFromDescriptor(status.status) : status
-            ),
-            Effect.catch((cause) =>
-              Effect.succeed({
-                state: "unavailable" as const,
-                message: describe(cause).slice(0, 512),
-              })
-            )
-          );
-          return { current, daemon };
-        })
-      ),
     manager,
     publish,
     get,
@@ -328,12 +275,8 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
   };
 };
 
-export {
-  isValidProfileName,
-  normalizeMacosSystemPath,
-  resolveAppDataPaths,
-  validateProfileName,
-} from "@plansplease/core";
+export { normalizeMacosSystemPath, resolveAppDataPaths } from "@plansplease/core";
+export { resolveAppDataDirectory } from "@plansplease/daemon";
 export {
   parseDocumentReference,
   parseDocumentReferenceDetails,
@@ -346,5 +289,3 @@ export type {
   SnapshotUsage,
   SnapshotDeleteResult,
 } from "@plansplease/storage";
-
-export type { ProfileCatalog, ProfilePlan, ProfileLocation } from "@plansplease/daemon";

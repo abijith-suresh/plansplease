@@ -2,9 +2,8 @@
 
 Private local daemon bundled into the public CLI. It owns the loopback HTTP
 server, authenticated lifecycle operations, snapshot delivery, and cleanup. The
-public listener prefers `127.0.0.1:4777`, then tries the next 50 ports. Named
-profiles keep separate databases, files, and runtime state under
-`plansplease/profiles/<name>`.
+public listener prefers `127.0.0.1:4777`, then tries the next 50 ports. The database, snapshots,
+and runtime state live in the platform's plansplease data directory.
 
 The daemon reconciles interrupted publications at startup and removes snapshots
 whose last access is older than 30 days at startup and every 24 hours. Storage
@@ -54,7 +53,7 @@ in-memory eight-hour session. Code/session maps each cap at eight entries and
 expire without sliding renewal. Sign-out revokes the selected session; daemon
 shutdown revokes all codes and sessions. Reconnection requires a fresh link.
 
-The shell is public but contains no profile data or credentials. These controls
+The shell is public but contains no snapshot data or credentials. These controls
 assume a trusted OS account and installed assets, not isolation from arbitrary
 malicious code already running as that account. Windows retains the existing
 account-owned-directory requirements; Node mode bits do not establish NTFS ACLs.

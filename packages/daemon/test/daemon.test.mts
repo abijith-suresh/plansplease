@@ -23,6 +23,7 @@ import {
   createBundleHeader,
   type DocumentId,
   encodeBundleManifest,
+  resolveAppDataPaths,
   validateDocumentId,
 } from "@plansplease/core";
 import type { MetadataStore } from "@plansplease/storage";
@@ -44,7 +45,6 @@ type DaemonDescriptor = Readonly<{
   readonly pid: number;
   readonly host: string;
   readonly port: number;
-  readonly profile?: string;
   readonly secret: string;
   readonly startedAt: number;
 }>;
@@ -342,19 +342,41 @@ test("public configuration fixes 4777, while test injection is explicit and cont
     );
     assert.equal(publicConfig.port, daemon.DAEMON_PORT);
     assert.equal(publicConfig.port, 4777);
-    assert.equal(publicConfig.profile, "default");
     assert.equal(publicConfig.strictPort, false);
     assert.equal(publicConfig.testOnly, false);
 
     const testConfig = daemon.resolveDaemonConfigForTest({ appDataDir, port: 4997 });
     assert.equal(testConfig.port, 4997);
-    assert.equal(testConfig.profile, "default");
     assert.equal(testConfig.strictPort, true);
     assert.equal(testConfig.testOnly, true);
     assert.throws(
       () => daemon.resolveDaemonPaths({ appDataDir, runtimeDir: join(fixture, "outside") }),
       /contained below app-data/
     );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+test("preserves default data and runtime paths when overrides are unset", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-default-paths-"));
+  const home = join(fixture, "home");
+  const env = {
+    HOME: home,
+    USERPROFILE: home,
+    XDG_DATA_HOME: join(home, "xdg"),
+    LOCALAPPDATA: join(home, "local"),
+    PLANSPLEASE_PROFILE: "ignored-profile",
+  };
+  try {
+    const expectedAppDataDir = resolveAppDataPaths({ env, homeDir: home }).appDataDir;
+    const expectedRuntimeDir = join(expectedAppDataDir, "runtime");
+    assert.equal(daemon.resolveAppDataDirectory(env), expectedAppDataDir);
+    const config = daemon.resolveDaemonConfig({}, env);
+    assert.equal(config.appDataDir, expectedAppDataDir);
+    assert.equal(config.runtimeDir, expectedRuntimeDir);
+    assert.equal(config.descriptorPath, join(expectedRuntimeDir, daemon.DAEMON_DESCRIPTOR_NAME));
+    assert.equal(config.lockPath, join(expectedRuntimeDir, daemon.DAEMON_LOCK_NAME));
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
@@ -378,7 +400,6 @@ test("detached daemon environments contain plansplease settings and safe runtime
 
   assert.deepEqual(environment, {
     PLANSPLEASE_APP_DATA_DIR: "/tmp/plansplease-app-data",
-    PLANSPLEASE_PROFILE: "default",
     PLANSPLEASE_RUNTIME_DIR: "/tmp/plansplease-runtime",
     PLANSPLEASE_DAEMON_STRICT_PORT: "false",
     PLANSPLEASE_DAEMON_LIFECYCLE_TOKEN: "lifecycle-token",
@@ -396,7 +417,6 @@ test("a production fallback configuration does not inherit test-only port plumbi
   const environment = daemon.resolveDaemonEnvironment(
     {
       appDataDir: "/tmp/plansplease-app-data",
-      profile: "work",
       runtimeDir: "/tmp/plansplease-runtime",
       port: daemon.DAEMON_PORT,
       strictPort: false,
@@ -434,15 +454,24 @@ test("binds the next available port and publishes that port in every daemon resp
     );
     assert.equal(started.reused, false);
     assert.ok(started.descriptor.port > preferredPort);
-    assert.equal(descriptorAt(runtimeDir)?.port, started.descriptor.port);
+    const onDisk = descriptorAt(runtimeDir);
+    assert.ok(onDisk);
+    assert.equal(onDisk.port, started.descriptor.port);
+    assert.equal("profile" in onDisk, false);
 
     const response = await fetch(
       `http://${started.descriptor.host}:${started.descriptor.port}${daemon.DAEMON_STATUS_PATH}`,
       { headers: { "x-plansplease-secret": started.descriptor.secret } }
     );
     assert.equal(response.status, 200);
-    const status = (await response.json()) as Readonly<{ readonly port?: unknown }>;
-    assert.equal(status.port, started.descriptor.port);
+    assert.deepEqual(await response.json(), {
+      state: "running",
+      packageVersion: started.descriptor.packageVersion,
+      pid: started.descriptor.pid,
+      host: started.descriptor.host,
+      port: started.descriptor.port,
+      startedAt: started.descriptor.startedAt,
+    });
 
     const inspected = await runEffect(daemon.inspectDaemon(config));
     assert.equal(inspected.state, "running");
@@ -489,22 +518,6 @@ test("reports an exhausted production fallback range as a typed port error", asy
           )
       )
     );
-    await removeFixture(fixture);
-  }
-});
-
-test("a detached daemon keeps the selected profile in its descriptor", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-profile-child-"));
-  const appDataDir = join(fixture, "app-data");
-  const runtimeDir = join(appDataDir, "runtime");
-  const port = await freePort();
-  const child = startChild(appDataDir, runtimeDir, port, { PLANSPLEASE_PROFILE: "work" });
-
-  try {
-    const descriptor = await waitFor(() => descriptorAt(runtimeDir));
-    assert.equal(descriptor.profile, "work");
-  } finally {
-    await stopChild(child);
     await removeFixture(fixture);
   }
 });
@@ -582,7 +595,6 @@ test("a stale protected malformed lifecycle lock is recovered only after its con
     const descriptor = await waitFor(() => descriptorAt(runtimeDir));
     assert.equal(descriptor.port, port);
     assert.equal(descriptor.host, "127.0.0.1");
-    assert.equal(descriptor.profile, "default");
   } finally {
     await stopChild(child);
     await removeFixture(fixture);
@@ -742,39 +754,6 @@ test("lifecycle and status reject a descriptor endpoint mismatch with a typed er
           error.configPort === 4777
       );
     }
-  } finally {
-    await removeFixture(fixture);
-  }
-});
-
-test("lifecycle rejects a descriptor from another profile", async () => {
-  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-profile-mismatch-"));
-  const appDataDir = join(fixture, "app-data");
-  const runtimeDir = join(appDataDir, "runtime");
-  const config = daemon.resolveDaemonConfig({ appDataDir, runtimeDir, profile: "work" });
-  mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
-  writeFileSync(
-    join(runtimeDir, daemon.DAEMON_DESCRIPTOR_NAME),
-    JSON.stringify({
-      version: 1,
-      pid: process.pid,
-      host: "127.0.0.1",
-      port: config.port,
-      profile: "other",
-      secret: "private-descriptor-secret-that-is-long-enough",
-      startedAt: Date.now(),
-    }),
-    { encoding: "utf8", mode: 0o600 }
-  );
-
-  try {
-    await assert.rejects(
-      runEffect(daemon.inspectDaemon(config)),
-      (error) =>
-        isTaggedError(error, "DaemonDescriptorProfileMismatchError") &&
-        error["descriptorProfile"] === "other" &&
-        error["configProfile"] === "work"
-    );
   } finally {
     await removeFixture(fixture);
   }
@@ -1428,7 +1407,6 @@ test("startDetachedDaemon refuses missing or mismatched packageVersion and reuse
   mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
   const secret = "private-descriptor-secret-that-is-long-enough";
   let reportedStatusVersion: string | undefined;
-  let activeProfile = "default";
   let port = 0;
 
   const server = createHttpServer((req, res) => {
@@ -1442,7 +1420,6 @@ test("startDetachedDaemon refuses missing or mismatched packageVersion and reuse
         JSON.stringify({
           state: "running",
           ...(reportedStatusVersion === undefined ? {} : { packageVersion: reportedStatusVersion }),
-          profile: activeProfile,
           pid: process.pid,
           host: "127.0.0.1",
           port,
@@ -1461,7 +1438,7 @@ test("startDetachedDaemon refuses missing or mismatched packageVersion and reuse
   port = address.port;
 
   try {
-    const writeDescriptor = (profile: string, packageVersion?: string) => {
+    const writeDescriptor = (packageVersion?: string) => {
       writeFileSync(
         join(runtimeDir, daemon.DAEMON_DESCRIPTOR_NAME),
         JSON.stringify({
@@ -1470,7 +1447,6 @@ test("startDetachedDaemon refuses missing or mismatched packageVersion and reuse
           pid: process.pid,
           host: "127.0.0.1",
           port,
-          profile,
           secret,
           startedAt: 1,
         }),
@@ -1478,11 +1454,11 @@ test("startDetachedDaemon refuses missing or mismatched packageVersion and reuse
       );
     };
 
-    const defaultConfig = daemon.resolveDaemonConfigForTest({ appDataDir, runtimeDir, port });
-    writeDescriptor("default", undefined);
+    const config = daemon.resolveDaemonConfigForTest({ appDataDir, runtimeDir, port });
+    writeDescriptor();
     reportedStatusVersion = undefined;
     await assert.rejects(
-      runEffect(daemon.startDetachedDaemon(defaultConfig, { daemonScriptPath: entry })),
+      runEffect(daemon.startDetachedDaemon(config, { daemonScriptPath: entry })),
       (error) =>
         isTaggedError(error, "DaemonRequestError") &&
         error.message.includes("unknown version") &&
@@ -1490,42 +1466,59 @@ test("startDetachedDaemon refuses missing or mismatched packageVersion and reuse
     );
 
     // Missing status version must fail even when descriptor has the runtime version.
-    writeDescriptor("default", "source");
+    writeDescriptor("source");
     reportedStatusVersion = undefined;
     await assert.rejects(
-      runEffect(daemon.startDetachedDaemon(defaultConfig, { daemonScriptPath: entry })),
+      runEffect(daemon.startDetachedDaemon(config, { daemonScriptPath: entry })),
       (error) =>
         isTaggedError(error, "DaemonRequestError") &&
         error.message.includes("unknown version") &&
         error.message.includes("plansplease stop")
     );
 
-    // Different version on a named profile must include the profile stop command.
-    activeProfile = "work";
-    const workConfig = daemon.resolveDaemonConfigForTest({
-      appDataDir,
-      runtimeDir,
-      profile: "work",
-      port,
-    });
-    writeDescriptor("work", "0.1.6");
+    writeDescriptor("0.1.6");
     reportedStatusVersion = "0.1.6";
     await assert.rejects(
-      runEffect(daemon.startDetachedDaemon(workConfig, { daemonScriptPath: entry })),
+      runEffect(daemon.startDetachedDaemon(config, { daemonScriptPath: entry })),
       (error) =>
         isTaggedError(error, "DaemonRequestError") &&
         error.message.includes("0.1.6") &&
-        error.message.includes("plansplease --profile work stop")
+        error.message.includes("Run plansplease stop before starting")
     );
 
     // Matching version in both descriptor and status is reused.
-    writeDescriptor("work", "source");
+    writeDescriptor("source");
     reportedStatusVersion = "source";
-    const reused = await runEffect(
-      daemon.startDetachedDaemon(workConfig, { daemonScriptPath: entry })
-    );
+    const reused = await runEffect(daemon.startDetachedDaemon(config, { daemonScriptPath: entry }));
     assert.equal(reused.reused, true);
     assert.equal(reused.descriptor.packageVersion, "source");
+
+    // A pre-upgrade descriptor containing profile: "default" remains compatible
+    // and reports the plain stop guidance on version mismatch.
+    writeFileSync(
+      join(runtimeDir, daemon.DAEMON_DESCRIPTOR_NAME),
+      JSON.stringify({
+        version: daemon.DAEMON_DESCRIPTOR_VERSION,
+        packageVersion: "0.1.6",
+        pid: process.pid,
+        profile: "default",
+        host: "127.0.0.1",
+        port,
+        secret,
+        startedAt: 1,
+      }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+    reportedStatusVersion = "0.1.6";
+    const inspected = await runEffect(daemon.inspectDaemon(config));
+    assert.equal(inspected.state, "running");
+    await assert.rejects(
+      runEffect(daemon.startDetachedDaemon(config, { daemonScriptPath: entry })),
+      (error) =>
+        isTaggedError(error, "DaemonRequestError") &&
+        error.message.includes("Run plansplease stop before starting") &&
+        !/profile/i.test(error.message)
+    );
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await removeFixture(fixture);

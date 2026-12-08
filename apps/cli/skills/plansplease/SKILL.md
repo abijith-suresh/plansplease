@@ -58,7 +58,7 @@ read cloud documents, use hosted MCP or the workspace. `plansplease logout` revo
 credential and requires a connection.
 
 Use `PLANSPLEASE_CLOUD_URL` or `plansplease login --cloud-url <origin>` for a different app.
-The selected cloud URL and credential are saved in the active CLI profile.
+The selected cloud URL and credential are saved in the local data directory.
 
 ## Hosted MCP
 
@@ -104,7 +104,7 @@ Local inventory is available with `plansplease list --limit 50 --json`; follow
 `nextAfter` with `--after` for the next bounded page. Listing does not extend
 retention. `plansplease usage --json` reports the plain sum of stored snapshot
 sizes and the 1 GiB quota, not physical disk use. Both commands start or reuse
-the selected profile daemon.
+the local daemon.
 For an explicitly requested local deletion, use `plansplease delete ID --json`.
 Active reads return `retained` until the read finishes. Partial
 outcomes report `recovery: "clean"`. Run `plansplease clean` to reconcile the
@@ -118,39 +118,14 @@ the browser is requested. Launch codes expire after one minute; browser sessions
 remain in page memory for up to eight hours. Never log or share these links
 outside the current user session. `ui --json` returns url, origin and expiresAt.
 The UI and previews use separate origins within the same daemon. Stopping the
-daemon stops both. There is no browser query editor, cloud mutation, folder
-import or profile switcher in this slice. Agents should continue using the CLI's
-bounded list/usage/delete operations directly.
-
-Use `plansplease profiles list --json` for offline bounded directory discovery.
-It does not open SQLite, credentials or cloud connections, check every daemon,
-or recurse into artifacts. Daemon state is deliberately not_checked. Follow
-`limited` and `skippedEntries`; the list can be partial. `profiles current --json`
-checks only the selected daemon and distinguishes unavailable from stopped.
-
-`profiles select NAME --json` prints validated launch instructions; it never
-persists a global default or starts/stops a daemon. Run `plansplease --profile
-NAME ui` deliberately, adding `--open` only for explicit browser opening.
-`profiles create NAME --json` creates directories only, with no service/database.
-Default keeps the original root; named profiles use profiles/NAME. Custom
-app-data/runtime overrides remain isolated. Remove those overrides before using
-cross-profile launch instructions. The manager only prepares a copyable command;
-it cannot launch/mutate another profile or transfer its browser session.
-
-Each intentionally active profile retains its own daemon and preview/manager
-origins. Leaving or selecting never stops an old profile: its links may still be
-needed. Stop each with `plansplease --profile NAME stop`. Fixed 30-day retention
-and 1 GiB quota apply per profile. No profile delete, rename or purge exists.
-On Windows, profile ownership checks use a bounded hidden PowerShell ACL helper;
-if the OS policy blocks it, discovery fails closed without starting a service.
+daemon stops both. Use the CLI directly for bounded list, usage, and delete
+operations.
 
 ## Version check and lifecycle
 
 `plansplease build-info` prints bounded JSON offline with the installed version
 (`{"version": "..."}`). It does not read credentials or start a daemon.
 
-The CLI only starts or reuses a daemon in the selected profile whose reported
-`packageVersion` matches its own. Inspect `plansplease --profile NAME status --json`;
-if a daemon of a different or unknown version is running, stop it deliberately
-before starting the new version. Stopping ends its preview and manager
-listeners, including old preview links, and leaves other profiles running.
+Inspect `plansplease status --json` for the daemon's `packageVersion`. If it
+differs from the CLI version or is missing, run `plansplease stop` before
+starting the new version. Stopping closes both preview and manager listeners.

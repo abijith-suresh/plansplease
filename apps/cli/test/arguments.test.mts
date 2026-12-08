@@ -1,17 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Effect } from "effect";
-import {
-  InvalidOptionValueError as PublicInvalidOptionValueError,
-  run,
-  UnknownOptionError as PublicUnknownOptionError,
-} from "../dist/index.js";
-import {
-  InvalidOptionValueError,
-  parseGlobalOptions,
-  parseOptions,
-  UnknownOptionError,
-} from "../dist/arguments.js";
+import { run, UnknownOptionError as PublicUnknownOptionError } from "../dist/index.js";
+import { InvalidOptionValueError, parseOptions, UnknownOptionError } from "../dist/arguments.js";
 
 test("argument parsing preserves option boundaries and cloud URL forms", () => {
   const parsed = Effect.runSync(
@@ -31,13 +22,6 @@ test("argument parsing preserves option boundaries and cloud URL forms", () => {
   });
 });
 
-test("global profile parsing leaves the command arguments intact", () => {
-  assert.deepEqual(
-    Effect.runSync(parseGlobalOptions(["--profile=alpha", "upload", "--json", "page.html"])),
-    { profile: "alpha", commandArguments: ["upload", "--json", "page.html"] }
-  );
-});
-
 test("argument parsing keeps option failures typed", () => {
   const unknownOption = Effect.runSync(
     Effect.flip(parseOptions(["--unknown"], { helpTopic: "upload" }))
@@ -45,11 +29,13 @@ test("argument parsing keeps option failures typed", () => {
   const removedForceOption = Effect.runSync(
     Effect.flip(parseOptions(["--force"], { helpTopic: "upload" }))
   );
-  const invalidProfile = Effect.runSync(Effect.flip(parseGlobalOptions(["--profile", "Bad"])));
+  const missingCloudUrl = Effect.runSync(
+    Effect.flip(parseOptions(["--cloud-url"], { allowCloudUrl: true, helpTopic: "login" }))
+  );
 
   assert.ok(unknownOption instanceof UnknownOptionError);
   assert.ok(removedForceOption instanceof UnknownOptionError);
-  assert.ok(invalidProfile instanceof InvalidOptionValueError);
+  assert.ok(missingCloudUrl instanceof InvalidOptionValueError);
   const publicUnknownOption = Effect.runSync(
     Effect.flip(
       run(
@@ -59,15 +45,5 @@ test("argument parsing keeps option failures typed", () => {
       )
     )
   );
-  const publicInvalidProfile = Effect.runSync(
-    Effect.flip(
-      run(
-        ["--profile", "Bad"],
-        () => undefined,
-        () => undefined
-      )
-    )
-  );
   assert.ok(publicUnknownOption instanceof PublicUnknownOptionError);
-  assert.ok(publicInvalidProfile instanceof PublicInvalidOptionValueError);
 });

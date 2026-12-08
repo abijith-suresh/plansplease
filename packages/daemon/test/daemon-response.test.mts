@@ -44,7 +44,6 @@ const withCleanupClient = async (
   const status = {
     state: "running",
     packageVersion: RUNTIME_VERSION,
-    profile: "default",
     pid: process.pid,
     host: "127.0.0.1",
     port: 0,

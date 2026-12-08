@@ -46,7 +46,7 @@ The detached daemon binds to `127.0.0.1:4777` or the next available port within
 to `index.html`; its assets are available below `/<id>/`.
 
 `get` writes the stored HTML bytes to stdout. It accepts an ID or an exact local
-URL for the selected profile's current port. It does not read cloud documents
+URL for the local daemon's current port. It does not read cloud documents
 or follow a folder-root redirect; open artifact folders in a browser.
 
 ```sh
@@ -74,8 +74,8 @@ plansplease usage --json
 plansplease delete <id> --json
 ```
 
-These commands start or reuse the selected profile's daemon, including startup
-cleanup. After updating the installed CLI, restart the selected profile daemon
+These commands start or reuse the local daemon, including startup
+cleanup. After updating the installed CLI, restart the daemon
 to load its new operations. Inventory reads at most 100 metadata rows per page, ordered by ID.
 `nextAfter` is omitted on the final page. Pages reflect current metadata, so a
 concurrent publication before the cursor appears on a fresh traversal. Listing
@@ -112,10 +112,9 @@ for residual storage.
 ```sh
 plansplease ui
 plansplease ui --open
-plansplease --profile work ui
 ```
 
-`ui` explicitly starts a manager listener in the selected profile's existing
+`ui` explicitly starts a manager listener in the local
 Node daemon and prints a private, one-use launch link. It does not open a browser
 unless `--open` is given. Publishing, help, version and status do not start the
 manager. The compiled Solid/Vite HTML, CSS and JavaScript ship with the CLI;
@@ -146,8 +145,7 @@ extend the fixed 30-day last-access period. The 1 GiB quota counts the plain sum
 of stored snapshot sizes; it is not a physical disk-usage
 measurement. Active readers may prevent deletion. Partial results
 retain their existing cleanup/inspection guidance, including orphan recovery
-grace. The manager shows the active profile and storage path; profile creation,
-switching and policy controls remain a separate slice.
+grace.
 
 The manager remains available after the CLI exits. **Stop daemon & previews**,
 `plansplease stop`, or a daemon shutdown stops both listeners. Stored snapshots
@@ -202,16 +200,20 @@ previews issue a five-minute read capability; reopen the workspace URL when it
 expires. UploadThing object URLs are public during alpha. Use non-sensitive
 content.
 
-## Profiles and local storage
+## Local storage
 
-```sh
-plansplease --profile work publish ./report.html
-```
+The CLI uses one data directory for snapshots, daemon runtime state and saved
+cloud credentials. Daemon state lives in the `runtime` subdirectory. The saved
+cloud sign-in lives in `cloud-credentials.json`.
 
-Profiles isolate local documents, daemon state, and saved cloud credentials.
-The default profile uses the `plansplease` data directory. Named profiles live
-below `plansplease/profiles/<name>`. Use `PLANSPLEASE_*` environment settings.
-If the previous data directory exists, the CLI prints its path on standard error.
+| Platform | Default data directory |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/plansplease` or `~/.local/share/plansplease` |
+| macOS | `~/Library/Application Support/plansplease` |
+| Windows | `%LOCALAPPDATA%\plansplease` or `%USERPROFILE%\AppData\Local\plansplease` |
+
+For isolated testing, set `PLANSPLEASE_APP_DATA_DIR` to an absolute temporary
+directory. If you set `PLANSPLEASE_RUNTIME_DIR`, it must be inside that directory.
 
 On POSIX, app-data and runtime directories are owned by the current UID and
 restricted to `0700`. Credentials, descriptors, and lock files use `0600`.
@@ -236,10 +238,10 @@ plansplease publish --json ./report.html
 ```
 
 `status --json` returns `{"state":"stopped"}` or a running daemon's `packageVersion`,
-`profile`, `host`, `port`, `pid`, and `startedAt`. `start --json` adds `reused`.
-`build-info [--json]` prints `{"version":"..."}` offline. Starting the CLI
-refuses to reuse a running daemon whose `packageVersion` differs or is missing;
-stop that profile's daemon before starting the new version.
+`host`, `port`, `pid`, and `startedAt`. `start --json` adds `reused`.
+`build-info [--json]` prints `{"version":"..."}` offline. If the running daemon
+reports a different or missing `packageVersion`, run `plansplease stop` before
+starting the new version.
 `stop --json` returns the stopped state. `clean --json` includes cleanup counts
 and failure messages without internal causes. `--open` opens the returned URL
 and preserves the normal command output.

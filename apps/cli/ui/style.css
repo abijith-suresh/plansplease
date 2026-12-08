@@ -45,8 +45,7 @@ a {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-select:focus-visible,
-summary:focus-visible {
+select:focus-visible {
   outline: 3px solid #2764bd;
   outline-offset: 2px;
 }
@@ -106,19 +105,6 @@ h3 {
   font-size: 15px;
   margin: 0;
 }
-.profile-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.profile-label strong {
-  color: var(--ink);
-  font-family: monospace;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
 .desk {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 310px;
@@ -127,8 +113,7 @@ h3 {
 }
 .collection,
 .import-panel,
-.storage-panel,
-.runtime {
+.storage-panel {
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -227,8 +212,7 @@ aside {
   padding: 20px;
 }
 .import-panel p,
-.storage-panel p,
-.runtime p {
+.storage-panel p {
   font-size: 13px;
   color: var(--muted);
   margin: 10px 0;
@@ -301,19 +285,7 @@ dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
-.runtime {
-  margin: 20px 0 32px;
-  padding: 20px;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 24px;
-}
-.runtime > div:first-child {
-  flex: 1;
-  min-width: 0;
-}
-.runtime-actions {
+.session-actions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
@@ -326,51 +298,6 @@ dd {
 .stop:hover:enabled,
 .danger:hover:enabled {
   background: #fff1f1;
-}
-details {
-  margin-top: 12px;
-}
-summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.profile-controls {
-  max-width: 800px;
-}
-.profile-facts div {
-  display: block;
-}
-.profile-facts dt {
-  color: var(--muted);
-}
-.profile-facts dd,
-code {
-  overflow-wrap: anywhere;
-}
-.profile-picker {
-  display: block;
-  margin: 16px 0;
-}
-.profile-picker input,
-.profile-picker select {
-  display: block;
-  width: min(100%, 360px);
-  margin-top: 6px;
-  padding: 9px;
-  border: 1px solid #bbb;
-  border-radius: 5px;
-  background: #fff;
-}
-.profile-plan {
-  margin-top: 16px;
-  padding: 16px;
-  background: #f5f5f5;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-}
-.profile-plan > code {
-  display: block;
-  margin: 12px 0;
 }
 .empty {
   padding: 24px;
@@ -467,12 +394,9 @@ dialog p {
   aside {
     grid-template-columns: 1fr 1fr;
   }
-  .runtime {
-    flex-direction: column;
-  }
   .row-actions button,
   .row-actions .button {
-    min-height: 40px;
+    min-height: 44px;
   }
   .pagination {
     flex-wrap: wrap;
@@ -489,8 +413,7 @@ dialog p {
   }
   .collection,
   .import-panel,
-  .storage-panel,
-  .runtime {
+  .storage-panel {
     padding: 16px;
   }
   .row-actions {
@@ -515,41 +438,6 @@ dialog p {
     width: 100%;
   }
 }
-.collection .runtime {
-  margin: 20px 0 0;
-  padding: 18px 0 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-}
-@media (max-width: 700px) {
-  button,
-  .button,
-  select,
-  input[type="file"]::file-selector-button,
-  summary {
-    min-height: 44px;
-  }
-  summary {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  summary::before {
-    content: "▸";
-  }
-  details[open] > summary::before {
-    content: "▾";
-  }
-  .row-actions button,
-  .row-actions .button {
-    min-height: 44px;
-  }
-}
-main > .runtime {
-  margin: 0 0 16px;
-  padding: 14px 20px;
-}
 :root {
   --control-border: #c8c8cd;
   --control-radius: 5px;
@@ -558,9 +446,7 @@ main > .runtime {
 }
 button,
 .button,
-input[type="file"]::file-selector-button,
-.profile-picker input,
-.profile-picker select {
+input[type="file"]::file-selector-button {
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius);
   min-height: var(--control-height);
@@ -581,7 +467,6 @@ button,
 .collection,
 .import-panel,
 .storage-panel,
-.runtime,
 dialog {
   border-radius: var(--panel-radius);
 }
@@ -592,34 +477,9 @@ dialog {
 .snapshot-list {
   margin-top: 16px;
 }
-.runtime {
-  display: block;
-}
-.runtime > summary {
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-}
-.runtime-content {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 24px;
-  padding-top: 12px;
-}
-.runtime-content > div:first-child {
-  flex: 1;
-  min-width: 0;
-}
-.runtime .profile-controls {
-  margin-top: 0;
-}
 @media (max-width: 700px) {
   :root {
     --control-height: 44px;
-  }
-  .runtime-content {
-    flex-direction: column;
   }
 }
 button,
@@ -632,16 +492,4 @@ input[type="file"]::file-selector-button {
 .row-actions .button {
   font-size: 13px;
   padding: 8px 10px;
-}
-.runtime > summary::before {
-  content: "▸";
-  margin-right: 8px;
-}
-.runtime[open] > summary::before {
-  content: "▾";
-}
-@media (max-width: 700px) {
-  .runtime > summary::before {
-    margin-right: 0;
-  }
 }

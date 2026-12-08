@@ -14,13 +14,11 @@ import {
   isCommand,
   isHelpOption,
   isVersionOption,
-  parseGlobalOptions,
   parseOptions,
   unknownOption,
 } from "./arguments.js";
 import { loginToCloud, removeCloudCredentials, uploadCloudDocument } from "./cloud.js";
 import {
-  runProfilesCommand,
   runManagerCommand,
   runInventoryCommand,
   runDaemonCommandFromArgs,
@@ -75,10 +73,9 @@ export const formatVersion = () => `plansplease ${VERSION}\n`;
 
 const daemonScriptPath = () => fileURLToPath(new URL("./daemon.js", import.meta.url));
 
-const applicationFor = (profile?: string): LocalApplication =>
+const createApplication = (): LocalApplication =>
   createLocalApplication({
     daemonScriptPath: daemonScriptPath(),
-    ...(profile === undefined ? {} : { profile }),
   });
 
 const browserCommand = () =>
@@ -154,8 +151,7 @@ const runHelpCommand = (
 
 const runLoginCommand = (
   args: readonly string[],
-  stdout: StdoutWriter,
-  profile?: string
+  stdout: StdoutWriter
 ): Effect.Effect<number, CliError> =>
   parseOptions(args, { allowCloudUrl: true, helpTopic: "login" }).pipe(
     Effect.flatMap((parsed): Effect.Effect<number, CliError> => {
@@ -172,7 +168,6 @@ const runLoginCommand = (
       return Effect.tryPromise({
         try: () =>
           loginToCloud({
-            ...(profile === undefined ? {} : { profile }),
             ...(parsed.cloudUrl === undefined ? {} : { cloudUrl: parsed.cloudUrl }),
             openBrowser: openUrl,
             writeStatus: (message) => stdout(message),
@@ -193,8 +188,7 @@ const runLoginCommand = (
 
 const runLogoutCommand = (
   args: readonly string[],
-  stdout: StdoutWriter,
-  profile?: string
+  stdout: StdoutWriter
 ): Effect.Effect<number, CliError> =>
   parseOptions(args, { helpTopic: "logout" }).pipe(
     Effect.flatMap((parsed): Effect.Effect<number, CliError> => {
@@ -210,7 +204,7 @@ const runLogoutCommand = (
 
       return Effect.tryPromise({
         try: async () => {
-          await removeCloudCredentials(profile);
+          await removeCloudCredentials();
           return 0;
         },
         catch: (cause) =>
@@ -231,8 +225,7 @@ const runLogoutCommand = (
 
 const runCloudUploadCommand = (
   args: readonly string[],
-  stdout: StdoutWriter,
-  profile?: string
+  stdout: StdoutWriter
 ): Effect.Effect<number, CliError> =>
   parseOptions(args, { allowJson: true, allowOpen: true, helpTopic: "upload" }).pipe(
     Effect.flatMap((parsed): Effect.Effect<number, CliError> => {
@@ -250,7 +243,7 @@ const runCloudUploadCommand = (
       const sourcePath = parsed.operands[0];
       const format: OutputFormat = parsed.json ? "json" : "text";
       return Effect.tryPromise({
-        try: () => uploadCloudDocument(sourcePath, profile),
+        try: () => uploadCloudDocument(sourcePath),
         catch: (cause) =>
           new CloudCommandError({
             operation: "upload",
@@ -276,10 +269,9 @@ const runCloudUploadCommand = (
     })
   );
 
-const commandWithProfile = (
+const command = (
   args: readonly string[],
-  stdout: StdoutWriter,
-  profile?: string
+  stdout: StdoutWriter
 ): Effect.Effect<number, CliError> => {
   const [argument, ...trailing] = args;
 
@@ -327,20 +319,18 @@ const commandWithProfile = (
   }
 
   if (argument === "login") {
-    return runLoginCommand(trailing, stdout, profile);
+    return runLoginCommand(trailing, stdout);
   }
 
   if (argument === "logout") {
-    return runLogoutCommand(trailing, stdout, profile);
+    return runLogoutCommand(trailing, stdout);
   }
 
   if (argument === "upload") {
-    return runCloudUploadCommand(trailing, stdout, profile);
+    return runCloudUploadCommand(trailing, stdout);
   }
 
-  const application = applicationFor(profile);
-
-  if (argument === "profiles") return runProfilesCommand(application, trailing, stdout);
+  const application = createApplication();
 
   if (argument === "ui") return runManagerCommand(application, trailing, stdout, openUrl);
 
@@ -354,13 +344,6 @@ const commandWithProfile = (
 
   return runDaemonCommandFromArgs(argument, application, trailing, stdout);
 };
-
-const command = (args: readonly string[], stdout: StdoutWriter): Effect.Effect<number, CliError> =>
-  parseGlobalOptions(args).pipe(
-    Effect.flatMap(({ profile, commandArguments }) =>
-      commandWithProfile(commandArguments, stdout, profile)
-    )
-  );
 
 const runCommand = (
   args: readonly string[],

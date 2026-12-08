@@ -52,17 +52,12 @@ const homeEnvironment = (home: string) => ({
   USERPROFILE: home,
   LOCALAPPDATA: join(home, "AppData", "Local"),
   XDG_DATA_HOME: join(home, ".local", "share"),
+  PLANSPLEASE_APP_DATA_DIR: join(home, "data"),
+  PLANSPLEASE_RUNTIME_DIR: join(home, "data", "runtime"),
 });
 
 const testHome = mkdtempSync(join(tmpdir(), "plansplease-cli-test-"));
 after(() => removeFixture(testHome));
-
-const temporaryBundleDirectories = () =>
-  new Set(
-    readdirSync(tmpdir(), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name.startsWith("plansplease-bundle-"))
-      .map((entry) => entry.name)
-  );
 
 const waitFor = async <T,>(
   condition: () => T | false | undefined | PromiseLike<T | false | undefined>,
@@ -179,24 +174,21 @@ test("command options reject unknown flags before doing work", () => {
   }
 });
 
-test("profile selection is parsed before the command and validates its value", () => {
-  const help = execute("--profile", "dev", "help");
-  assert.equal(help.status, 0, help.stderr);
-  assert.equal(help.stdout, formatHelp());
+test("removed profile selection reports unknown options and commands", () => {
+  for (const [option, ...args] of [
+    ["--profile", "x", "status"],
+    ["--profile=x", "status"],
+  ] as const) {
+    const result = execute(option, ...args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.startsWith(`Unknown option: ${option}\n`));
+  }
 
-  const invalid = execute("--profile", "Work", "status");
-  assert.equal(invalid.status, 1);
-  assert.equal(invalid.stdout, "");
-  assert.match(invalid.stderr, /^Invalid profile name: Work/);
-
-  const missing = execute("--profile");
-  assert.equal(missing.status, 1);
-  assert.equal(missing.stdout, "");
-  assert.match(missing.stderr, /^Option --profile requires a profile name/);
-
-  const misplaced = execute("status", "--profile", "dev");
-  assert.equal(misplaced.status, 1);
-  assert.match(misplaced.stderr, /^Unknown option: --profile/);
+  const command = execute("profiles");
+  assert.equal(command.status, 1);
+  assert.equal(command.stdout, "");
+  assert.match(command.stderr, /^Unknown command: profiles\n/);
 });
 
 test("browser opening uses the platform launcher", async () => {
@@ -449,73 +441,6 @@ test("a starter crash after daemon lock adoption does not strand lifecycle comma
   }
 });
 
-test("profiles run side by side, keep separate documents, and return their actual ports", async () => {
-  const home = mkdtempSync(join(tmpdir(), "plansplease-profile-cli-test-"));
-  const dataHome = join(home, "data");
-  const environment: NodeJS.ProcessEnv = {
-    ...homeEnvironment(home),
-    XDG_DATA_HOME: dataHome,
-    NODE_ENV: "production",
-  };
-  delete environment["PLANSPLEASE_APP_DATA_DIR"];
-  delete environment["PLANSPLEASE_RUNTIME_DIR"];
-  delete environment["PLANSPLEASE_TEST_DAEMON_PORT"];
-  const executeInHome = (...args: string[]) =>
-    spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: environment });
-  const devSource = join(home, "dev.html");
-  const workSource = join(home, "work.html");
-  writeFileSync(devSource, "<p>dev</p>\n");
-  writeFileSync(workSource, "<p>work</p>\n");
-
-  try {
-    const devPublished = executeInHome("--profile", "dev", "publish", "--json", devSource);
-    assert.equal(devPublished.status, 0, devPublished.stderr);
-    const devDocument = JSON.parse(devPublished.stdout) as {
-      readonly id: string;
-      readonly url: string;
-    };
-
-    const workPublished = executeInHome("--profile=work", "publish", "--json", workSource);
-    assert.equal(workPublished.status, 0, workPublished.stderr);
-    const workDocument = JSON.parse(workPublished.stdout) as {
-      readonly id: string;
-      readonly url: string;
-    };
-
-    assert.notEqual(devDocument.url, workDocument.url);
-    assert.equal(
-      existsSync(join(dataHome, "plansplease", "profiles", "dev", "metadata.sqlite")),
-      true
-    );
-    assert.equal(
-      existsSync(join(dataHome, "plansplease", "profiles", "work", "metadata.sqlite")),
-      true
-    );
-
-    const devStatus = executeInHome("--profile", "dev", "status", "--json");
-    const workStatus = executeInHome("--profile", "work", "status", "--json");
-    assert.equal(devStatus.status, 0, devStatus.stderr);
-    assert.equal(workStatus.status, 0, workStatus.stderr);
-    const devRunning = JSON.parse(devStatus.stdout);
-    const workRunning = JSON.parse(workStatus.stdout);
-    assert.equal(devRunning.profile, "dev");
-    assert.equal(workRunning.profile, "work");
-    assert.equal(devRunning.port, Number(new URL(devDocument.url).port));
-    assert.equal(workRunning.port, Number(new URL(workDocument.url).port));
-
-    const devContents = executeInHome("--profile", "dev", "get", devDocument.url);
-    assert.equal(devContents.status, 0, devContents.stderr);
-    assert.equal(devContents.stdout, "<p>dev</p>\n");
-    const crossProfile = executeInHome("--profile", "work", "get", devDocument.url);
-    assert.equal(crossProfile.status, 1);
-    assert.match(crossProfile.stderr, /uses port/);
-  } finally {
-    executeInHome("--profile", "dev", "stop");
-    executeInHome("--profile", "work", "stop");
-    await removeFixture(home);
-  }
-});
-
 const freePort = (): Promise<number> =>
   new Promise<number>((resolvePort, rejectPort) => {
     const server = createServer();
@@ -555,6 +480,29 @@ const createLocalFixture = async (name: string, overrides: NodeJS.ProcessEnv = {
   return { runtimeRoot, appDataDir, runtimeDir, port, environment, executeInFixture, cleanup };
 };
 
+test("data and runtime overrides isolate two CLI fixtures", async (t) => {
+  const first = await createLocalFixture("first-isolated-cli");
+  t.after(first.cleanup);
+  const second = await createLocalFixture("second-isolated-cli");
+  t.after(second.cleanup);
+
+  const source = join(first.runtimeRoot, "first.html");
+  writeFileSync(source, "<p>First fixture</p>");
+  const published = first.executeInFixture("publish", "--json", source);
+  assert.equal(published.status, 0, published.stderr);
+  const { id } = JSON.parse(published.stdout);
+  assert.deepEqual(JSON.parse(second.executeInFixture("status", "--json").stdout), {
+    state: "stopped",
+  });
+
+  const secondList = second.executeInFixture("list", "--json");
+  assert.equal(secondList.status, 0, secondList.stderr);
+  assert.deepEqual(JSON.parse(secondList.stdout), { snapshots: [] });
+  assert.equal(first.executeInFixture("get", id).stdout, "<p>First fixture</p>");
+  assert.equal(second.executeInFixture("stop").status, 0);
+  assert.equal(first.executeInFixture("get", id).stdout, "<p>First fixture</p>");
+});
+
 test("metadata commands emit one JSON object when requested", async () => {
   const { runtimeRoot, port, executeInFixture, cleanup } = await createLocalFixture("json-cli");
 
@@ -585,7 +533,6 @@ test("metadata commands emit one JSON object when requested", async () => {
     assert.deepEqual(runningDocument, {
       state: "running",
       packageVersion: packageJson.version,
-      profile: "default",
       host: "127.0.0.1",
       port,
       pid: runningDocument.pid,
@@ -640,7 +587,9 @@ test("publish validates before startup and preserves the source file", async (t)
 
 test("publish removes a prepared page bundle when daemon startup fails", async () => {
   const runtimeRoot = mkdtempSync(join(tmpdir(), "plansplease-publish-cleanup-test-"));
+  const temporaryFiles = join(runtimeRoot, "tmp");
   const site = join(runtimeRoot, "site");
+  mkdirSync(temporaryFiles);
   mkdirSync(site);
   writeFileSync(join(site, "index.html"), "<h1>blocked</h1>");
 
@@ -654,11 +603,11 @@ test("publish removes a prepared page bundle when daemon startup fails", async (
   const environment = {
     ...homeEnvironment(runtimeRoot),
     NODE_ENV: "test",
-    PLANSPLEASE_APP_DATA_DIR: join(runtimeRoot, "data"),
-    PLANSPLEASE_RUNTIME_DIR: join(runtimeRoot, "data", "runtime"),
     PLANSPLEASE_TEST_DAEMON_PORT: String(address.port),
+    TMPDIR: temporaryFiles,
+    TEMP: temporaryFiles,
+    TMP: temporaryFiles,
   };
-  const before = temporaryBundleDirectories();
 
   try {
     const result = spawnSync(process.execPath, [cli, "publish", site], {
@@ -668,8 +617,7 @@ test("publish removes a prepared page bundle when daemon startup fails", async (
     assert.equal(result.status, 1, result.stderr);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /Could not publish/);
-    const leaked = [...temporaryBundleDirectories()].filter((name) => !before.has(name));
-    assert.deepEqual(leaked, []);
+    assert.deepEqual(readdirSync(temporaryFiles), []);
   } finally {
     await new Promise<void>((resolvePromise, rejectPromise) => {
       blocker.close((cause) => (cause === undefined ? resolvePromise() : rejectPromise(cause)));
@@ -1202,7 +1150,7 @@ test("ui help and malformed options leave both listeners stopped", async () => {
   }
 });
 
-test("build-info is bounded offline version metadata without resolving profile paths", () => {
+test("build-info is bounded offline version metadata without resolving data paths", () => {
   for (const args of [["build-info", "--json"], ["build-info"]]) {
     const result = spawnSync(process.execPath, [cli, ...args], {
       encoding: "utf8",

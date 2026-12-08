@@ -1,10 +1,5 @@
 import { isAbsolute, join, parse, relative, resolve } from "node:path";
-import {
-  DEFAULT_PROFILE_NAME,
-  resolveAppDataPaths,
-  V1_PORT,
-  validateProfileName,
-} from "@plansplease/core";
+import { resolveAppDataPaths, V1_PORT } from "@plansplease/core";
 import { Data } from "effect";
 
 export const DAEMON_HOST = "127.0.0.1" as const;
@@ -49,7 +44,6 @@ const TEST_DAEMON_ENVIRONMENT_KEYS = [
 
 export type DaemonPathOptions = Readonly<{
   readonly appDataDir?: string;
-  readonly profile?: string;
   readonly runtimeDir?: string;
 }>;
 
@@ -62,7 +56,6 @@ export type DaemonPaths = Readonly<{
 
 export type DaemonConfig = Readonly<{
   readonly appDataDir: string;
-  readonly profile: string;
   readonly runtimeDir: string;
   readonly host: typeof DAEMON_HOST;
   readonly port: number;
@@ -90,13 +83,12 @@ export class DaemonPathError extends Data.TaggedError("DaemonPathError")<{
 
 export const resolveDaemonEnvironment = (
   config: Pick<DaemonConfig, "appDataDir" | "runtimeDir" | "port"> &
-    Partial<Pick<DaemonConfig, "profile" | "strictPort" | "testOnly">>,
+    Partial<Pick<DaemonConfig, "strictPort" | "testOnly">>,
   lifecycleToken: string,
   source: Readonly<Record<string, string | undefined>> = process.env
 ) => {
   const environment: Record<string, string> = {
     PLANSPLEASE_APP_DATA_DIR: config.appDataDir,
-    PLANSPLEASE_PROFILE: config.profile ?? DEFAULT_PROFILE_NAME,
     PLANSPLEASE_RUNTIME_DIR: config.runtimeDir,
     [STRICT_PORT_ENV]: String(config.strictPort ?? false),
     [LIFECYCLE_TOKEN_ENV]: lifecycleToken,
@@ -173,10 +165,7 @@ export const isContainedPath = (root: string, child: string) => {
 
 export const resolveDaemonPaths = (options: DaemonPathOptions = {}) => {
   const appDataDir = validateAbsolutePath(
-    options.appDataDir ??
-      resolveAppDataPaths({
-        ...(options.profile === undefined ? {} : { profile: options.profile }),
-      }).appDataDir,
+    options.appDataDir ?? resolveAppDataPaths().appDataDir,
     "The plansplease app-data directory"
   );
   const runtimeDir = validateAbsolutePath(
@@ -198,21 +187,25 @@ export const resolveDaemonPaths = (options: DaemonPathOptions = {}) => {
   } satisfies DaemonPaths;
 };
 
+export const resolveAppDataDirectory = (
+  env: Readonly<Record<string, string | undefined>> = process.env
+) =>
+  validateAbsolutePath(
+    envValue(env, "PLANSPLEASE_APP_DATA_DIR", "PLANSPLEASE_DATA_DIR") ??
+      resolveAppDataPaths({ env }).appDataDir,
+    "The plansplease app-data directory"
+  );
+
 const resolveConfig = (
   options: DaemonConfigOptions,
   env: Readonly<Record<string, string | undefined>>,
   port: number,
   testOnly: boolean
 ) => {
-  const profile = validateProfileName(
-    options.profile ?? envValue(env, "PLANSPLEASE_PROFILE") ?? DEFAULT_PROFILE_NAME
-  );
-  const appDataDir =
-    options.appDataDir ?? envValue(env, "PLANSPLEASE_APP_DATA_DIR", "PLANSPLEASE_DATA_DIR");
+  const appDataDir = options.appDataDir ?? resolveAppDataDirectory(env);
   const runtimeDir = options.runtimeDir ?? envValue(env, "PLANSPLEASE_RUNTIME_DIR");
   const paths = resolveDaemonPaths({
-    appDataDir: appDataDir ?? resolveAppDataPaths({ profile, env }).appDataDir,
-    profile,
+    appDataDir,
     ...(runtimeDir === undefined ? {} : { runtimeDir }),
   });
   const strictPort =
@@ -222,7 +215,6 @@ const resolveConfig = (
 
   return {
     ...paths,
-    profile,
     host: DAEMON_HOST,
     port: validatePort(port),
     strictPort,

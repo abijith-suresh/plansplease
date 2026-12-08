@@ -17,14 +17,6 @@ A page folder must contain
 .B index.html
 and is published with its assets.
 .PP
-Use
-.B --profile name
-before the command to use an isolated set of documents and daemon state.
-The default profile uses the plansplease data directory. Named profiles
-are stored below
-.B plansplease/profiles/name
-.
-.PP
 The
 .B publish
 command creates a snapshot and prints its URL. Pass
@@ -129,10 +121,6 @@ to request help explicitly.
 .B \-v, \-\-version
 Show the plansplease CLI version.
 .TP
-.B \-\-profile name
-Use the named profile for this invocation. Names start with a lowercase letter
-or number and contain only lowercase letters, numbers, hyphens, and underscores.
-.TP
 .B \-\-open
 Open the returned URL in the default browser. Supported by
 .B publish
@@ -164,7 +152,6 @@ Print one newline-terminated JSON object for metadata commands. Supported by
 ,
 .B restart
 ,
-and
 .B clean
 ,
 .B upload
@@ -172,7 +159,7 @@ and
 .B list
 ,
 .B usage
-, and
+,
 .B delete
 , and
 .B ui
@@ -198,10 +185,19 @@ because its output is the stored document itself.
 .SH FILES
 .TP
 .B ~/.local/share/plansplease
-Default application data directory on supported Unix systems.
+Default application data directory on Linux when XDG_DATA_HOME is unset.
 .TP
-.B ~/.local/share/plansplease/profiles/name
-Application data directory for a named profile on supported Unix systems.
+.B ~/Library/Application Support/plansplease
+Default application data directory on macOS.
+.TP
+.B %LOCALAPPDATA%\eplansplease
+Default application data directory on Windows.
+.PP
+The data directory holds snapshots, daemon state under
+.B runtime
+and the saved sign-in in
+.B cloud-credentials.json
+\&.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -230,7 +226,6 @@ plansplease help publish
 prints the installed version as bounded JSON, without starting a daemon or
 reading cloud credentials.
 .PP
-The CLI refuses to reuse a selected profile daemon whose reported package
-version differs from its own. Inspect status, then explicitly stop that
-owned profile before starting the new version. Stopping ends both preview and
-manager listeners and old preview links. Other profiles remain independent.
+If the daemon reports a different or missing package version, run
+.B plansplease stop
+before starting the new version. Stopping closes both preview and manager listeners.

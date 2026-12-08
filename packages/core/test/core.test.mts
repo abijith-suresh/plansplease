@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   type AppDataPlatform,
-  DEFAULT_PROFILE_NAME,
-  isValidProfileName,
   normalizeMacosSystemPath,
   resolveAppDataPaths,
-  validateProfileName,
 } from "../dist/index.js";
 
 const dependencies = (
@@ -26,27 +23,15 @@ const paths = (appDataDir: string, separator = "/") => ({
   stagingDir: `${appDataDir}${separator}staging`,
 });
 
-test("keeps the default profile path and isolates named profiles below it", () => {
-  const base = dependencies("linux", "/home/alice", {
-    XDG_DATA_HOME: "/mnt/data/alice-data",
-  });
-  assert.equal(DEFAULT_PROFILE_NAME, "default");
-  assert.deepEqual(resolveAppDataPaths(base), paths("/mnt/data/alice-data/plansplease"));
+test("preserves the original default app-data path when XDG_DATA_HOME is set", () => {
   assert.deepEqual(
-    resolveAppDataPaths({ ...base, profile: "work" }),
-    paths("/mnt/data/alice-data/plansplease/profiles/work")
+    resolveAppDataPaths(
+      dependencies("linux", "/home/alice", {
+        XDG_DATA_HOME: "/mnt/data/alice-data",
+      })
+    ),
+    paths("/mnt/data/alice-data/plansplease")
   );
-});
-
-test("accepts safe profile names and rejects names that can escape the profile directory", () => {
-  for (const name of ["dev", "work-2026", "a_profile", "9"]) {
-    assert.equal(isValidProfileName(name), true);
-    assert.equal(validateProfileName(name), name);
-  }
-  for (const name of ["", ".", "..", "Dev", "work/feature", "a".repeat(33)]) {
-    assert.equal(isValidProfileName(name), false);
-    assert.throws(() => validateProfileName(name), /profile name must start/);
-  }
 });
 
 test("uses the Linux XDG default when XDG_DATA_HOME is absent or empty", () => {

@@ -13,7 +13,6 @@ export const COMMANDS = [
   "usage",
   "delete",
   "ui",
-  "profiles",
   "help",
   "build-info",
 ] as const;
@@ -29,7 +28,7 @@ Commands:
   login                  Sign in to your cloud workspace
   logout                 Revoke and remove this computer's saved cloud sign-in
   get <id|url>           Write a stored snapshot to standard output
-  start                  Start or reuse the daemon for the selected profile
+  start                  Start or reuse the local daemon
   status                 Show daemon status without starting it
   stop                   Gracefully stop the local daemon
   restart                Restart the local daemon
@@ -37,7 +36,6 @@ Commands:
   usage                  Show snapshot storage usage and retention
   delete <id>            Delete one local snapshot
   clean                  Remove expired snapshots and reconcile storage
-  profiles               Discover, inspect or deliberately create local profiles
   ui                     Start the local manager and print a one-use launch link
   build-info             Print the installed CLI version as JSON
   help [command]         Show help for a command
@@ -45,9 +43,7 @@ Commands:
 Global options:
   -h, --help             Show this help message
   -v, --version          Show the version
-  --profile <name>       Use isolated state for this command (default: default)
 
-Profile names use lowercase letters, numbers, hyphens, and underscores.
 Use plansplease <command> --help for command options.
 
 Install the bundled Agent Skills with the Vercel Skills CLI:
@@ -66,7 +62,7 @@ credentials, or contacting the cloud.
 
 Publish one immutable HTML snapshot and print its localhost URL.
 The input may be an HTML file or a page folder containing index.html.
-The selected profile owns its documents and local daemon. Publishing removes
+Publishing removes
 expired snapshots before checking the 1 GiB storage cap. Use plansplease
 delete <id> to free space if the cap would still be exceeded.
 
@@ -88,8 +84,8 @@ Options:
   login: `Usage: plansplease login [options]
 
 Open the selected cloud app's account sign-in in your browser and authorize this
-computer for uploads. Credentials are saved in the selected profile's private
-data directory.
+computer for uploads. Credentials are saved in the private plansplease data
+directory.
 
 Options:
   -h, --help             Show this help message
@@ -100,21 +96,21 @@ workspace URL when testing locally.
 `,
   logout: `Usage: plansplease logout
 
-Revoke the saved cloud sign-in on the app, then remove it from the selected
-profile on this computer. Revocation requires a connection.
+Revoke the saved cloud sign-in on the app, then remove it from this
+computer. Revocation requires a connection.
 `,
   get: `Usage: plansplease get [options] <id|url>
 
 Write the stored snapshot's exact bytes to standard output.
 The reference may be a document id or an exact local preview URL.
-The URL must use the selected profile's current port.
+The URL must use the local daemon's current port.
 
 Options:
   -h, --help             Show this help message
 `,
   start: `Usage: plansplease start [options]
 
-Start the selected profile's daemon, or reuse its authenticated daemon.
+Start or reuse the authenticated local daemon.
 If the preferred port is occupied, plansplease uses the next available port.
 
 Options:
@@ -157,7 +153,7 @@ Options:
   list: `Usage: plansplease list [options]
 
 List local snapshots in id order without refreshing retention.
-Starts or reuses the selected profile's daemon, including startup cleanup.
+Starts or reuses the local daemon, including startup cleanup.
 
 Options:
   -h, --help             Show this help message
@@ -168,7 +164,7 @@ Options:
   usage: `Usage: plansplease usage [options]
 
 Show stored snapshot bytes, the 1 GiB quota, and 30-day last-access retention.
-Starts or reuses the selected profile's daemon, including startup cleanup.
+Starts or reuses the local daemon, including startup cleanup.
 
 Options:
   -h, --help             Show this help message
@@ -185,31 +181,14 @@ Options:
   -h, --help             Show this help message
   --json                 Print status, removal flags, file state and recovery
 `,
-  profiles: `Usage: plansplease [--profile CURRENT] profiles [list|current|select NAME|create NAME] [options]
-
-list is offline directory metadata only: no daemon, SQLite, credentials or cloud.
-Default profile keeps the original data root; named profiles use profiles/NAME.
-current authenticates only the selected daemon; unavailable status is not stopped.
-select prints validated launch commands and never changes a global default.
-create makes private profile directories only; no service/database is started.
-Run the printed ui command deliberately; --open explicitly opens a browser.
-Each profile has its own daemon and two origins. Selecting never stops another
-profile; old preview links can keep its process alive. Stop with --profile NAME stop.
-Custom storage/runtime overrides are isolated; remove them before cross-profile use.
-
-Options:
-  --limit <1..100>        Maximum list entries (default 50); scan bound 256
-  --json                 Print bounded metadata/status/launch instructions
-  -h, --help             Show help without profile I/O
-`,
   ui: `Usage: plansplease ui [options]
 
-Start a separate loopback manager listener in the selected profile's existing
-preview daemon. Print a short-lived one-use launch link with a fragment code.
+Start a separate loopback manager listener in the local preview
+daemon. Print a short-lived one-use launch link with a fragment code.
 The browser receives an independent session, never the native daemon secret.
 Keep the link private. The launch code expires after one minute.
 The browser session lasts up to 8 hours and stays only in page memory.
-Stopping the daemon stops both management and all previews for this profile.
+Stopping the daemon stops both management and all local previews.
 Use plansplease stop, or the manager's Stop daemon & previews control.
 
 Options:

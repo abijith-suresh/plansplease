@@ -51,7 +51,7 @@ const createLauncher = new Function(
   gate: ReturnType<typeof createOperationGate>,
   open: typeof openManager,
   application: DaemonApplication,
-  config: { profile: string; appDataDir: string },
+  config: { appDataDir: string },
   descriptor: { port: number },
   shutdown: () => void
 ) => (signal?: AbortSignal) => Promise<ManagerLaunch>;
@@ -91,14 +91,12 @@ for (const failClose of [false, true]) {
         },
         {
           list: unexpected,
-          profilesList: unexpected,
-          profilePlan: unexpected,
           usage: unexpected,
           deleteSnapshot: unexpected,
           publishSource: unexpected,
           importHtml: unexpected,
         },
-        { profile: "testing", appDataDir: directory },
+        { appDataDir: directory },
         { port: 4777 },
         () => {}
       );

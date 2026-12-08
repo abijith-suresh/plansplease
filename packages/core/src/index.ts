@@ -34,11 +34,8 @@ export {
   type AppDataPathDependencies,
   type AppDataPaths,
   type AppDataPlatform,
-  DEFAULT_PROFILE_NAME,
-  isValidProfileName,
   normalizeMacosSystemPath,
   resolveAppDataPaths,
-  validateProfileName,
 } from "./paths.js";
 export {
   V1_CLEANUP_INTERVAL_HOURS,
