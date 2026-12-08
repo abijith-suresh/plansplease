@@ -3,7 +3,9 @@ import { createServer } from "node:http";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import type { Sql } from "postgres";
+import { APP_CSS, getFontAsset, WORKSPACE_JS } from "./assets.ts";
 import { type CloudSession, createCloudAuth } from "./auth.ts";
 import {
   cliTokenHash,
@@ -25,13 +27,45 @@ import { createHostedMcpHandler } from "./hosted-mcp.ts";
 import { migrate } from "./migrate.ts";
 import {
   renderCliAuthorizationPage,
+  renderErrorPage,
   renderMcpConsentPage,
   renderSignInPage,
   renderWorkspacePage,
 } from "./pages.ts";
 
 const PAGE_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+function assetResponse(
+  body: string | Uint8Array<ArrayBuffer>,
+  contentType: string,
+  maxAge = 300
+): Response {
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "content-type": contentType,
+      "cache-control": `public, max-age=${maxAge}`,
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "same-origin",
+    },
+  });
+}
+
+function errorResponse(
+  status: number,
+  title: string,
+  message: string,
+  options?: { readonly backHref?: string; readonly backLabel?: string }
+): Response {
+  return htmlResponse(renderErrorPage({ status, title, message, ...options }), status);
+}
+
+// Browser navigations get a styled page; API, MCP and CLI clients keep Hono's
+// plain-text defaults.
+function wantsHtml(request: Request): boolean {
+  return (request.headers.get("accept") ?? "").includes("text/html");
+}
 
 function htmlResponse(html: string, status = 200, signedOAuthQuery?: string): Response {
   const redirectUri = new URLSearchParams(signedOAuthQuery).get("redirect_uri");
@@ -146,6 +180,17 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     );
   }
 
+  app.get("/assets/app.css", () => assetResponse(APP_CSS, "text/css; charset=utf-8"));
+  app.get("/assets/workspace.js", () =>
+    assetResponse(WORKSPACE_JS, "text/javascript; charset=utf-8")
+  );
+  app.get("/assets/fonts/:file", (context) => {
+    const font = getFontAsset(context.req.param("file"));
+    return font
+      ? assetResponse(new Uint8Array(font), "font/woff2", 86_400)
+      : context.text("Not found", 404);
+  });
+
   app.get("/health", async (context) => {
     try {
       await sql`select 1`;
@@ -171,7 +216,12 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     const url = new URL(context.req.url);
     const query = url.search.slice(1);
     if (!(await isSignedOAuthQuery(query)))
-      return context.text("Invalid authorization request", 400);
+      return errorResponse(
+        400,
+        "Invalid authorization request",
+        "The authorization request is missing or invalid. Start the sign-in flow again.",
+        { backHref: "/sign-in", backLabel: "Go to sign in" }
+      );
     const session = await auth.api.getSession({ headers: context.req.raw.headers });
     if (!session) return redirectResponse(`/sign-in?${query}`);
     return htmlResponse(renderMcpConsentPage(session.user.email, query), 200, query);
@@ -180,14 +230,25 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
   app.post("/mcp/consent", async (context) => {
     const request = context.req.raw;
     if (!isTrustedSameOriginPost(request, trustedOrigin)) {
-      return context.text("Cross-origin request blocked", 403);
+      return errorResponse(
+        403,
+        "Request blocked",
+        "Cross-origin form submissions are not allowed."
+      );
     }
     const body = await context.req.parseBody();
     const decision = formField(body, "decision");
-    if (decision !== "allow" && decision !== "deny") return context.text("Invalid decision", 400);
+    if (decision !== "allow" && decision !== "deny") {
+      return errorResponse(400, "Invalid decision", "Choose Allow access or Deny to continue.");
+    }
     const oauthQuery = formField(body, "oauth_query");
     if (!(await isSignedOAuthQuery(oauthQuery))) {
-      return context.text("Invalid authorization request", 400);
+      return errorResponse(
+        400,
+        "Invalid authorization request",
+        "The authorization request is missing or invalid. Start the sign-in flow again.",
+        { backHref: "/sign-in", backLabel: "Go to sign in" }
+      );
     }
     const response = await postAuth("/api/auth/oauth2/consent", request.headers, {
       accept: decision === "allow",
@@ -196,7 +257,12 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     const location = await oauthRedirectLocation(response);
     return location
       ? redirectResponse(location, 303, response.headers.getSetCookie())
-      : context.text("Could not complete authorization", response.status === 401 ? 401 : 400);
+      : errorResponse(
+          response.status === 401 ? 401 : 400,
+          "Authorization failed",
+          "Could not complete authorization. Try signing in again.",
+          { backHref: "/sign-in", backLabel: "Go to sign in" }
+        );
   });
 
   async function serveWorkspace(headers: Headers): Promise<Response> {
@@ -224,11 +290,19 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session) return redirectResponse("/sign-in", 303);
     if (!isTrustedSameOriginPost(request, trustedOrigin)) {
-      return context.text("Cross-origin request blocked", 403);
+      return errorResponse(
+        403,
+        "Request blocked",
+        "Cross-origin form submissions are not allowed."
+      );
     }
     return (await deleteDocument(sql, session.user.id, context.req.param("id")))
       ? redirectResponse("/", 303)
-      : context.text("Not found", 404);
+      : errorResponse(
+          404,
+          "Document not found",
+          "That document does not exist or has already been deleted."
+        );
   });
 
   app.get("/d/*", (context) => openDocumentPreview(sql, auth, previewSigningKey, context.req.raw));
@@ -248,7 +322,12 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
 
   app.get("/cli/authorize", async (context) => {
     const authorization = parseCliAuthorization(new URL(context.req.url));
-    if (!authorization) return context.text("Invalid CLI authorization request", 400);
+    if (!authorization)
+      return errorResponse(
+        400,
+        "Invalid CLI authorization request",
+        "The CLI authorization parameters are missing or invalid. Run plansplease login again."
+      );
 
     const session = await auth.api.getSession({ headers: context.req.raw.headers });
     if (!session?.session.signedInWithGitHub) {
@@ -269,16 +348,31 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
   app.post("/cli/authorize", async (context) => {
     const request = context.req.raw;
     const authorization = parseCliAuthorization(new URL(request.url));
-    if (!authorization) return context.text("Invalid CLI authorization request", 400);
+    if (!authorization)
+      return errorResponse(
+        400,
+        "Invalid CLI authorization request",
+        "The CLI authorization parameters are missing or invalid. Run plansplease login again."
+      );
     if (
       request.headers.get("origin") !== trustedOrigin ||
       !isTrustedSameOriginPost(request, trustedOrigin)
     ) {
-      return context.text("Cross-origin request blocked", 403);
+      return errorResponse(
+        403,
+        "Request blocked",
+        "Cross-origin form submissions are not allowed."
+      );
     }
 
     const session = await auth.api.getSession({ headers: request.headers });
-    if (!session?.session.signedInWithGitHub) return context.text("GitHub sign-in required", 401);
+    if (!session?.session.signedInWithGitHub)
+      return errorResponse(
+        401,
+        "GitHub sign-in required",
+        "Sign in with GitHub to authorize the local CLI.",
+        { backHref: "/sign-in", backLabel: "Go to sign in" }
+      );
 
     const token = await issueCliCredential(sql, session.user.id);
     authorization.callback.hash = new URLSearchParams({
@@ -294,7 +388,12 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     const url = new URL(context.req.url);
     const oauthQuery = url.searchParams.has("sig") ? url.search.slice(1) : undefined;
     if (oauthQuery && !(await isSignedOAuthQuery(oauthQuery))) {
-      return context.text("Invalid authorization request", 400);
+      return errorResponse(
+        400,
+        "Invalid authorization request",
+        "The authorization request is missing or invalid. Start the sign-in flow again.",
+        { backHref: "/sign-in", backLabel: "Go to sign in" }
+      );
     }
     const session = await auth.api.getSession({ headers: context.req.raw.headers });
     if (session && !oauthQuery) {
@@ -353,16 +452,30 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
 
     const returnUrl = URL.parse(returnTo, trustedOrigin);
     const authorization = returnUrl?.origin === trustedOrigin && parseCliAuthorization(returnUrl);
-    if (!authorization) return context.text("Invalid CLI sign-in return URL", 400);
+    if (!authorization)
+      return errorResponse(
+        400,
+        "Invalid CLI sign-in return URL",
+        "The CLI sign-in return URL is not valid.",
+        { backHref: "/sign-in", backLabel: "Go to sign in" }
+      );
     return startGitHubSignIn(context.req.raw.headers, authorization.path);
   });
 
   app.post("/auth/sign-in", async (context) => {
     if (!config.emailAndPasswordEnabled) {
-      return context.text("Not found", 404);
+      return errorResponse(404, "Not found", "Local email and password sign-in is disabled.", {
+        backHref: "/sign-in",
+        backLabel: "Go to sign in",
+      });
     }
     if (!isTrustedSameOriginPost(context.req.raw, trustedOrigin)) {
-      return context.text("Cross-origin request blocked", 403);
+      return errorResponse(
+        403,
+        "Request blocked",
+        "Cross-origin form submissions are not allowed.",
+        { backHref: "/sign-in", backLabel: "Go to sign in" }
+      );
     }
 
     const body = (await context.req.parseBody()) as Record<string, unknown>;
@@ -370,7 +483,12 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     const password = formField(body, "password");
     const oauthQuery = formField(body, "oauth_query") || undefined;
     if (oauthQuery && !(await isSignedOAuthQuery(oauthQuery))) {
-      return context.text("Invalid authorization request", 400);
+      return errorResponse(
+        400,
+        "Invalid authorization request",
+        "The authorization request is missing or invalid. Start the sign-in flow again.",
+        { backHref: "/sign-in", backLabel: "Go to sign in" }
+      );
     }
 
     const credentials = { email, password };
@@ -410,10 +528,18 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
 
   app.post("/auth/sign-up", async (context) => {
     if (!config.emailAndPasswordEnabled) {
-      return context.text("Not found", 404);
+      return errorResponse(404, "Not found", "Local email and password sign-in is disabled.", {
+        backHref: "/sign-in",
+        backLabel: "Go to sign in",
+      });
     }
     if (!isTrustedSameOriginPost(context.req.raw, trustedOrigin)) {
-      return context.text("Cross-origin request blocked", 403);
+      return errorResponse(
+        403,
+        "Request blocked",
+        "Cross-origin form submissions are not allowed.",
+        { backHref: "/sign-in", backLabel: "Go to sign in" }
+      );
     }
 
     const body = (await context.req.parseBody()) as Record<string, unknown>;
@@ -422,7 +548,12 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     const password = formField(body, "password");
     const oauthQuery = formField(body, "oauth_query") || undefined;
     if (oauthQuery && !(await isSignedOAuthQuery(oauthQuery))) {
-      return context.text("Invalid authorization request", 400);
+      return errorResponse(
+        400,
+        "Invalid authorization request",
+        "The authorization request is missing or invalid. Start the sign-in flow again.",
+        { backHref: "/sign-in", backLabel: "Go to sign in" }
+      );
     }
 
     const credentials = { name, email, password };
@@ -462,7 +593,11 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
 
   app.post("/auth/sign-out", async (context) => {
     if (!isTrustedSameOriginPost(context.req.raw, trustedOrigin)) {
-      return context.text("Cross-origin request blocked", 403);
+      return errorResponse(
+        403,
+        "Request blocked",
+        "Cross-origin form submissions are not allowed."
+      );
     }
 
     const authResponse = await auth.api.signOut({
@@ -471,6 +606,25 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
     });
 
     return redirectResponse("/sign-in", 303, authResponse.headers.getSetCookie());
+  });
+
+  app.notFound((context) =>
+    wantsHtml(context.req.raw)
+      ? errorResponse(404, "Page not found", "Check the address, or go back to your documents.")
+      : context.text("404 Not Found", 404)
+  );
+
+  app.onError((error, context) => {
+    if (error instanceof HTTPException) return error.getResponse();
+    // biome-ignore lint/suspicious/noConsole: Matches Hono's default logging for unexpected errors.
+    console.error(error);
+    return wantsHtml(context.req.raw)
+      ? errorResponse(
+          500,
+          "Something went wrong",
+          "An unexpected server error occurred. Try again in a moment."
+        )
+      : context.text("Internal Server Error", 500);
   });
 
   return app;
