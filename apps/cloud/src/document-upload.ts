@@ -1,12 +1,30 @@
+import { V1_MAX_BUNDLE_MANIFEST_BYTES } from "@plansplease/core";
+import { BUNDLE_HEADER_BYTES } from "@plansplease/core/bundle-format";
+import { cloudBundleContentType, parseCloudBundle } from "@plansplease/core/cloud-bundle";
+import { cloudDocumentTitleMinLength } from "@plansplease/core/cloud-policy";
+import type { Sql } from "postgres";
 import {
+  ACCOUNT_QUOTA_BYTES,
   type CreateDocumentInput,
   DOCUMENT_MAX_BYTES,
   DOCUMENT_MAX_FILES,
+  DOCUMENT_MAX_TITLE_LENGTH,
+  DocumentQuotaExceededError,
   DocumentSizeLimitError,
   DocumentValidationError,
+  getOwnerUsedBytes,
   normalizeDocumentTitle,
   validateRelativePath,
 } from "./documents.ts";
+
+const BROWSER_MAX_PATH_BYTES = 512;
+const CLI_MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+
+export async function checkUploadQuota(sql: Sql, userId: string, bytes: number) {
+  if ((await getOwnerUsedBytes(sql, userId)) + bytes > ACCOUNT_QUOTA_BYTES) {
+    throw new DocumentQuotaExceededError();
+  }
+}
 
 export async function readUploadForm(request: Request, length: number): Promise<FormData> {
   const contentType = request.headers.get("content-type");
@@ -50,7 +68,7 @@ export async function prepareDocumentUpload(
     throw new DocumentValidationError(`Folders may contain at most ${DOCUMENT_MAX_FILES} files.`);
   }
 
-  const firstPath = validateRelativePath(first.name);
+  const firstPath = validateRelativePath(first.name, BROWSER_MAX_PATH_BYTES);
   const slash = firstPath.indexOf("/");
   const kind = slash === -1 ? "file" : "folder";
   const folderPrefix = firstPath.slice(0, slash + 1);
@@ -64,7 +82,7 @@ export async function prepareDocumentUpload(
     if (!(file instanceof File) || !file.name.startsWith(folderPrefix)) {
       throw new DocumentValidationError("Choose files from one folder.");
     }
-    const path = validateRelativePath(file.name);
+    const path = validateRelativePath(file.name, BROWSER_MAX_PATH_BYTES);
     const relativePath = kind === "file" ? "index.html" : path.slice(folderPrefix.length);
     totalSize += file.size;
     if (totalSize > DOCUMENT_MAX_BYTES) {
@@ -87,5 +105,74 @@ export async function prepareDocumentUpload(
         bytes: new Uint8Array(await file.arrayBuffer()),
       }))
     ),
+  };
+}
+
+export async function readCliUpload(
+  sql: Sql,
+  userId: string,
+  request: Request,
+  length: number
+): Promise<CreateDocumentInput> {
+  if (length > DOCUMENT_MAX_BYTES + CLI_MULTIPART_OVERHEAD_BYTES) {
+    throw new DocumentSizeLimitError("The upload request exceeds the 8 MiB limit");
+  }
+
+  // The CLI sends an envelope and, for folders, a bundle manifest. Preflight with
+  // the minimum file bytes and let createDocument check the exact size under lock.
+  await checkUploadQuota(
+    sql,
+    userId,
+    Math.max(
+      1,
+      length - CLI_MULTIPART_OVERHEAD_BYTES - BUNDLE_HEADER_BYTES - V1_MAX_BUNDLE_MANIFEST_BYTES
+    )
+  );
+
+  const form = await readUploadForm(request, length).catch((error: unknown) => {
+    if (error instanceof DocumentSizeLimitError) throw error;
+    throw new DocumentValidationError("The upload form could not be read");
+  });
+  const files = form.getAll("file");
+  const file = files[0];
+  const titleField = form.get("title");
+  const title = typeof titleField === "string" ? titleField.trim() : "";
+  const isBundle =
+    file instanceof File &&
+    file.type === cloudBundleContentType &&
+    file.name.toLowerCase().endsWith(".plansplease");
+
+  if (
+    files.length !== 1 ||
+    !(file instanceof File) ||
+    (!isBundle && (file.type !== "text/html" || !/\.html$/i.test(file.name))) ||
+    file.size > DOCUMENT_MAX_BYTES ||
+    title.length < cloudDocumentTitleMinLength ||
+    title.length > DOCUMENT_MAX_TITLE_LENGTH
+  ) {
+    throw new DocumentValidationError(
+      "Upload one HTML file or artifact bundle up to 8 MiB with a title of 1 to 200 characters"
+    );
+  }
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!isBundle)
+    return { userId, title, kind: "file", files: [{ relativePath: "index.html", bytes }] };
+
+  let manifest: ReturnType<typeof parseCloudBundle>["manifest"];
+  try {
+    ({ manifest } = parseCloudBundle(bytes));
+  } catch {
+    throw new DocumentValidationError("Invalid HTML/CSS/JS bundle");
+  }
+
+  return {
+    userId,
+    title,
+    kind: "folder",
+    files: manifest.entries.map(({ path, offset, size }) => {
+      const start = manifest.dataOffset + offset;
+      return { relativePath: path, bytes: bytes.subarray(start, start + size) };
+    }),
   };
 }

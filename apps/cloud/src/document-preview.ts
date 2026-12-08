@@ -13,7 +13,7 @@ const PREVIEW_HEADERS = {
 };
 
 const DOCUMENT_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const DOCUMENT_ROOT = new RegExp(`^/d/(${DOCUMENT_ID})/$`);
+const DOCUMENT_ROOT = new RegExp(`^(?:/d/(${DOCUMENT_ID})/|/api/documents/(${DOCUMENT_ID}))$`);
 const PREVIEW_PATH = /^\/p\/([A-Za-z0-9_-]{1,130})\/(.*)$/;
 const TOKEN_PAYLOAD = new RegExp(`^(${DOCUMENT_ID}\\.[1-9][0-9]{0,15})\\.([A-Za-z0-9_-]{43})$`);
 const DOT_SEGMENT = /\/(?:\.|%2e){1,2}(?=\/|$)/i;
@@ -68,7 +68,8 @@ export async function openDocumentPreview(
   key: Buffer,
   request: Request
 ): Promise<Response> {
-  const id = DOCUMENT_ROOT.exec(rawPath(request.url))?.[1];
+  const [, workspaceId, cliLinkId] = DOCUMENT_ROOT.exec(rawPath(request.url)) ?? [];
+  const id = workspaceId ?? cliLinkId;
   if (!id) return previewNotFound();
 
   const session = await auth.api.getSession({ headers: request.headers });

@@ -21,6 +21,23 @@ export function createCloudAuth(sql: Sql, config: CloudAppConfig) {
       enabled: config.emailAndPasswordEnabled,
       minPasswordLength: 12,
     },
+    session: {
+      additionalFields: {
+        signedInWithGitHub: { type: "boolean", defaultValue: false, input: false },
+      },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (_session, context) => {
+            const { id } = context?.params ?? {};
+            return {
+              data: { signedInWithGitHub: context?.path === "/callback/:id" && id === "github" },
+            };
+          },
+        },
+      },
+    },
     socialProviders: config.github
       ? {
           github: {

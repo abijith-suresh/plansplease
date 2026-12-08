@@ -13,6 +13,7 @@ const workspaces = [
   ["packages/local", "@plansplease/local"],
   ["apps/cli", "@abijith-suresh/plansplease"],
   ["apps/app", "@plansplease/app"],
+  ["apps/cloud", "@plansplease/cloud"],
   ["apps/site", "@plansplease/site"],
   ["apps/docs", "@plansplease/docs"],
 ];

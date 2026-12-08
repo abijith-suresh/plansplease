@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, it, type TestContext } from "node:test";
 import { getMigrations } from "better-auth/db/migration";
-import { PostgresJSDialect } from "kysely-postgres-js";
 import postgres, { type Sql } from "postgres";
+import { createCloudAuth } from "../src/auth.ts";
 import { type CloudAppConfig, loadCloudAppConfig, loadCloudConfig } from "../src/config.ts";
 import { migrate } from "../src/migrate.ts";
 import { createApp, startCloud } from "../src/server.ts";
@@ -156,17 +156,8 @@ if (!databaseUrl) {
       const sql = connect();
       await migrate(sql);
 
-      const { toBeCreated, toBeAdded, toBeAddedIndexes } = await getMigrations({
-        database: {
-          dialect: new PostgresJSDialect({ postgres: sql }),
-          type: "postgres",
-          transaction: true,
-        },
-        emailAndPassword: { enabled: true, minPasswordLength: 12 },
-        socialProviders: {
-          github: { clientId: "id", clientSecret: "secret" },
-        },
-      });
+      const auth = createCloudAuth(sql, loadCloudAppConfig({ ALLOW_EMAIL_PASSWORD: "true" }));
+      const { toBeCreated, toBeAdded, toBeAddedIndexes } = await getMigrations(auth.options);
       assert.equal(toBeCreated.length, 0);
       assert.equal(toBeAdded.length, 0);
       assert.equal(toBeAddedIndexes.length, 0);

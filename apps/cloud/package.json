@@ -7,14 +7,20 @@
     "node": ">=24.19.0"
   },
   "scripts": {
+    "predev": "npm run build --workspace @plansplease/core",
     "dev": "node --watch --env-file-if-exists=.env src/index.ts",
+    "prebuild": "npm run build --workspace @plansplease/core",
     "build": "tsc",
     "start": "node dist/index.js",
+    "build:test-cli": "npm run build --workspace @abijith-suresh/plansplease",
+    "pretypecheck": "npm run build:test-cli",
     "typecheck": "tsc --noEmit && tsc --project tsconfig.test.json",
+    "pretest": "npm run build:test-cli",
     "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mts\""
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
+    "@plansplease/core": "0.1.0",
     "better-auth": "1.7.12",
     "hono": "4.13.23",
     "kysely": "0.29.6",
