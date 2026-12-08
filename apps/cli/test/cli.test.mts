@@ -256,8 +256,7 @@ test("programmatic help and version output await asynchronous writers", async ()
   assert.equal(outputs.length, 2);
   assert.equal(outputs[0], formatHelp());
   const versionOutput = outputs[1];
-  assert.ok(versionOutput);
-  assert.match(versionOutput, /^plansplease \d+\.\d+\.\d+\n$/);
+  assert.equal(versionOutput, `plansplease ${packageJson.version}\n`);
 });
 
 test("the CLI reports the previous data directory once on stderr", async (t) => {

@@ -893,6 +893,46 @@ test("the daemon is a private, graceful process with POSIX ownership checks", as
   }
 });
 
+test("SIGTERM during post-ready startup grace shuts down gracefully with code 0", async () => {
+  const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-startup-sigterm-"));
+  const appDataDir = join(fixture, "app-data");
+  const runtimeDir = join(appDataDir, "runtime");
+  const port = await freePort();
+  mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
+  const lockPath = join(runtimeDir, daemon.DAEMON_LOCK_NAME);
+  const token = "startup-sigterm-token-0123456789abcdef";
+  writeFileSync(
+    lockPath,
+    JSON.stringify({
+      version: 1,
+      pid: process.pid,
+      host: hostname(),
+      token,
+      acquiredAt: Date.now(),
+    }),
+    { encoding: "utf8", mode: 0o600 }
+  );
+  const child = startChild(appDataDir, runtimeDir, port, {
+    PLANSPLEASE_DAEMON_LIFECYCLE_TOKEN: token,
+  });
+
+  try {
+    const descriptor = await waitFor(() => descriptorAt(runtimeDir));
+    await waitForReady(port, descriptor.secret);
+    const startedShutdownAt = Date.now();
+    child.kill("SIGTERM");
+    const exit = await waitForExit(child);
+    assert.equal(exit.code, 0);
+    assert.equal(exit.signal, null);
+    assert.ok(Date.now() - startedShutdownAt < daemon.DAEMON_STARTUP_GRACE_MS);
+    await waitFor(() => (descriptorAt(runtimeDir) === undefined ? true : undefined));
+    assert.equal(existsSync(lockPath), false);
+  } finally {
+    await stopChild(child);
+    await removeFixture(fixture);
+  }
+});
+
 test("concurrent starts, stops, and restarts share one lifecycle lock", async () => {
   const fixture = mkdtempSync(join(tmpdir(), "plansplease-daemon-stress-"));
   const appDataDir = join(fixture, "app-data");
