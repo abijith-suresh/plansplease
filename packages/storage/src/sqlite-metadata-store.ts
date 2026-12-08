@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
+import { isSnapshotName, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
 import { Effect } from "effect";
 import { inTransaction, readInteger, readText, rowValue } from "./sqlite-primitives.js";
 import {
@@ -116,6 +116,17 @@ const validateGeneration = (generation: unknown) => {
   return generation;
 };
 
+const validateName = (name: unknown) => {
+  if (!isSnapshotName(name)) {
+    throw new StorageInvariantError({
+      field: "name",
+      message: "Document name must be normalized, non-empty text within the name length limit.",
+    });
+  }
+
+  return name;
+};
+
 const validateMetadata = (metadata: DocumentMetadata) => {
   if (metadata === null || typeof metadata !== "object") {
     throw new StorageInvariantError({
@@ -141,12 +152,16 @@ const validateMetadata = (metadata: DocumentMetadata) => {
   return normalized;
 };
 
-const documentFromRow = (row: Record<string, unknown>) => ({
-  id: readText(rowValue(row, "id"), "id"),
-  createdAt: readInteger(rowValue(row, "createdAt"), "createdAt"),
-  lastAccessedAt: readInteger(rowValue(row, "lastAccessedAt"), "lastAccessedAt"),
-  size: readInteger(rowValue(row, "size"), "size"),
-});
+const documentFromRow = (row: Record<string, unknown>): DocumentMetadata => {
+  const name = rowValue(row, "name");
+  return {
+    id: readText(rowValue(row, "id"), "id"),
+    createdAt: readInteger(rowValue(row, "createdAt"), "createdAt"),
+    lastAccessedAt: readInteger(rowValue(row, "lastAccessedAt"), "lastAccessedAt"),
+    size: readInteger(rowValue(row, "size"), "size"),
+    ...(name === null || name === undefined ? {} : { name: readText(name, "name") }),
+  };
+};
 
 const documentSnapshotFromRow = (row: Record<string, unknown>) => ({
   ...documentFromRow(row),
@@ -171,7 +186,11 @@ const createStore = (database: DatabaseSync): MetadataStore => {
 
   const insertDocumentMetadata = (metadata: DocumentMetadata) => {
     ensureOpen();
-    const normalized = validateMetadata(metadata);
+    const normalized = {
+      ...validateMetadata(metadata),
+      // Names are display data; only new rows are validated against the policy.
+      name: metadata.name === undefined ? null : validateName(metadata.name),
+    };
     inTransaction(database, () => {
       // Check an existing id first so a normal uniqueness error keeps its
       // precedence over quota admission. BEGIN IMMEDIATE makes the usage
@@ -183,14 +202,15 @@ const createStore = (database: DatabaseSync): MetadataStore => {
       if (existing !== undefined) {
         database
           .prepare(
-            `INSERT INTO documents (id, createdAt, lastAccessedAt, size)
-             VALUES (:id, :createdAt, :lastAccessedAt, :size)`
+            `INSERT INTO documents (id, createdAt, lastAccessedAt, size, name)
+             VALUES (:id, :createdAt, :lastAccessedAt, :size, :name)`
           )
           .run({
             ":id": normalized.id,
             ":createdAt": normalized.createdAt,
             ":lastAccessedAt": normalized.lastAccessedAt,
             ":size": normalized.size,
+            ":name": normalized.name,
           });
         return;
       }
@@ -214,14 +234,15 @@ const createStore = (database: DatabaseSync): MetadataStore => {
 
       database
         .prepare(
-          `INSERT INTO documents (id, createdAt, lastAccessedAt, size)
-           VALUES (:id, :createdAt, :lastAccessedAt, :size)`
+          `INSERT INTO documents (id, createdAt, lastAccessedAt, size, name)
+           VALUES (:id, :createdAt, :lastAccessedAt, :size, :name)`
         )
         .run({
           ":id": normalized.id,
           ":createdAt": normalized.createdAt,
           ":lastAccessedAt": normalized.lastAccessedAt,
           ":size": normalized.size,
+          ":name": normalized.name,
         });
       database
         .prepare(
@@ -236,7 +257,7 @@ const createStore = (database: DatabaseSync): MetadataStore => {
   const getDocumentMetadata = (id: string) => {
     ensureOpen();
     const row = database
-      .prepare("SELECT id, createdAt, lastAccessedAt, size FROM documents WHERE id = :id")
+      .prepare("SELECT id, createdAt, lastAccessedAt, size, name FROM documents WHERE id = :id")
       .get({ ":id": validateId(id) });
     return row === undefined ? undefined : documentFromRow(row);
   };
@@ -245,7 +266,7 @@ const createStore = (database: DatabaseSync): MetadataStore => {
     ensureOpen();
     return database
       .prepare(
-        "SELECT id, createdAt, lastAccessedAt, size FROM documents ORDER BY lastAccessedAt ASC, id COLLATE BINARY ASC"
+        "SELECT id, createdAt, lastAccessedAt, size, name FROM documents ORDER BY lastAccessedAt ASC, id COLLATE BINARY ASC"
       )
       .all()
       .map(documentFromRow);
@@ -255,7 +276,7 @@ const createStore = (database: DatabaseSync): MetadataStore => {
     ensureOpen();
     return database
       .prepare(
-        `SELECT d.id, d.createdAt, d.lastAccessedAt, d.size, g.generation
+        `SELECT d.id, d.createdAt, d.lastAccessedAt, d.size, d.name, g.generation
          FROM documents AS d
          JOIN ${GENERATION_TABLE_NAME} AS g ON g.id = d.id
          ORDER BY d.lastAccessedAt ASC, d.id COLLATE BINARY ASC`
@@ -277,7 +298,7 @@ const createStore = (database: DatabaseSync): MetadataStore => {
     ensureOpen();
     const row = database
       .prepare(
-        `SELECT d.id, d.createdAt, d.lastAccessedAt, d.size, g.generation
+        `SELECT d.id, d.createdAt, d.lastAccessedAt, d.size, d.name, g.generation
        FROM documents AS d JOIN ${GENERATION_TABLE_NAME} AS g ON g.id = d.id
        WHERE d.id = :id`
       )
@@ -291,7 +312,7 @@ const createStore = (database: DatabaseSync): MetadataStore => {
     const cursor = afterId === undefined ? undefined : validateId(afterId);
     const rows = database
       .prepare(
-        `SELECT d.id, d.createdAt, d.lastAccessedAt, d.size, g.generation
+        `SELECT d.id, d.createdAt, d.lastAccessedAt, d.size, d.name, g.generation
          FROM documents AS d
          JOIN ${GENERATION_TABLE_NAME} AS g ON g.id = d.id
          ${cursor === undefined ? "" : "WHERE d.id COLLATE BINARY > :afterId"}
@@ -411,7 +432,7 @@ const createStore = (database: DatabaseSync): MetadataStore => {
           };
     return inTransaction(database, () => {
       const row = database
-        .prepare("SELECT id, createdAt, lastAccessedAt, size FROM documents WHERE id = :id")
+        .prepare("SELECT id, createdAt, lastAccessedAt, size, name FROM documents WHERE id = :id")
         .get({ ":id": expected.id });
       if (row === undefined) {
         return undefined;

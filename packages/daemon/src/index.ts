@@ -1,4 +1,4 @@
-import { RUNTIME_VERSION, daemonVersionMatches } from "@plansplease/core";
+import { RUNTIME_VERSION, daemonVersionMatches, isSnapshotName } from "@plansplease/core";
 import { randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import {
@@ -1782,6 +1782,8 @@ export type PublishDaemonOptions = Readonly<{
   readonly sourcePath: string;
   /** The validated source size lets the client budget for the bounded copy. */
   readonly sourceSizeBytes?: number;
+  /** Display name stored with the snapshot. */
+  readonly name?: string;
 }>;
 
 const cleanupResultFromPayload = (payload: Record<string, unknown>) => {
@@ -1847,14 +1849,26 @@ const publishDocumentPromise = async (
     running.descriptor,
     "POST",
     DAEMON_PUBLISH_PATH,
-    JSON.stringify({ sourcePath: options.sourcePath }),
+    JSON.stringify({
+      sourcePath: options.sourcePath,
+      ...(options.name === undefined ? {} : { name: options.name }),
+    }),
     publishRequestTimeout(options.sourceSizeBytes),
     signal
   );
   const payload = parseResponse<Record<string, unknown>>(answer, DAEMON_PUBLISH_PATH, 201);
   try {
     const id = validateDocumentId(recordValue(payload, "id"));
-    return { id, descriptor: running.descriptor, reused: running.reused };
+    const name = recordValue(payload, "name");
+    if (name !== undefined && name !== null && !isSnapshotName(name)) {
+      throw new Error("The daemon returned an invalid snapshot name.");
+    }
+    return {
+      id,
+      name: typeof name === "string" ? name : null,
+      descriptor: running.descriptor,
+      reused: running.reused,
+    };
   } catch (cause) {
     throw new DaemonRequestError({
       path: DAEMON_PUBLISH_PATH,

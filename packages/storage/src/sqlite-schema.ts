@@ -1,9 +1,17 @@
 import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { SNAPSHOT_NAME_MAX_LENGTH } from "@plansplease/core";
 import { StorageSchemaError } from "./metadata-contracts.js";
 import { inTransaction, readInteger, rowValue } from "./sqlite-primitives.js";
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
+
+/**
+ * The one store shape that upgrades in place. Version 5 only adds the nullable
+ * display-name column, so a version 4 store keeps its snapshots. Every other
+ * version still requires a reset.
+ */
+const ADDITIVE_UPGRADE_FROM_VERSION = 4;
 
 export const STORAGE_SCHEMA_ERROR_PREFIX =
   "Local plansplease store is incompatible with this version";
@@ -24,6 +32,15 @@ const DOCUMENT_SCHEMA = `
     size INTEGER NOT NULL
       CHECK (typeof(size) = 'integer' AND size >= 0)
   ) STRICT
+`;
+// Added with ALTER TABLE in both paths so fresh and upgraded stores match.
+const DOCUMENT_NAME_COLUMN = `
+  ALTER TABLE documents ADD COLUMN name TEXT
+    CHECK (name IS NULL OR (
+      typeof(name) = 'text'
+      AND length(trim(name)) > 0
+      AND length(name) <= ${SNAPSHOT_NAME_MAX_LENGTH}
+    ))
 `;
 const GENERATION_SCHEMA = `
   CREATE TABLE ${GENERATION_TABLE_NAME} (
@@ -60,8 +77,24 @@ export const initializeSchema = (database: DatabaseSync, databasePath: string) =
 
     if (version === 0 && existingObject === undefined) {
       database.exec(DOCUMENT_SCHEMA);
+      database.exec(DOCUMENT_NAME_COLUMN);
       database.exec(GENERATION_SCHEMA);
       database.exec(DOCUMENT_INDEX_SCHEMA);
+      database.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}`);
+      return;
+    }
+
+    if (version === ADDITIVE_UPGRADE_FROM_VERSION) {
+      try {
+        database.exec(DOCUMENT_NAME_COLUMN);
+      } catch (cause) {
+        // A store labelled 4 without the version 4 tables cannot be upgraded.
+        throw new StorageSchemaError({
+          path: databasePath,
+          cause,
+          message: formatSchemaResetMessage(databasePath, version),
+        });
+      }
       database.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}`);
       return;
     }

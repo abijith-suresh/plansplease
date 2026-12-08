@@ -17,8 +17,15 @@ export const snapshotRetention = (
 ): SnapshotRetention => ({
   expiresAt: row.lastAccessedAt + V1_RETENTION_MILLISECONDS,
 });
+export type SnapshotInventoryRow = Readonly<
+  Omit<DocumentMetadata, "name"> &
+    SnapshotRetention & {
+      /** Display name, or null for a snapshot published before names existed. */
+      name: string | null;
+    }
+>;
 export type SnapshotInventory = Readonly<{
-  snapshots: readonly (DocumentMetadata & SnapshotRetention)[];
+  snapshots: readonly SnapshotInventoryRow[];
   nextAfter?: string;
 }>;
 export type SnapshotUsage = DocumentStorageUsage &
@@ -71,8 +78,9 @@ export const createSnapshotManagement = ({
         const page = metadataStore.listDocumentMetadataPage(limit, after);
         const last = page.rows.at(-1);
         return {
-          snapshots: page.rows.map(({ id, createdAt, lastAccessedAt, size }) => ({
+          snapshots: page.rows.map(({ id, name, createdAt, lastAccessedAt, size }) => ({
             id,
+            name: name ?? null,
             createdAt,
             lastAccessedAt,
             size,

@@ -14,6 +14,7 @@ import {
   isCommand,
   isHelpOption,
   isVersionOption,
+  parseNameOption,
   parseOptions,
   unknownOption,
 } from "./arguments.js";
@@ -227,7 +228,12 @@ const runCloudUploadCommand = (
   args: readonly string[],
   stdout: StdoutWriter
 ): Effect.Effect<number, CliError> =>
-  parseOptions(args, { allowJson: true, allowOpen: true, helpTopic: "upload" }).pipe(
+  parseOptions(args, {
+    allowJson: true,
+    allowOpen: true,
+    valueOptions: ["--name"],
+    helpTopic: "upload",
+  }).pipe(
     Effect.flatMap((parsed): Effect.Effect<number, CliError> => {
       if (parsed.help) return writeHelp(stdout, "upload");
       if (parsed.operands.length !== 1 || parsed.operands[0] === undefined) {
@@ -242,16 +248,19 @@ const runCloudUploadCommand = (
 
       const sourcePath = parsed.operands[0];
       const format: OutputFormat = parsed.json ? "json" : "text";
-      return Effect.tryPromise({
-        try: () => uploadCloudDocument(sourcePath),
-        catch: (cause) =>
-          new CloudCommandError({
-            operation: "upload",
-            sourcePath,
-            cause,
-            message: `Could not upload ${sourcePath}: ${describe(cause)}`,
-          }),
-      }).pipe(
+      return parseNameOption(parsed.named?.["--name"]).pipe(
+        Effect.flatMap((name) =>
+          Effect.tryPromise({
+            try: () => uploadCloudDocument(sourcePath, name === undefined ? {} : { title: name }),
+            catch: (cause) =>
+              new CloudCommandError({
+                operation: "upload",
+                sourcePath,
+                cause,
+                message: `Could not upload ${sourcePath}: ${describe(cause)}`,
+              }),
+          })
+        ),
         Effect.flatMap((uploaded) =>
           writeCommandResult(stdout, format, uploaded, ({ url }) => `${url}\n`).pipe(
             Effect.flatMap(() =>

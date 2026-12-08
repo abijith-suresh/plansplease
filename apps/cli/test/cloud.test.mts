@@ -248,7 +248,7 @@ test("cloud login callback and upload preserve the local protocol", async () => 
       assert.ok(statuses.some((message) => message.includes("Continue in your browser:")));
       assert.ok(statuses.some((message) => message.includes("Waiting for you to authorize")));
 
-      const sourcePath = join(root, "Project plan.HTML");
+      const sourcePath = join(root, "project-plan.HTML");
       writeFileSync(sourcePath, "<!doctype html><title>Plan</title>");
       const uploaded = await uploadCloudDocument(sourcePath);
       assert.deepEqual(uploaded, {
@@ -261,10 +261,11 @@ test("cloud login callback and upload preserve the local protocol", async () => 
         uploadRequests[0]?.headers["content-type"] ?? "",
         /^multipart\/form-data; boundary=/
       );
+      // The cloud title uses the same rule as local snapshot names.
       assert.match(uploadRequests[0]?.body ?? "", /name="title"\r\n\r\nProject plan\r\n/);
       assert.match(
         uploadRequests[0]?.body ?? "",
-        /filename="Project plan\.HTML"\r\nContent-Type: text\/html\r\n\r\n<!doctype html><title>Plan<\/title>/
+        /filename="project-plan\.HTML"\r\nContent-Type: text\/html\r\n\r\n<!doctype html><title>Plan<\/title>/
       );
 
       await uploadCloudDocument(sourcePath, {
@@ -666,6 +667,7 @@ test("cloud upload refuses credentials stored through a symbolic link on POSIX",
 test("cloud upload packs an artifact folder and rejects unsupported entries before sending bytes", async () => {
   await withIsolatedAppData(async (root) => {
     let uploads = 0;
+    let expectedTitle = "Release artifact";
     const server = createServer(async (request, response) => {
       uploads += 1;
       const chunks: Buffer[] = [];
@@ -678,7 +680,7 @@ test("cloud upload packs an artifact folder and rejects unsupported entries befo
       const file = form.get("file");
       assert.ok(file instanceof File);
       assert.equal(file.type, "application/vnd.plansplease.bundle");
-      assert.equal(form.get("title"), "artifact");
+      assert.equal(form.get("title"), expectedTitle);
       const { parseCloudBundle, cloudBundleEntry } = await import("@plansplease/core/cloud-bundle");
       const bundle = parseCloudBundle(new Uint8Array(await file.arrayBuffer()));
       assert.deepEqual(
@@ -696,16 +698,22 @@ test("cloud upload packs an artifact folder and rejects unsupported entries befo
     try {
       const cloudUrl = await listen(server);
       await saveTestCredentials(cloudUrl);
-      const artifact = join(root, "artifact");
+      const artifact = join(root, "release_artifact");
       mkdirSync(join(artifact, "scripts"), { recursive: true });
       writeFileSync(join(artifact, "pixel.png"), Buffer.from([137, 80, 78, 71, 0, 255]));
       writeFileSync(join(artifact, "index.html"), '<script src="scripts/main.js"></script>');
       writeFileSync(join(artifact, "scripts", "main.js"), 'document.body.dataset.artifact="yes";');
       assert.equal((await uploadCloudDocument(artifact)).id, "artifact-id");
       assert.equal(uploads, 1);
+      expectedTitle = "Chosen title";
+      assert.equal(
+        (await uploadCloudDocument(artifact, { title: "Chosen title" })).id,
+        "artifact-id"
+      );
+      assert.equal(uploads, 2);
       writeFileSync(join(artifact, "unsupported.exe"), "unsupported");
       await assert.rejects(uploadCloudDocument(artifact), /Unsupported bundle file extension/);
-      assert.equal(uploads, 1);
+      assert.equal(uploads, 2);
     } finally {
       await close(server);
     }

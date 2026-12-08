@@ -533,3 +533,15 @@ dialog p {
     width: 100%;
   }
 }
+
+.snapshot-id {
+  font-family: var(--pp-font-mono);
+  font-size: var(--pp-font-size-12);
+}
+
+.dialog-name {
+  margin-bottom: var(--pp-space-2);
+  font-weight: 600;
+  color: var(--pp-text);
+  overflow-wrap: anywhere;
+}

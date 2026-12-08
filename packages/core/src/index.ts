@@ -64,4 +64,14 @@ export {
   validateSourceFileSize,
 } from "./source-validation.js";
 
+export {
+  defaultSnapshotName,
+  InvalidSnapshotNameError,
+  isSnapshotName,
+  normalizeSnapshotName,
+  prettifySnapshotName,
+  SNAPSHOT_NAME_MAX_LENGTH,
+  type SnapshotSourceKind,
+} from "./snapshot-name.js";
+
 export * from "./cloud-upload.js";

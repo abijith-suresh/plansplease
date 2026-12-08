@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from "node:path";
 import {
   BUNDLE_HEADER_BYTES,
   createBundleHeader,
+  defaultSnapshotName,
   encodeBundleManifest,
   V1_MAX_BUNDLE_FILES,
   V1_MAX_HTML_SIZE_BYTES,
@@ -25,6 +26,8 @@ type SourceEntry = Readonly<{
 export type PreparedPublishSource = Readonly<{
   readonly sourcePath: string;
   readonly sourceSizeBytes: number;
+  /** Readable name derived from the input file or folder, when it has one. */
+  readonly defaultName?: string;
   readonly cleanup: () => Promise<void>;
 }>;
 
@@ -197,9 +200,11 @@ const prepareBundle = async (root: string, maxBytes: number): Promise<PreparedPu
     await rm(temporaryDirectory, { force: true, recursive: true });
     throw cause;
   }
+  const defaultName = defaultSnapshotName(root, "folder");
   return {
     sourcePath: temporaryPath,
     sourceSizeBytes: bundle.byteLength,
+    ...(defaultName === undefined ? {} : { defaultName }),
     cleanup: () => rm(temporaryDirectory, { force: true, recursive: true }),
   };
 };
@@ -224,9 +229,11 @@ export const preparePublishSource = async (
   }
   validateSourceFileExtension(inputPath);
   validateSourceFileSize(stats.size);
+  const defaultName = defaultSnapshotName(absolutePath, "file");
   return {
     sourcePath: absolutePath,
     sourceSizeBytes: stats.size,
+    ...(defaultName === undefined ? {} : { defaultName }),
     cleanup: async () => {},
   };
 };

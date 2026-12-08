@@ -72,6 +72,38 @@ test("bounded inventory reports expiry, stable id continuation and exact snapsho
     await assert.rejects(run(management.list({ after: "../bad" })));
   }));
 
+test("inventory reports the stored name, or null for an unnamed snapshot", () =>
+  fixture(async (env) => {
+    const management = createSnapshotManagement(env);
+    const named = join(env.directory, "named.source.html");
+    await writeFile(named, "named");
+    await run(
+      createDocumentPublicationCoordinator({
+        ...env,
+        generateId: () => "n".repeat(21) as DocumentId,
+        now: () => 1,
+      }).publish(named, undefined, { name: "  Typescript   v6 vs v7  " })
+    );
+    await publish(env, "u");
+    const page = await run(management.list());
+    assert.deepEqual(
+      page.snapshots.map(({ id, name }) => ({ id, name })),
+      [
+        { id: "n".repeat(21), name: "Typescript v6 vs v7" },
+        { id: "u".repeat(21), name: null },
+      ]
+    );
+    await assert.rejects(
+      run(
+        createDocumentPublicationCoordinator({
+          ...env,
+          generateId: () => "x".repeat(21) as DocumentId,
+        }).publish(named, undefined, { name: "   " })
+      )
+    );
+    assert.equal(env.metadataStore.getDocumentMetadata("x".repeat(21)), undefined);
+  }));
+
 test("active read leases retain metadata and exact bytes until release, then deletion succeeds", () =>
   fixture(async (env) => {
     const bytes = Buffer.from([0xef, 0xbb, 0xbf, 60, 104, 49, 62, 0, 0xff, 13, 10]);

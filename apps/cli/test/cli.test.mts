@@ -753,6 +753,49 @@ test("publish accepts a page folder and serves its root and assets", async () =>
   }
 });
 
+test("publish names snapshots after the file or folder and --name overrides both", async () => {
+  const { runtimeRoot, executeInFixture, cleanup } = await createLocalFixture("snapshot-names");
+  const site = join(runtimeRoot, "design_system-audit");
+  mkdirSync(site, { recursive: true });
+  writeFileSync(join(site, "index.html"), "<h1>audit</h1>");
+  const file = join(runtimeRoot, "typescript-v6-vs-v7-comparison.html");
+  writeFileSync(file, "<h1>comparison</h1>");
+
+  try {
+    const names = new Map<string, string | null>();
+    for (const [args, expected] of [
+      [[file], "Typescript v6 vs v7 comparison"],
+      [[site], "Design system audit"],
+      [["--name", "  Quarterly   review ", file], "Quarterly review"],
+      [[`--name=Audit for ${"Ω"}`, site], "Audit for Ω"],
+    ] as const) {
+      const published = executeInFixture("publish", "--json", ...args);
+      assert.equal(published.status, 0, published.stderr);
+      const result = JSON.parse(published.stdout);
+      assert.equal(result.name, expected);
+      names.set(result.id, expected);
+    }
+    const listed = JSON.parse(executeInFixture("list", "--json").stdout);
+    assert.deepEqual(
+      new Map(listed.snapshots.map((row: { id: string; name: string }) => [row.id, row.name])),
+      names
+    );
+
+    for (const name of ["", "   ", "x".repeat(201)]) {
+      const rejected = executeInFixture("publish", "--json", `--name=${name}`, file);
+      assert.equal(rejected.status, 1);
+      assert.equal(rejected.stdout, "");
+      assert.match(JSON.parse(rejected.stderr).error.message, /--name/);
+    }
+    const repeated = executeInFixture("publish", "--name", "a", "--name", "b", file);
+    assert.equal(repeated.status, 1);
+    assert.match(repeated.stderr, /cannot be repeated/);
+    assert.equal(JSON.parse(executeInFixture("list", "--json").stdout).snapshots.length, 4);
+  } finally {
+    await cleanup();
+  }
+});
+
 test("get streams exact bytes across daemon restart and only records successful access", async () => {
   const { runtimeRoot, appDataDir, environment, executeInFixture, cleanup } =
     await createLocalFixture("get");
@@ -1025,12 +1068,15 @@ test("inventory CLI validates input before starting and deletes by id", async ()
     writeFileSync(sourcePath, original);
     const published = executeInFixture("publish", sourcePath, "--json");
     assert.equal(published.status, 0, published.stderr);
-    const { id } = JSON.parse(published.stdout);
+    const { id, name } = JSON.parse(published.stdout);
+    assert.equal(name, "Inventory");
     const listed = executeInFixture("list", "--limit=1", "--json");
     assert.equal(listed.status, 0, listed.stderr);
     const { snapshots } = JSON.parse(listed.stdout);
     assert.equal(snapshots.length, 1);
     assert.equal(snapshots[0].id, id);
+    assert.equal(snapshots[0].name, "Inventory");
+    assert.match(executeInFixture("list").stdout, new RegExp(`^${id} .* name="Inventory"\n$`));
     assert.equal(snapshots[0].size, original.byteLength);
     assert.equal(Object.hasOwn(snapshots[0], "generation"), false);
     const secondRead = executeInFixture("get", id);
@@ -1066,6 +1112,15 @@ test("inventory CLI validates input before starting and deletes by id", async ()
       });
       assert.equal(response.status, 400);
     }
+    for (const name of ["", "  ", 42, "line\u2028separator"]) {
+      const response = await fetch(`http://127.0.0.1:${port}/__plansplease/publish`, {
+        method: "POST",
+        headers: { "x-plansplease-secret": secret, "content-type": "application/json" },
+        body: JSON.stringify({ sourcePath, name }),
+      });
+      assert.equal(response.status, 400);
+    }
+    assert.equal(JSON.parse(executeInFixture("list", "--json").stdout).snapshots.length, 1);
     assert.equal(executeInFixture("get", id).status, 0);
     const deleted = executeInFixture("delete", id, "--json");
     assert.equal(deleted.status, 0, deleted.stderr);
@@ -1173,7 +1228,8 @@ test("commands that need the local store fail cleanly with a reset message on sc
 
   try {
     mkdirSync(appDataDir, { recursive: true });
-    for (const version of [3, 5]) {
+    // 4 upgrades in place, so cover an older reset and a newer one.
+    for (const version of [3, 6]) {
       const database = new DatabaseSync(databasePath);
       try {
         database.exec(`PRAGMA user_version = ${version}`);

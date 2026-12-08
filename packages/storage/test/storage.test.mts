@@ -234,7 +234,7 @@ test("fresh store creates current schema directly and supports reopen", () =>
 
     assert.deepEqual(inspectSchema(databasePath), {
       version: CURRENT_SCHEMA_VERSION,
-      columns: ["id", "createdAt", "lastAccessedAt", "size"],
+      columns: ["id", "createdAt", "lastAccessedAt", "size", "name"],
     });
 
     const database = new DatabaseSync(databasePath);
@@ -331,7 +331,7 @@ test("serializes concurrent fresh openers and lets both observe the committed sc
       await Promise.all(openers.map(({ worker }) => waitForWorkerMessage(worker, "opened")));
       assert.deepEqual(inspectSchema(databasePath), {
         version: CURRENT_SCHEMA_VERSION,
-        columns: ["id", "createdAt", "lastAccessedAt", "size"],
+        columns: ["id", "createdAt", "lastAccessedAt", "size", "name"],
       });
       openers.forEach(({ worker }) => {
         worker.postMessage("close");
@@ -373,6 +373,111 @@ test("rejects older schema versions with a reset message without modifying the f
     });
   }
 });
+
+// The exact version 4 layout, before snapshot names existed.
+const VERSION_4_SCHEMA = `
+  CREATE TABLE documents (
+    id TEXT PRIMARY KEY NOT NULL
+      CHECK (typeof(id) = 'text' AND length(trim(id)) > 0),
+    createdAt INTEGER NOT NULL
+      CHECK (typeof(createdAt) = 'integer' AND createdAt >= 0),
+    lastAccessedAt INTEGER NOT NULL
+      CHECK (typeof(lastAccessedAt) = 'integer' AND lastAccessedAt >= createdAt),
+    size INTEGER NOT NULL
+      CHECK (typeof(size) = 'integer' AND size >= 0)
+  ) STRICT;
+  CREATE TABLE document_generations (
+    id TEXT PRIMARY KEY NOT NULL
+      CHECK (typeof(id) = 'text' AND length(trim(id)) > 0),
+    generation TEXT NOT NULL
+      CHECK (typeof(generation) = 'text' AND length(generation) > 0)
+  ) STRICT;
+  CREATE INDEX documents_last_accessed_at_idx ON documents (lastAccessedAt, id);
+  INSERT INTO documents (id, createdAt, lastAccessedAt, size) VALUES ('kept-doc', 5, 6, 40);
+  INSERT INTO document_generations (id, generation) VALUES ('kept-doc', 'g-1');
+`;
+
+test("a version 4 store gains the nullable name column in place and keeps its snapshots", () =>
+  withTempDirectory("plansplease-storage-v4-", (directory) => {
+    const databasePath = join(directory, "metadata.sqlite");
+    createDatabase(databasePath, VERSION_4_SCHEMA, 4);
+
+    const store = Effect.runSync(openStorage(databasePath));
+    try {
+      assert.deepEqual(store.getDocumentMetadata("kept-doc"), {
+        id: "kept-doc",
+        createdAt: 5,
+        lastAccessedAt: 6,
+        size: 40,
+      });
+      assert.equal(store.getDocumentMetadataSnapshot("kept-doc")?.generation, "g-1");
+      store.insertDocumentMetadata({ ...metadata("named-doc", 7, 2), name: "Release notes" });
+      assert.equal(store.getDocumentMetadata("named-doc")?.name, "Release notes");
+      assert.deepEqual(
+        store.listDocumentMetadataPage(10).rows.map(({ id, name }) => ({ id, name })),
+        [
+          { id: "kept-doc", name: undefined },
+          { id: "named-doc", name: "Release notes" },
+        ]
+      );
+    } finally {
+      store.close();
+    }
+
+    assert.deepEqual(inspectSchema(databasePath), {
+      version: CURRENT_SCHEMA_VERSION,
+      columns: ["id", "createdAt", "lastAccessedAt", "size", "name"],
+    });
+    const reopened = Effect.runSync(openStorage(databasePath));
+    try {
+      assert.equal(reopened.getDocumentMetadata("named-doc")?.name, "Release notes");
+    } finally {
+      reopened.close();
+    }
+  }));
+
+test("a store labelled version 4 without its tables still gets the reset message", () =>
+  withTempDirectory("plansplease-storage-v4-empty-", (directory) => {
+    const databasePath = join(directory, "metadata.sqlite");
+    createDatabase(databasePath, "CREATE TABLE unrelated (id TEXT);", 4);
+    const before = readFileSync(databasePath);
+    assert.throws(
+      () => Effect.runSync(openStorage(databasePath)),
+      (error) =>
+        error instanceof StorageSchemaError &&
+        error.message.includes("found 4") &&
+        error.message.includes(`Delete ${directory} to reset local data.`)
+    );
+    assert.deepEqual(readFileSync(databasePath), before);
+    assert.equal(inspectSchema(databasePath).version, 4);
+  }));
+
+test("names round-trip and only normalized names within the limit are stored", () =>
+  withStorage(({ storage, databasePath }) => {
+    storage.insertDocumentMetadata({ ...metadata("named", 1, 1), name: "Typescript v6 vs v7" });
+    storage.insertDocumentMetadata(metadata("unnamed", 1, 1));
+    assert.equal(storage.getDocumentMetadata("named")?.name, "Typescript v6 vs v7");
+    assert.equal("name" in (storage.getDocumentMetadata("unnamed") ?? {}), false);
+
+    for (const name of ["", "  padded  ", "two  spaces", "line\nbreak", "x".repeat(201)]) {
+      assert.throws(
+        () => storage.insertDocumentMetadata({ ...metadata("rejected", 1, 1), name }),
+        (error) => error instanceof StorageInvariantError && error.field === "name"
+      );
+    }
+    assert.equal(storage.getDocumentMetadata("rejected"), undefined);
+
+    const database = new DatabaseSync(databasePath);
+    try {
+      assert.throws(() =>
+        database.exec(
+          "INSERT INTO documents (id, createdAt, lastAccessedAt, size, name) VALUES ('raw', 1, 1, 1, '   ')"
+        )
+      );
+    } finally {
+      database.close();
+    }
+  }));
 
 test("rejects newer and unknown schema versions with the same reset message without modifying the file", () => {
   for (const version of [CURRENT_SCHEMA_VERSION + 1, 99, -1]) {

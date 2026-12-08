@@ -1,4 +1,4 @@
-import { type DocumentId } from "@plansplease/core";
+import { type DocumentId, normalizeSnapshotName } from "@plansplease/core";
 import {
   launchDaemonManager,
   type ManagerLaunch,
@@ -56,7 +56,14 @@ export type LocalApplicationOptions = Readonly<{
 
 export type LocalPublishedDocument = Readonly<{
   readonly id: DocumentId;
+  /** Stored display name; null when the daemon did not record one. */
+  readonly name: string | null;
   readonly url: string;
+}>;
+
+export type LocalPublishOptions = Readonly<{
+  /** Overrides the name derived from the file or folder. */
+  readonly name?: string;
 }>;
 
 export type LocalDaemonRunningStatus = Readonly<{
@@ -90,7 +97,8 @@ export type LocalApplication = Readonly<{
     id: string
   ) => Effect.Effect<SnapshotDeleteResult, LocalApplicationFailure>;
   readonly publish: (
-    sourcePath: string
+    sourcePath: string,
+    options?: LocalPublishOptions
   ) => Effect.Effect<LocalPublishedDocument, LocalApplicationFailure>;
   readonly get: (options: LocalGetOptions) => Effect.Effect<void, LocalApplicationFailure>;
   readonly start: () => Effect.Effect<LocalDaemonStartResult, LocalApplicationFailure>;
@@ -148,25 +156,36 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
   };
   const daemonOptions = { daemonScriptPath: options.daemonScriptPath };
 
-  const publish = Effect.fn("LocalApplication.publish")(function* (sourcePath: string) {
+  const publish = Effect.fn("LocalApplication.publish")(function* (
+    sourcePath: string,
+    publishOptions: LocalPublishOptions = {}
+  ) {
+    const explicitName = yield* Effect.try({
+      try: () =>
+        publishOptions.name === undefined ? undefined : normalizeSnapshotName(publishOptions.name),
+      catch: (cause) => localFailure("publish", cause),
+    });
     return yield* Effect.acquireUseRelease(
       Effect.tryPromise({
         try: () => preparePublishSource(sourcePath),
         catch: (cause) => localFailure("publish", cause),
       }),
       (prepared) =>
-        withConfig("publish", resolveConfig, (config) =>
-          publishDocument(config, {
+        withConfig("publish", resolveConfig, (config) => {
+          const name = explicitName ?? prepared.defaultName;
+          return publishDocument(config, {
             ...daemonOptions,
             sourcePath: prepared.sourcePath,
             sourceSizeBytes: prepared.sourceSizeBytes,
+            ...(name === undefined ? {} : { name }),
           }).pipe(
             Effect.map((published) => ({
               id: published.id,
+              name: published.name,
               url: `http://localhost:${published.descriptor.port}/${published.id}`,
             }))
-          )
-        ),
+          );
+        }),
       (prepared) =>
         Effect.tryPromise({
           try: () => prepared.cleanup(),
@@ -286,6 +305,7 @@ export { preparePublishSource };
 export type {
   SnapshotListOptions,
   SnapshotInventory,
+  SnapshotInventoryRow,
   SnapshotUsage,
   SnapshotDeleteResult,
 } from "@plansplease/storage";

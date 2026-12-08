@@ -84,17 +84,24 @@ export type DocumentPublicationCoordinatorOptions = {
   ) => Promise<number>;
 };
 
+export type DocumentPublishOptions = Readonly<{
+  /** Display name stored with the snapshot. Normalized before it is written. */
+  readonly name?: string;
+}>;
+
 export interface DocumentPublicationCoordinator extends MetadataGatedDocumentReader {
   readonly publish: (
     sourcePath: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: DocumentPublishOptions
   ) => Effect.Effect<
     DocumentPublicationResult,
     DocumentPublicationError | DocumentPublicationRetryLimitError
   >;
   readonly publishDocument: (
     sourcePath: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: DocumentPublishOptions
   ) => Effect.Effect<
     DocumentPublicationResult,
     DocumentPublicationError | DocumentPublicationRetryLimitError

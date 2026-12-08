@@ -5,6 +5,8 @@ export type DocumentMetadata = {
   readonly createdAt: number;
   readonly lastAccessedAt: number;
   readonly size: number;
+  /** Display name. Absent for snapshots published before names existed. */
+  readonly name?: string;
 };
 
 export type DocumentAggregate = {

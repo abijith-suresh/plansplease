@@ -62,23 +62,28 @@ credentials, or contacting the cloud.
 
 Publish one immutable HTML snapshot and print its localhost URL.
 The input may be an HTML file or a page folder containing index.html.
-Publishing removes
+The snapshot is named after its file (typescript-v6-vs-v7-comparison.html
+becomes "Typescript v6 vs v7 comparison"), or after the folder for a page
+folder. Publishing removes
 expired snapshots before checking the 1 GiB storage cap. Use plansplease
 delete <id> to free space if the cap would still be exceeded.
 
 Options:
   -h, --help             Show this help message
   --open                 Open the published URL in the default browser
-  --json                 Print the snapshot id and URL as one JSON object
+  --name <name>          Name the snapshot instead of using the file or folder name
+  --json                 Print the snapshot id, name and URL as one JSON object
 `,
   upload: `Usage: plansplease upload [options] <file.html|folder>
 
 Upload an HTML file or artifact folder to your cloud workspace and print its link.
 Run plansplease login first. Folders need index.html; the total cloud limit is 8 MiB.
+The title follows the same naming rule as plansplease publish.
 
 Options:
   -h, --help             Show this help message
   --open                 Open the returned link in the default browser
+  --name <name>          Title the document instead of using the file or folder name
   --json                 Print the document id and URL as one JSON object
 `,
   login: `Usage: plansplease login [options]
@@ -153,6 +158,7 @@ Options:
   list: `Usage: plansplease list [options]
 
 List local snapshots in id order without refreshing retention.
+Each row shows its name; snapshots published before names existed have none.
 Starts or reuses the local daemon, including startup cleanup.
 
 Options:
