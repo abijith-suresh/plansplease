@@ -20,16 +20,7 @@ import {
   previewNotFound,
   serveDocumentPreview,
 } from "./document-preview.ts";
-import { checkUploadQuota, prepareDocumentUpload, readUploadForm } from "./document-upload.ts";
-import {
-  createDocument,
-  deleteDocument,
-  DOCUMENT_MAX_BYTES,
-  DocumentQuotaExceededError,
-  DocumentSizeLimitError,
-  DocumentValidationError,
-  listDocuments,
-} from "./documents.ts";
+import { deleteDocument, listDocuments } from "./documents.ts";
 import { createHostedMcpHandler } from "./hosted-mcp.ts";
 import { migrate } from "./migrate.ts";
 import {
@@ -227,42 +218,6 @@ export function createApp(sql: Sql, config: CloudAppConfig = loadCloudAppConfig(
 
   app.get("/", (context) => serveWorkspace(context.req.raw.headers));
   app.get("/workspace", (context) => serveWorkspace(context.req.raw.headers));
-
-  app.post("/documents", async (context) => {
-    const request = context.req.raw;
-    const session = await auth.api.getSession({ headers: request.headers });
-    if (!session) return redirectResponse("/sign-in", 303);
-    if (!isTrustedSameOriginPost(request, trustedOrigin)) {
-      return context.text("Cross-origin request blocked", 403);
-    }
-
-    const rawLength = request.headers.get("content-length");
-    if (rawLength === null) {
-      return workspaceResponse(session.user, 411, "Upload requires Content-Length.");
-    }
-    if (!/^\d+$/.test(rawLength)) {
-      return workspaceResponse(session.user, 400, "Invalid Content-Length.");
-    }
-
-    try {
-      const length = Number(rawLength);
-      // The multipart request includes the file bytes plus its envelope.
-      if (length > DOCUMENT_MAX_BYTES) throw new DocumentSizeLimitError();
-      await checkUploadQuota(sql, session.user.id, length);
-
-      const form = await readUploadForm(request, length);
-      await createDocument(sql, await prepareDocumentUpload(session.user.id, form));
-      return redirectResponse("/", 303);
-    } catch (error) {
-      if (error instanceof DocumentSizeLimitError || error instanceof DocumentQuotaExceededError) {
-        return workspaceResponse(session.user, 413, error.message);
-      }
-      if (error instanceof DocumentValidationError) {
-        return workspaceResponse(session.user, 400, error.message);
-      }
-      throw error;
-    }
-  });
 
   app.post("/documents/:id/delete", async (context) => {
     const request = context.req.raw;

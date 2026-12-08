@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { V1_MAX_HTML_SIZE_BYTES, validateDocumentId } from "@plansplease/core";
+import { validateDocumentId } from "@plansplease/core";
 import { validateSnapshotListOptions } from "@plansplease/storage";
 import type { DaemonApplication } from "./application.js";
 import { createDaemonHttpServer, type DaemonHttpServer } from "./http-server.js";
@@ -111,7 +111,6 @@ export const openManager = async (options: ManagerOptions) => {
   let origin = "";
   let authority = "";
   let active = 0;
-  let imports = 0;
   const prune = (entries: Map<string, number>) => {
     for (const [key, expiresAt] of entries) if (expiresAt <= now()) entries.delete(key);
   };
@@ -223,26 +222,6 @@ export const openManager = async (options: ManagerOptions) => {
             error: "unauthorized",
             message: "Run plansplease ui again for a fresh launch link.",
           });
-          return;
-        }
-        if (target.pathname === "/api/import") {
-          if (imports >= 2) {
-            response(res, 429, { error: "import_capacity" });
-            return;
-          }
-          imports += 1;
-          try {
-            if (req.headers["content-type"] !== "application/octet-stream")
-              throw new Error("Expected raw HTML bytes.");
-            const encoded = req.headers["x-plansplease-filename"];
-            if (typeof encoded !== "string") throw new Error("An HTML filename is required.");
-            const filename = decodeURIComponent(encoded);
-            const bytes = await body(req, V1_MAX_HTML_SIZE_BYTES, signal);
-            const result = await options.application.importHtml(filename, bytes, signal);
-            response(res, 201, { id: result.id, url: `${options.previewOrigin}/${result.id}` });
-          } finally {
-            imports -= 1;
-          }
           return;
         }
         const payload = await jsonBody(req, signal);

@@ -94,7 +94,6 @@ for (const failClose of [false, true]) {
           usage: unexpected,
           deleteSnapshot: unexpected,
           publishSource: unexpected,
-          importHtml: unexpected,
         },
         { appDataDir: directory },
         { port: 4777 },

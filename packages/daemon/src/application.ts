@@ -1,11 +1,3 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import {
-  isBundleHeader,
-  validateSourceFileExtension,
-  validateSourceFileSize,
-} from "@plansplease/core";
 import type {
   createSnapshotManagement,
   DocumentPublicationCoordinator,
@@ -31,27 +23,6 @@ export const createDaemonApplication = ({
       activeSignal.throwIfAborted();
       return Effect.runPromise(publication.publish(path, activeSignal));
     }, signal);
-  const importHtml = async (filename: string, bytes: Uint8Array, signal?: AbortSignal) => {
-    if (filename.length > 255 || /[/\\\0]/.test(filename))
-      throw new Error("Choose one standalone HTML file.");
-    validateSourceFileExtension(filename);
-    validateSourceFileSize(bytes.byteLength);
-    if (isBundleHeader(bytes))
-      throw new Error("Folder bundles cannot be imported as standalone HTML.");
-    signal?.throwIfAborted();
-    const directory = await mkdtemp(join(tmpdir(), "plansplease-import-"));
-    try {
-      const source = join(directory, "import.html");
-      await writeFile(source, bytes, {
-        mode: 0o600,
-        flag: "wx",
-        ...(signal === undefined ? {} : { signal }),
-      });
-      return await publishSource(source, signal);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  };
   return {
     list: (options: Parameters<typeof snapshots.list>[0]) =>
       Effect.runPromise(snapshots.list(options)),
@@ -62,7 +33,6 @@ export const createDaemonApplication = ({
         signal
       ),
     publishSource,
-    importHtml,
   };
 };
 export type DaemonApplication = ReturnType<typeof createDaemonApplication>;

@@ -97,7 +97,7 @@ account erasure policy need a separate design that preserves replay safety.
 
 Without the header, multipart upload still returns `201 { "id": "..." }` and
 uses the existing reservation/compensation path. It does not deduplicate,
-automatically retry, or save a receipt. Legacy CLI upload, browser uploads and MCP clients are
+automatically retry, or save a receipt. Legacy CLI upload and MCP clients are
 not opted in. New keyed app requests fail closed against an older backend that
 does not support receipt admission; they never fall back to unkeyed uploads.
 

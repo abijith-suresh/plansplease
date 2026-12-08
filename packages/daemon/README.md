@@ -36,11 +36,8 @@ The application operations shared with native routes serialize publication,
 deletion and cleanup through the existing gate and target locks.
 
 The manager loads only the compiled, installed `dist/manager` asset map. Snapshot
-bytes never enter that map or its origin. HTML import accepts at most 10 MiB of
-raw bytes and a validated filename, uses an owned temporary file and the shared
-publication operation, then removes its temporary source. There are at most two
-concurrent imports and 16 active manager handlers; body reads have a 15-second
-deadline. Folder import is excluded.
+bytes never enter that map or its origin. There are at most 16 active manager
+handlers; body reads have a 15-second deadline.
 
 Management requests require an exact literal Host, reject absolute-form and
 query-string targets, and reject foreign or null Origins. Every API operation is

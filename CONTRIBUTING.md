@@ -122,11 +122,11 @@ npm run test:manager:browser
 The script packs and installs into an isolated prefix with lifecycle scripts
 disabled, uses an unrelated cwd, and tests the actual compiled UI in Chromium.
 It covers independent sessions, Host/Origin isolation from a hostile preview,
-exact-byte import, open/copy/delete, logout/reconnection and shutdown of both
-listeners. Set `PLANSPLEASE_BROWSER_ARTIFACT_DIR` to save desktop/mobile screenshots;
-with that option it also checks mobile horizontal overflow. CI passes its already
-built `TARBALL` to the same script to reuse packaging verification. The existing
-Windows/macOS packed smoke covers assets, native session exchange, import/delete,
+list and open/copy/delete, logout/reconnection and shutdown of both listeners.
+Set `PLANSPLEASE_BROWSER_ARTIFACT_DIR` to save desktop/mobile screenshots; with
+that option it also checks mobile horizontal overflow. CI passes its already built
+`TARBALL` to the same script to reuse packaging verification. The existing
+Windows/macOS packed smoke covers assets, native session exchange, list/delete,
 process reuse and two-listener shutdown. Actual corporate-laptop browser policies
 remain a separate manual check.
 
@@ -140,7 +140,7 @@ after building the CLI. `TARBALL` reuses an already verified package. It seeds a
 temporary data directory through storage APIs while the daemon is stopped, closes that
 fixture owner, then exercises only the installed CLI/HTTP operations. The fixture
 fills the real 1 GiB quota with matching sparse files and an expired snapshot,
-checks expired-snapshot cleanup, quota refusal for publication/import, restart, explicit
+checks expired-snapshot cleanup, quota refusal for publication, restart, explicit
 delete, concurrent mutations and exact bundle bytes. The same exercise runs in
 native Windows/macOS packed smoke and Linux packaging CI. It changes no runtime
 quota, retention clock or shared settings.

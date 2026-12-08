@@ -162,18 +162,17 @@ export async function testInstalledRetention({ root, installed, workspace }) {
       body: JSON.stringify({ code: new URL(manager.url).hash.slice(1) }),
     });
     const session = await sessionResponse.json();
-    const refusedImport = await fetch(`${manager.origin}/api/import`, {
+    const managerUsage = await fetch(`${manager.origin}/api/usage`, {
       method: "POST",
       headers: {
         Origin: manager.origin,
         Authorization: `Bearer ${session.token}`,
-        "Content-Type": "application/octet-stream",
-        "x-plansplease-filename": "new.html",
+        "Content-Type": "application/json",
       },
-      body: "new",
+      body: "{}",
     });
-    assert.notEqual(refusedImport.status, 201);
-    assert.match(await refusedImport.text(), /quota/);
+    assert.equal(managerUsage.status, 200);
+    assert.equal((await managerUsage.json()).bytes, 1024 ** 3);
     const page = execute("list", "--limit", "100");
     const folder = page.snapshots.find((row) => row.id === selected[0]);
     assert.equal(folder.expiresAt, seededAt + 30 * 86400000);
@@ -232,7 +231,7 @@ export async function testInstalledRetention({ root, installed, workspace }) {
         exactFolderBytes: folderBytes.length,
         sameDaemonForManager: true,
         restartSurvived: true,
-        quotaRefusedPublishAndImport: true,
+        quotaRefusedPublish: true,
         expiredCleanedOnStartup: true,
         concurrentDeleteDidNotResurrect: true,
       }) + "\n"

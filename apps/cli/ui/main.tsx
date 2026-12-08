@@ -35,7 +35,6 @@ const describe = (cause: unknown) =>
   cause instanceof Error ? cause.message : "The operation could not finish.";
 
 function Shelf() {
-  let fileInput!: HTMLInputElement;
   let token: string | undefined;
   let launchCode = location.hash.slice(1);
   // Remove the one-use code before any requests or navigation. Session authority
@@ -50,10 +49,9 @@ function Shelf() {
   const [usage, setUsage] = createSignal<Usage>();
   const [page, setPage] = createSignal<Page>({ snapshots: [] });
   const [cursor, setCursor] = createSignal<string>();
-  const [file, setFile] = createSignal<File>();
   const [selected, setSelected] = createSignal<Snapshot>();
   const preview = (id: string) => `${status()?.previewOrigin}/${id}`;
-  const request = async <T,>(path: string, payload: unknown = {}, upload?: File): Promise<T> => {
+  const request = async <T,>(path: string, payload: unknown = {}): Promise<T> => {
     const res = await fetch(`/api/${path}`, {
       method: "POST",
       credentials: "omit",
@@ -61,10 +59,9 @@ function Shelf() {
       referrerPolicy: "no-referrer",
       headers: {
         ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }),
-        "Content-Type": upload ? "application/octet-stream" : "application/json",
-        ...(upload ? { "x-plansplease-filename": encodeURIComponent(upload.name) } : {}),
+        "Content-Type": "application/json",
       },
-      body: upload ?? JSON.stringify(payload),
+      body: JSON.stringify(payload),
     });
     const value = await res.json();
     if (!res.ok) {
@@ -120,27 +117,6 @@ function Shelf() {
     onCleanup(() => window.removeEventListener("hashchange", connect));
     connect();
   });
-  const importFile = () =>
-    work(async () => {
-      const source = file();
-      if (!source || !/\.html?$/i.test(source.name))
-        throw new Error("Choose one .html or .htm file.");
-      if (source.size > 10 * 1024 ** 2) throw new Error("The local limit is 10 MiB per HTML file.");
-      let result: { id: string };
-      try {
-        result = await request<{ id: string }>("import", {}, source);
-      } catch (cause) {
-        setFile(undefined);
-        fileInput.value = "";
-        throw new Error(
-          `${describe(cause)} The import response was not confirmed. Refresh the snapshot list before selecting the file again.`
-        );
-      }
-      setFile(undefined);
-      fileInput.value = "";
-      setNotice(`Imported ${result.id}.`);
-      await load(undefined);
-    });
   const remove = () =>
     work(async () => {
       const snapshot = selected();
@@ -160,17 +136,9 @@ function Shelf() {
   return (
     <div class="workspace">
       <header class="masthead">
-        <a
-          class="brand"
-          href="/"
-          onClick={(event) => event.preventDefault()}
-          aria-label="plansplease local manager"
-        >
+        <a class="brand" href="/" onClick={(event) => event.preventDefault()}>
           plansplease
         </a>
-        <span class="local-label">
-          <span class="dot" /> Local manager
-        </span>
       </header>
       <main>
         <div class="intro">
@@ -275,7 +243,7 @@ function Shelf() {
                 fallback={
                   <div class="empty shelf-empty">
                     <h3>No snapshots yet.</h3>
-                    <p>Import an HTML file or publish from your terminal.</p>
+                    <p>Publish an HTML file or folder from your terminal.</p>
                     <code>plansplease publish ./report.html</code>
                   </div>
                 }
@@ -364,31 +332,6 @@ function Shelf() {
               </Show>
             </section>
             <aside>
-              <section class="import-panel" aria-labelledby="import-heading">
-                <h2 id="import-heading">Import HTML</h2>
-                <label class="file-picker">
-                  <span>
-                    Choose HTML file <span aria-hidden="true">↗</span>
-                  </span>
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    accept=".html,.htm,text/html"
-                    disabled={busy()}
-                    aria-label="Choose HTML file"
-                    onChange={(event) => setFile(event.currentTarget.files?.[0])}
-                  />
-                </label>
-                <button
-                  type="button"
-                  class="primary"
-                  disabled={busy() || !file()}
-                  onClick={() => void importFile()}
-                >
-                  {busy() ? "Working…" : "Import snapshot"}
-                </button>
-                <p class="fine-print">HTML up to 10 MiB. For folders, use the CLI.</p>
-              </section>
               <section class="storage-panel" aria-labelledby="storage-heading">
                 <h2 id="storage-heading">Storage</h2>
                 <p class="storage-total">
