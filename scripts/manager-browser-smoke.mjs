@@ -156,7 +156,7 @@ try {
     releaseSession();
   }
   const { token } = await (await sessionResponse).json();
-  await page.getByRole("heading", { name: "Local snapshots" }).waitFor();
+  await page.getByRole("heading", { name: /^Snapshots\b/ }).waitFor();
   assert.equal(page.url(), launch.origin + "/", "fragment is removed before requests");
   assert.deepEqual(await context.cookies(launch.origin), []);
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

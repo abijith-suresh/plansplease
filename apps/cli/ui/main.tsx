@@ -1,11 +1,13 @@
+import "@plansplease/design/index.css";
+import "./style.css";
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { render } from "solid-js/web";
-import "./style.css";
 
 type Snapshot = {
   id: string;
   size: number;
   createdAt: number;
+  lastAccessedAt: number;
   expiresAt: number;
 };
 type Page = { snapshots: Snapshot[]; nextAfter?: string };
@@ -19,27 +21,82 @@ type Status = {
   previewOrigin: string;
 };
 type Deletion = { status: string; recovery: string; message?: string };
+
 const size = (bytes: number) =>
   bytes < 1024
     ? `${bytes} B`
     : bytes < 1024 ** 2
       ? `${(bytes / 1024).toFixed(1)} KiB`
       : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+
 const date = (timestamp: number) =>
   new Date(timestamp).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
+
+const formatLastOpened = (timestamp: number) => {
+  const value = new Date(timestamp);
+  const now = new Date();
+  if (value.getFullYear() === now.getFullYear()) {
+    return value.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+  return date(timestamp);
+};
+
 const describe = (cause: unknown) =>
   cause instanceof Error ? cause.message : "The operation could not finish.";
 
-function Shelf() {
+function CopyIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect
+        x="5.5"
+        y="5.5"
+        width="8"
+        height="8"
+        rx="1.5"
+        stroke="currentColor"
+        stroke-width="1.4"
+      />
+      <path
+        d="M3.5 10.5H3A1.5 1.5 0 0 1 1.5 9V3A1.5 1.5 0 0 1 3 1.5H9A1.5 1.5 0 0 1 10.5 3v.5"
+        stroke="currentColor"
+        stroke-width="1.4"
+        stroke-linecap="round"
+      />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M3.5 8.5L6.5 11.5L12.5 4.5"
+        stroke="currentColor"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  );
+}
+
+function Manager() {
   let token: string | undefined;
   let launchCode = location.hash.slice(1);
+  let copyTimer: number | undefined;
   // Remove the one-use code before any requests or navigation. Session authority
   // stays in this closure, never in cookies, storage, DOM, or the URL.
   history.replaceState(null, "", "/");
+
   const [connected, setConnected] = createSignal(false);
   const [stopped, setStopped] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
@@ -50,7 +107,10 @@ function Shelf() {
   const [page, setPage] = createSignal<Page>({ snapshots: [] });
   const [cursor, setCursor] = createSignal<string>();
   const [selected, setSelected] = createSignal<Snapshot>();
+  const [copiedId, setCopiedId] = createSignal<string>();
+
   const preview = (id: string) => `${status()?.previewOrigin}/${id}`;
+
   const request = async <T,>(path: string, payload: unknown = {}): Promise<T> => {
     const res = await fetch(`/api/${path}`, {
       method: "POST",
@@ -75,6 +135,7 @@ function Shelf() {
     }
     return value as T;
   };
+
   const load = async (after?: string) => {
     const [info, space, snapshots] = await Promise.all([
       request<Status>("status"),
@@ -86,6 +147,7 @@ function Shelf() {
     setPage(snapshots);
     setCursor(after);
   };
+
   const work = async (action: () => Promise<void>) => {
     setBusy(true);
     setError("");
@@ -98,6 +160,7 @@ function Shelf() {
       setBusy(false);
     }
   };
+
   onMount(() => {
     const connect = () =>
       void work(async () => {
@@ -114,9 +177,13 @@ function Shelf() {
         await load();
       });
     window.addEventListener("hashchange", connect);
-    onCleanup(() => window.removeEventListener("hashchange", connect));
+    onCleanup(() => {
+      window.removeEventListener("hashchange", connect);
+      if (copyTimer !== undefined) window.clearTimeout(copyTimer);
+    });
     connect();
   });
+
   const remove = () =>
     work(async () => {
       const snapshot = selected();
@@ -133,69 +200,41 @@ function Shelf() {
           `${result.status}: ${result.message ?? "The selected snapshot changed or is still being read."} Recovery: ${result.recovery}. ${result.recovery === "clean" ? "Run plansplease clean for recovery." : "Refresh the snapshot list before retrying."}`
         );
     });
+
   return (
-    <div class="workspace">
-      <header class="masthead">
-        <a class="brand" href="/" onClick={(event) => event.preventDefault()}>
-          plansplease
-        </a>
-      </header>
-      <main>
-        <div class="intro">
-          <h1>Local snapshots</h1>
-          <Show when={connected() && !stopped()}>
-            <div class="session-actions">
-              <button
-                type="button"
-                class="quiet"
-                disabled={busy()}
-                onClick={() =>
-                  void work(async () => {
-                    await request("logout");
-                    token = undefined;
-                    setConnected(false);
-                    setNotice("Signed out of this browser session. Previews are still running.");
-                  })
-                }
-              >
-                Sign out
-              </button>
-              <button
-                type="button"
-                class="stop"
-                disabled={busy()}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      "Stop the local daemon? Both the manager and all local preview links stop until the daemon starts again."
-                    )
-                  )
-                    void work(async () => {
-                      await request("stop");
-                      token = undefined;
-                      setConnected(false);
-                      setStopped(true);
-                    });
-                }}
-              >
-                Stop daemon &amp; previews
-              </button>
-            </div>
-          </Show>
+    <div class="shell">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <a class="brand" href="/" onClick={(event) => event.preventDefault()}>
+            <span class="brand-mark" aria-hidden="true" />
+            <span>plansplease</span>
+          </a>
+          <nav class="topbar-nav" aria-label="Manager">
+            <a
+              class="nav-link is-active"
+              href="/"
+              aria-current="page"
+              onClick={(event) => event.preventDefault()}
+            >
+              Snapshots
+            </a>
+          </nav>
         </div>
+      </header>
+      <main class="workspace">
         <Show when={error()}>
           <p class="message error" role="alert">
             {error()}
           </p>
         </Show>
         <Show when={notice()}>
-          <p class="message" role="status">
+          <p class="message notice" role="status">
             {notice()}
           </p>
         </Show>
         <Show when={stopped()}>
-          <section class="empty">
-            <h2>Manager and previews stopped.</h2>
+          <section class="state-card">
+            <h1>Manager and previews stopped.</h1>
             <p>
               Your snapshots remain on disk. Run <code>plansplease ui</code> to return.
             </p>
@@ -205,94 +244,134 @@ function Shelf() {
           when={connected() && !stopped()}
           fallback={
             <Show when={!stopped()}>
-              <section class="empty">
-                <h2>{busy() ? "Connecting…" : "Connect to the local manager"}</h2>
+              <section class="state-card">
+                <h1>{busy() ? "Connecting…" : "Connect to the local manager"}</h1>
                 <Show when={!busy()}>
                   <p>
                     Run <code>plansplease ui</code> in your terminal. Add <code>--open</code> to
                     open it in your browser.
                   </p>
-                  <p class="muted">
-                    Browser access lasts up to 8 hours. Reloading requires a new link.
-                  </p>
+                  <p>Browser access lasts up to 8 hours. Reloading requires a new link.</p>
                 </Show>
               </section>
             </Show>
           }
         >
-          <div class="desk">
-            <section class="collection" aria-labelledby="snapshots-heading">
-              <div class="section-heading">
-                <div>
-                  <h2 id="snapshots-heading">
-                    Snapshots <span class="count">{usage()?.documentCount ?? 0}</span>
-                  </h2>
-                </div>
+          <section class="snapshot-section" aria-labelledby="snapshots-heading">
+            <div class="page-header">
+              <div class="page-title-group">
+                <h1 id="snapshots-heading">
+                  Snapshots{" "}
+                  <span class="count">{usage()?.documentCount ?? page().snapshots.length}</span>
+                </h1>
+                <p class="caption">Snapshots expire 30 days after last access.</p>
+              </div>
+              <div class="page-actions">
                 <button
                   type="button"
-                  class="quiet"
+                  class="btn"
                   disabled={busy()}
-                  onClick={() => void work(() => load())}
+                  onClick={() => void work(() => load(cursor()))}
                 >
                   Refresh
                 </button>
+                <button
+                  type="button"
+                  class="btn"
+                  disabled={busy()}
+                  onClick={() =>
+                    void work(async () => {
+                      await request("logout");
+                      token = undefined;
+                      setConnected(false);
+                      setNotice("Signed out of this browser session. Previews are still running.");
+                    })
+                  }
+                >
+                  Sign out
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-danger-quiet"
+                  disabled={busy()}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Stop the local daemon? Both the manager and all local preview links stop until the daemon starts again."
+                      )
+                    )
+                      void work(async () => {
+                        await request("stop");
+                        token = undefined;
+                        setConnected(false);
+                        setStopped(true);
+                      });
+                  }}
+                >
+                  Stop daemon &amp; previews
+                </button>
               </div>
-              <p class="caption">Snapshots expire 30 days after last access.</p>
-              <Show
-                when={page().snapshots.length > 0}
-                fallback={
-                  <div class="empty shelf-empty">
-                    <h3>No snapshots yet.</h3>
-                    <p>Publish an HTML file or folder from your terminal.</p>
-                    <code>plansplease publish ./report.html</code>
-                  </div>
-                }
-              >
+            </div>
+            <Show
+              when={page().snapshots.length > 0}
+              fallback={
+                <div class="state-card">
+                  <h2>No snapshots yet.</h2>
+                  <p>Publish an HTML file or folder from your terminal.</p>
+                  <code>plansplease publish ./report.html</code>
+                </div>
+              }
+            >
+              <div class="snapshot-card">
                 <ol class="snapshot-list">
                   <For each={page().snapshots}>
                     {(snapshot) => (
-                      <li>
-                        <div class="snapshot-details">
+                      <li classList={{ "is-selected": selected()?.id === snapshot.id }}>
+                        <div class="snapshot-main">
                           <a
                             class="snapshot-title"
                             href={preview(snapshot.id)}
                             target="_blank"
                             rel="noopener noreferrer"
+                            aria-label={`Open ${snapshot.id}`}
                           >
                             {snapshot.id}
                           </a>
-                          <p>
-                            {size(snapshot.size)} <span>·</span> Saved {date(snapshot.createdAt)}{" "}
-                            <span>·</span> Expires {date(snapshot.expiresAt)}
-                          </p>
+                          <div class="snapshot-meta">
+                            <span>{size(snapshot.size)}</span>
+                            <span aria-hidden="true">·</span>
+                            <time
+                              datetime={new Date(snapshot.lastAccessedAt).toISOString()}
+                              title={`Last opened ${new Date(snapshot.lastAccessedAt).toLocaleString()} · Expires ${date(snapshot.expiresAt)}`}
+                            >
+                              Opened {formatLastOpened(snapshot.lastAccessedAt)}
+                            </time>
+                          </div>
                         </div>
                         <div class="row-actions">
-                          <a
-                            class="button quiet"
-                            href={preview(snapshot.id)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`Open ${snapshot.id}`}
-                          >
-                            Open ↗
-                          </a>
                           <button
                             type="button"
-                            class="quiet"
+                            class="icon-btn"
                             disabled={busy()}
                             aria-label={`Copy link ${snapshot.id}`}
+                            title="Copy link"
                             onClick={() =>
                               void work(async () => {
                                 await navigator.clipboard.writeText(preview(snapshot.id));
+                                setCopiedId(snapshot.id);
+                                if (copyTimer !== undefined) window.clearTimeout(copyTimer);
+                                copyTimer = window.setTimeout(() => setCopiedId(undefined), 1500);
                                 setNotice("Preview link copied.");
                               })
                             }
                           >
-                            Copy link
+                            <Show when={copiedId() === snapshot.id} fallback={<CopyIcon />}>
+                              <CheckIcon />
+                            </Show>
                           </button>
                           <button
                             type="button"
-                            class="delete quiet"
+                            class="btn-text-danger"
                             disabled={busy()}
                             aria-label={`Delete ${snapshot.id}`}
                             onClick={() => setSelected(snapshot)}
@@ -304,48 +383,34 @@ function Shelf() {
                     )}
                   </For>
                 </ol>
-              </Show>
-              <Show when={cursor() !== undefined || page().nextAfter}>
-                <div class="pagination">
-                  <Show when={cursor() !== undefined}>
-                    <button
-                      type="button"
-                      class="quiet"
-                      disabled={busy()}
-                      onClick={() => void work(() => load(undefined))}
-                    >
-                      Back to first page
-                    </button>
-                  </Show>
-                  <span>Up to 50 per page</span>
-                  <Show when={page().nextAfter}>
-                    <button
-                      type="button"
-                      class="quiet"
-                      disabled={busy()}
-                      onClick={() => void work(() => load(page().nextAfter))}
-                    >
-                      Next page →
-                    </button>
-                  </Show>
-                </div>
-              </Show>
-            </section>
-            <aside>
-              <section class="storage-panel" aria-labelledby="storage-heading">
-                <h2 id="storage-heading">Storage</h2>
-                <p class="storage-total">
-                  {size(usage()?.bytes ?? 0)} <span>of 1 GiB</span>
-                </p>
-                <progress
-                  aria-label="Storage used"
-                  max={usage()?.quotaBytes ?? 1}
-                  value={usage()?.bytes ?? 0}
-                />
-                <p class="fine-print">Counts stored snapshot sizes only.</p>
-              </section>
-            </aside>
-          </div>
+              </div>
+            </Show>
+            <Show when={cursor() !== undefined || page().nextAfter}>
+              <div class="pagination">
+                <Show when={cursor() !== undefined}>
+                  <button
+                    type="button"
+                    class="btn"
+                    disabled={busy()}
+                    onClick={() => void work(() => load(undefined))}
+                  >
+                    Back to first page
+                  </button>
+                </Show>
+                <span>Up to 50 per page</span>
+                <Show when={page().nextAfter}>
+                  <button
+                    type="button"
+                    class="btn"
+                    disabled={busy()}
+                    onClick={() => void work(() => load(page().nextAfter))}
+                  >
+                    Next page →
+                  </button>
+                </Show>
+              </div>
+            </Show>
+          </section>
         </Show>
       </main>
       <Show when={selected()}>
@@ -361,6 +426,7 @@ function Shelf() {
     </div>
   );
 }
+
 function DeleteDialog(props: {
   snapshot: Snapshot;
   busy: boolean;
@@ -379,21 +445,22 @@ function DeleteDialog(props: {
       aria-labelledby="delete-heading"
     >
       <h2 id="delete-heading">Delete local snapshot?</h2>
-      <code>{props.snapshot.id}</code>
+      <code class="dialog-id">{props.snapshot.id}</code>
       <p>
         This removes one immutable local snapshot. Its preview link stops working. Any cloud copy is
         kept separately.
       </p>
       <div class="dialog-actions">
-        <button type="button" class="quiet" disabled={props.busy} onClick={props.onCancel}>
+        <button type="button" class="btn" disabled={props.busy} onClick={props.onCancel}>
           Keep snapshot
         </button>
-        <button type="button" class="danger" disabled={props.busy} onClick={props.onConfirm}>
+        <button type="button" class="btn-danger" disabled={props.busy} onClick={props.onConfirm}>
           {props.busy ? "Deleting…" : "Delete local snapshot"}
         </button>
       </div>
     </dialog>
   );
 }
+
 const root = document.getElementById("root");
-if (root) render(() => <Shelf />, root);
+if (root) render(() => <Manager />, root);

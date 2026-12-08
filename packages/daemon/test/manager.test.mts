@@ -35,6 +35,7 @@ const fixture = async (
     '<!doctype html><script src="/assets/app.js"></script>'
   );
   await writeFile(join(directory, "assets", "app.js"), "document.body.dataset.shell='true'");
+  await writeFile(join(directory, "assets", "font.woff2"), "wOF2");
   const metadata = Effect.runSync(openStorage(join(directory, "metadata.sqlite")));
   const files = Effect.runSync(
     openDocumentFileStore({
@@ -113,6 +114,10 @@ test("manager shell is public but data requires an independent one-use session w
     const shell = await fetch(origin);
     assert.equal(shell.status, 200);
     assert.ok(shell.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"));
+    assert.ok(shell.headers.get("content-security-policy")?.includes("font-src 'self'"));
+    const font = await fetch(`${origin}/assets/font.woff2`);
+    assert.equal(font.status, 200);
+    assert.equal(font.headers.get("content-type"), "font/woff2");
     assert.equal(shell.headers.get("referrer-policy"), "no-referrer");
     assert.equal(shell.headers.get("set-cookie"), null);
     assert.equal((await exchange()).status, 401, "launch code is consumed");

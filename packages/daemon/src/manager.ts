@@ -78,7 +78,9 @@ const loadAssets = async (root: URL) => {
           ? "text/javascript; charset=utf-8"
           : path.endsWith(".css")
             ? "text/css; charset=utf-8"
-            : undefined;
+            : path.endsWith(".woff2")
+              ? "font/woff2"
+              : undefined;
       if (type !== undefined)
         assets.set(`/${path === "index.html" ? "" : path}`, {
           bytes: await readFile(new URL(path, root)),
