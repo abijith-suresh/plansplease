@@ -1,0 +1,19 @@
+{
+  "name": "@plansplease/design",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./fonts.css": "./fonts.css",
+    "./index.css": "./index.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.test.json",
+    "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mts\""
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "postcss": "8.5.31"
+  }
+}

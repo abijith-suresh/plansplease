@@ -1,0 +1,24 @@
+@import "./tokens.css";
+@import "./fonts.css";
+
+body {
+  background-color: var(--pp-bg);
+  color: var(--pp-text);
+  font-family: var(--pp-font-sans);
+  font-size: var(--pp-font-size-16);
+  font-weight: var(--pp-weight-regular);
+  line-height: var(--pp-line-height-16);
+}
+
+:focus-visible {
+  outline: 2px solid var(--pp-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --pp-duration-fast: 0ms;
+    --pp-duration-normal: 0ms;
+    --pp-duration-slow: 0ms;
+  }
+}

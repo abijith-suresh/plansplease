@@ -8,6 +8,7 @@ import { auditWorkspaceBoundaries } from "./workspace-boundary.mjs";
 
 const workspaces = [
   ["packages/core", "@plansplease/core"],
+  ["packages/design", "@plansplease/design"],
   ["packages/storage", "@plansplease/storage"],
   ["packages/daemon", "@plansplease/daemon"],
   ["packages/local", "@plansplease/local"],
