@@ -21,7 +21,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
   <section class="privacy-content">
     <div class="privacy-grid">
       <article class="privacy-card">
-        <h3>Cloud pages belong to your account</h3>
+        <h2>Cloud pages belong to your account</h2>
         <p>
           Uploaded documents are tied to your authenticated GitHub account. Your dashboard only
           lists your account's documents. The underlying files have public direct URLs during alpha.
@@ -29,7 +29,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
       </article>
 
       <article class="privacy-card">
-        <h3>Cloud file URLs are public during alpha</h3>
+        <h2>Cloud file URLs are public during alpha</h2>
         <p>
           App preview requests verify your session, but UploadThing stores the HTML as public-read.
           Anyone with a direct file URL can fetch it. Avoid uploading sensitive content while this
@@ -38,7 +38,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
       </article>
 
       <article class="privacy-card">
-        <h3>Local pages stay on your machine</h3>
+        <h2>Local pages stay on your machine</h2>
         <p>
           The CLI binds its daemon strictly to the loopback interface (<code>127.0.0.1</code>).
           Local snapshots are served entirely on your hardware and never touch external servers.
@@ -46,7 +46,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
       </article>
 
       <article class="privacy-card">
-        <h3>Uploads start with standalone HTML</h3>
+        <h2>Uploads start with standalone HTML</h2>
         <p>
           The cloud upload flow currently accepts standalone HTML files. Multi-asset folders and
           complex project bundles will be supported as we scale object storage capabilities.
@@ -62,41 +62,45 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 
 <style>
   .privacy-content {
-    padding: 3.5rem 0 5rem;
+    padding: var(--pp-space-16) 0 var(--pp-space-20);
   }
 
   .privacy-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.75rem;
+    gap: var(--pp-space-6);
   }
 
   .privacy-card {
-    padding: 2.25rem;
-    border: 1px solid var(--night-border);
-    border-radius: var(--radius-lg);
-    background: var(--night-card);
+    padding: var(--pp-space-8);
+    border: 1px solid var(--pp-border);
+    border-radius: var(--pp-radius);
+    background-color: var(--pp-surface);
   }
 
-  .privacy-card h3 {
-    margin: 0 0 0.75rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: 1.15rem;
-    font-weight: 600;
+  .privacy-card h2 {
+    margin: 0 0 var(--pp-space-3);
+    color: var(--pp-text);
+    font-family: var(--pp-font-sans);
+    font-size: var(--pp-font-size-18);
+    font-weight: var(--pp-weight-semibold);
+    line-height: var(--pp-line-height-18);
   }
 
   .privacy-card p {
     margin: 0;
-    color: var(--night-muted);
-    font-size: 0.95rem;
-    line-height: 1.6;
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-16);
+    line-height: var(--pp-line-height-16);
   }
-
 
   @media (max-width: 800px) {
     .privacy-grid {
       grid-template-columns: 1fr;
+    }
+
+    .privacy-card {
+      padding: var(--pp-space-6);
     }
   }
 </style>

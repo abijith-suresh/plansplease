@@ -12,70 +12,123 @@ interface Props {
 
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses these props in the template below.
 const { id, title, lede, note, align = "center" } = Astro.props;
+const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, "");
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses this link in the template below.
+const featuresHref = `${baseUrl}/features/`;
 ---
 
 <section class:list={["cta", { "is-start": align === "start" }]} aria-labelledby={id}>
-  <h2 id={id}>{title}</h2>
-  {lede ? <p class="cta-lede">{lede}</p> : null}
-  <div class="cta-actions">
-    <a class="btn-primary" href={appSignInUrl}>Continue with GitHub</a>
-    <a class="btn-ghost" href="/features/">Explore features</a>
+  <div class="cta-card" data-reveal>
+    <h2 id={id}>{title}</h2>
+    {lede ? <p class="cta-lede">{lede}</p> : null}
+    <div class="cta-actions">
+      <a class="btn btn-primary btn-lg" href={appSignInUrl}>
+        Continue with GitHub
+        <svg class="btn-arrow" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </a>
+      <a class="btn btn-secondary btn-lg" href={featuresHref}>Explore features</a>
+    </div>
+    <p class="cta-note">{note}</p>
   </div>
-  <p class="cta-note">{note}</p>
 </section>
 
 <style>
   .cta {
-    padding: 7rem 0 7.5rem;
-    border-top: 1px solid var(--night-border);
+    padding: var(--pp-space-16) 0 var(--pp-space-12);
+  }
+
+  .cta-card {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: clamp(3rem, 8vw, 5.5rem) clamp(1.25rem, 5vw, 4rem);
+    border: 1px solid var(--pp-border);
+    border-radius: var(--site-radius-card);
+    background-color: var(--pp-surface);
     text-align: center;
+    box-shadow: var(--site-card-shadow);
+  }
+
+  /* Blueprint grid fading out from a soft accent glow. */
+  .cta-card::before,
+  .cta-card::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .cta-card::before {
+    background-image:
+      linear-gradient(var(--site-grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--site-grid-line) 1px, transparent 1px);
+    background-size: 32px 32px;
+    background-position: center center;
+    mask-image: radial-gradient(60% 80% at 50% 100%, black, transparent 80%);
+    -webkit-mask-image: radial-gradient(60% 80% at 50% 100%, black, transparent 80%);
+  }
+
+  .cta-card::after {
+    background: radial-gradient(50% 60% at 50% 110%, var(--site-accent-soft), transparent 70%);
   }
 
   .cta h2 {
-    max-width: 26ch;
-    margin: 0 auto 1rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: clamp(2rem, 3.6vw, 2.8rem);
-    font-weight: 640;
-    letter-spacing: -0.036em;
-    line-height: 1.1;
+    max-width: 22ch;
+    margin: 0 auto var(--pp-space-4);
+    color: var(--pp-text);
+    font-size: clamp(1.875rem, 4.4vw, 3rem);
+    font-weight: var(--pp-weight-semibold);
+    letter-spacing: -0.038em;
+    line-height: 1.08;
     text-wrap: balance;
   }
 
   .cta-lede {
-    max-width: 32rem;
-    margin: 0 auto 2.1rem;
-    color: var(--night-muted);
-    font-size: 1.02rem;
+    max-width: 34rem;
+    margin: 0 auto var(--pp-space-8);
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-18);
     line-height: 1.6;
+    text-wrap: pretty;
   }
 
   .cta-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 0.8rem;
-    margin-bottom: 1.6rem;
+    gap: var(--pp-space-3);
+    margin-bottom: var(--pp-space-6);
   }
 
   .cta-note {
     margin: 0;
-    color: var(--night-subtle);
-    font-family: var(--mono);
-    font-size: 0.74rem;
+    color: var(--pp-text-muted);
+    font-family: var(--pp-font-mono);
+    font-size: var(--pp-font-size-12);
+    letter-spacing: 0.02em;
+    line-height: 1.6;
   }
 
-  .cta.is-start {
+  .cta.is-start .cta-card {
     text-align: start;
   }
 
-  .cta.is-start h2 {
-    margin: 0 0 2rem;
+  .cta.is-start h2,
+  .cta.is-start .cta-lede {
+    margin-inline: 0;
   }
 
   .cta.is-start .cta-actions {
     justify-content: flex-start;
-    margin-bottom: 1.5rem;
+  }
+
+  @media (max-width: 560px) {
+    .cta-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
   }
 </style>

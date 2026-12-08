@@ -129,19 +129,14 @@ import { appSignInUrl } from "../lib/app-url";
   .features-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.75rem;
+    gap: var(--pp-space-6);
   }
 
   .feature-card {
-    padding: 2.25rem;
-    border: 1px solid var(--night-border);
-    border-radius: var(--radius-lg);
-    background: var(--night-card);
-    transition: all 160ms ease;
-  }
-
-  .feature-card:hover {
-    border-color: var(--night-border-hover);
+    padding: var(--pp-space-8);
+    border: 1px solid var(--pp-border);
+    border-radius: var(--pp-radius);
+    background-color: var(--pp-surface);
   }
 
   .feature-icon {
@@ -150,72 +145,74 @@ import { appSignInUrl } from "../lib/app-url";
     justify-content: center;
     width: 44px;
     height: 44px;
-    margin-bottom: 1.25rem;
-    border-radius: 8px;
-    background: var(--night-soft);
-    border: 1px solid var(--night-border);
-    color: var(--mint);
+    margin-bottom: var(--pp-space-5);
+    border-radius: var(--pp-radius);
+    background-color: var(--pp-selected);
+    border: 1px solid var(--pp-border);
+    color: var(--pp-accent);
   }
 
   .feature-card h3 {
-    margin: 0 0 0.85rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: 1.3rem;
-    font-weight: 600;
+    margin: 0 0 var(--pp-space-3);
+    color: var(--pp-text);
+    font-family: var(--pp-font-sans);
+    font-size: var(--pp-font-size-24);
+    font-weight: var(--pp-weight-semibold);
     letter-spacing: -0.02em;
+    line-height: var(--pp-line-height-24);
   }
 
   .feature-card p {
-    margin: 0 0 1.5rem;
-    color: var(--night-muted);
-    font-size: 0.95rem;
-    line-height: 1.6;
+    margin: 0 0 var(--pp-space-6);
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-16);
+    line-height: var(--pp-line-height-16);
   }
 
   .feature-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: var(--pp-space-2);
   }
 
   .feature-tags span {
-    padding: 0.25rem 0.6rem;
-    border-radius: 6px;
-    background: var(--night-soft);
-    border: 1px solid var(--night-border);
-    color: var(--night-muted);
-    font-size: 0.78rem;
-    font-weight: 500;
+    padding: var(--pp-space-1) var(--pp-space-3);
+    border-radius: var(--pp-radius);
+    background-color: var(--pp-surface-raised);
+    border: 1px solid var(--pp-border);
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-13);
+    font-weight: var(--pp-weight-medium);
+    line-height: var(--pp-line-height-13);
   }
 
-
   .feature-reason {
-    padding-top: 1rem;
+    padding-top: 0;
   }
 
   .feature-reason-box {
-    padding: 2.75rem;
-    border: 1px solid var(--night-border);
-    border-radius: var(--radius-lg);
-    background: var(--night-card);
+    padding: var(--pp-space-10);
+    border: 1px solid var(--pp-border);
+    border-radius: var(--pp-radius);
+    background-color: var(--pp-surface);
   }
 
   .feature-reason-box h2 {
-    margin: 0 0 1.25rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: 1.6rem;
-    font-weight: 600;
-    letter-spacing: -0.025em;
+    margin: 0 0 var(--pp-space-5);
+    color: var(--pp-text);
+    font-family: var(--pp-font-sans);
+    font-size: var(--pp-font-size-24);
+    font-weight: var(--pp-weight-semibold);
+    letter-spacing: -0.02em;
+    line-height: var(--pp-line-height-24);
   }
 
   .feature-reason-box p {
     max-width: 44rem;
-    margin: 0 0 1.25rem;
-    color: var(--night-muted);
-    font-size: 1.02rem;
-    line-height: 1.65;
+    margin: 0 0 var(--pp-space-4);
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-16);
+    line-height: var(--pp-line-height-16);
   }
 
   .feature-reason-box p:last-child {
@@ -225,6 +222,11 @@ import { appSignInUrl } from "../lib/app-url";
   @media (max-width: 800px) {
     .features-grid {
       grid-template-columns: 1fr;
+    }
+
+    .feature-card,
+    .feature-reason-box {
+      padding: var(--pp-space-6);
     }
   }
 </style>

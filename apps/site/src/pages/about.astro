@@ -81,63 +81,67 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 
 <style>
   .about-content {
-    padding: 3.5rem 0 5rem;
+    padding: var(--pp-space-16) 0 var(--pp-space-20);
   }
 
   .about-narrative {
     max-width: 44rem;
-    margin-bottom: 3.5rem;
+    margin-bottom: var(--pp-space-12);
   }
 
   .about-narrative h2 {
-    margin: 0 0 1.25rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: 1.5rem;
-    font-weight: 650;
-    letter-spacing: -0.022em;
+    margin: 0 0 var(--pp-space-5);
+    color: var(--pp-text);
+    font-family: var(--pp-font-sans);
+    font-size: var(--pp-font-size-24);
+    font-weight: var(--pp-weight-semibold);
+    letter-spacing: -0.02em;
+    line-height: var(--pp-line-height-24);
   }
 
   .about-narrative p {
-    margin: 0 0 1.25rem;
-    color: var(--night-muted);
-    font-size: 1.02rem;
-    line-height: 1.65;
+    margin: 0 0 var(--pp-space-5);
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-16);
+    line-height: var(--pp-line-height-16);
   }
-
 
   .values-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.75rem;
+    gap: var(--pp-space-6);
   }
 
   .value-card {
-    padding: 2rem;
-    border: 1px solid var(--night-border);
-    border-radius: var(--radius-lg);
-    background: var(--night-card);
+    padding: var(--pp-space-8);
+    border: 1px solid var(--pp-border);
+    border-radius: var(--pp-radius);
+    background-color: var(--pp-surface);
   }
 
   .value-card h3 {
-    margin: 0 0 0.75rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: 1.15rem;
-    font-weight: 600;
+    margin: 0 0 var(--pp-space-3);
+    color: var(--pp-text);
+    font-family: var(--pp-font-sans);
+    font-size: var(--pp-font-size-18);
+    font-weight: var(--pp-weight-semibold);
+    line-height: var(--pp-line-height-18);
   }
 
   .value-card p {
     margin: 0;
-    color: var(--night-muted);
-    font-size: 0.95rem;
-    line-height: 1.6;
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-16);
+    line-height: var(--pp-line-height-16);
   }
-
 
   @media (max-width: 800px) {
     .values-grid {
       grid-template-columns: 1fr;
+    }
+
+    .value-card {
+      padding: var(--pp-space-6);
     }
   }
 </style>

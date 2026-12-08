@@ -106,6 +106,27 @@ const assertStylesheetAndInternalLinks = (html, output, expectedBase) => {
     );
   }
 
+  assert.equal(
+    html.includes("fonts.googleapis.com") || html.includes("fonts.gstatic.com"),
+    false,
+    "the site should not load fonts from an external CDN"
+  );
+  const woff2Files = readdirSync(assetDirectory).filter((file) => file.endsWith(".woff2"));
+  assert.ok(woff2Files.length > 0, "the build should emit self-hosted woff2 font files");
+  const css = cssFiles
+    .map((file) => readFileSync(resolve(assetDirectory, file), "utf8"))
+    .join("\n");
+  assert.ok(css.includes("--pp-bg"), "the site stylesheet should include Blueprint tokens");
+  assert.ok(
+    css.includes("Onest") && css.includes("JetBrains Mono"),
+    "the build should include self-hosted fonts"
+  );
+  assert.equal(
+    css.includes("--night") || css.includes("--mint"),
+    false,
+    "legacy palette tokens must be removed"
+  );
+
   const expectedHomeHref = expectedBase || "/";
   const wordmarkMarker = `<a class="brand" href="${expectedHomeHref}" aria-label="plansplease home"`;
   assert.ok(
@@ -147,12 +168,30 @@ const assertHomepage = (output, expectedBase) => {
   const html = readFileSync(homepage, "utf8");
   assert.ok(html.includes("plansplease"));
   assertCloudStorageCopy(html);
+  assert.ok(html.includes("Get started"));
+  assert.ok(html.includes("Read the docs"));
   assert.ok(html.includes("Continue with GitHub"));
   assert.ok(html.includes('href="https://plansplease-docs-staging.up.railway.app/"'));
-  assert.ok(html.includes("plansplease publish ./auth-migration-spec.html"));
-  assert.ok(html.includes("plansplease.app/p/auth-migration-spec"));
-  assert.ok(html.includes("http://localhost:4777/auth-migration-spec"));
-  assert.ok(html.includes("plansplease upload ./auth-migration-spec.html"));
+  assert.ok(html.includes("plansplease publish plan.html"));
+  assert.match(
+    html,
+    /http:\/\/localhost:4777\/[A-Za-z0-9_-]{21}</,
+    "local snapshots are served by ID"
+  );
+  assert.ok(html.includes("plansplease upload plan.html"));
+  assert.match(
+    html,
+    /https:\/\/plansplease-app-staging\.up\.railway\.app\/d\/[A-Za-z0-9_-]{21}\//,
+    "the cloud example uses the configured app origin"
+  );
+  assert.equal(
+    html.includes("plansplease.app/p/"),
+    false,
+    "the site must not invent a cloud domain"
+  );
+  const text = html.replace(/<[^>]*>/g, "");
+  assert.ok(text.includes("plansplease publish ./auth-migration-spec.html"));
+  assert.ok(text.includes("plansplease upload ./auth-migration-spec.html"));
   assert.ok(html.includes('href="https://plansplease-app-staging.up.railway.app/"'));
   for (const route of ["pricing", "docs", "faq"]) {
     assert.ok(html.includes(`href="${expectedBase}/${route}/"`), `navigation to ${route}`);
