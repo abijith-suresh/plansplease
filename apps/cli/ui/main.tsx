@@ -5,6 +5,8 @@ import { render } from "solid-js/web";
 
 type Snapshot = {
   id: string;
+  /** Null for snapshots published before names existed. */
+  name: string | null;
   size: number;
   createdAt: number;
   lastAccessedAt: number;
@@ -335,9 +337,13 @@ function Manager() {
                             rel="noopener noreferrer"
                             aria-label={`Open ${snapshot.id}`}
                           >
-                            {snapshot.id}
+                            {snapshot.name ?? snapshot.id}
                           </a>
                           <div class="snapshot-meta">
+                            <Show when={snapshot.name !== null}>
+                              <code class="snapshot-id">{snapshot.id}</code>
+                              <span aria-hidden="true">·</span>
+                            </Show>
                             <span>{size(snapshot.size)}</span>
                             <span aria-hidden="true">·</span>
                             <time
@@ -445,6 +451,7 @@ function DeleteDialog(props: {
       aria-labelledby="delete-heading"
     >
       <h2 id="delete-heading">Delete local snapshot?</h2>
+      <Show when={props.snapshot.name}>{(name) => <p class="dialog-name">{name()}</p>}</Show>
       <code class="dialog-id">{props.snapshot.id}</code>
       <p>
         This removes one immutable local snapshot. Its preview link stops working. Any cloud copy is

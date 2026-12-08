@@ -1,7 +1,7 @@
 import { isValidDocumentId } from "@plansplease/core";
 import type { LocalApplication, LocalDaemonStatus } from "@plansplease/local";
 import { Effect } from "effect";
-import { parseOptions } from "../arguments.js";
+import { parseNameOption, parseOptions } from "../arguments.js";
 import { formatHelp, type Command, type HelpTopic } from "../help.js";
 import {
   DaemonCommandError,
@@ -34,22 +34,25 @@ const formatRunning = (status: Extract<LocalDaemonStatus, { readonly state: "run
 const runPublishCommand = (
   application: LocalApplication,
   sourcePath: string,
+  name: string | undefined,
   format: OutputFormat,
   open: boolean,
   stdout: StdoutWriter,
   openUrl: OpenUrl
 ) =>
   Effect.gen(function* () {
-    const published = yield* application.publish(sourcePath).pipe(
-      Effect.mapError(
-        (cause) =>
-          new PublishCommandError({
-            sourcePath,
-            cause,
-            message: `Could not publish ${sourcePath}: ${describe(cause)}`,
-          })
-      )
-    );
+    const published = yield* application
+      .publish(sourcePath, name === undefined ? {} : { name })
+      .pipe(
+        Effect.mapError(
+          (cause) =>
+            new PublishCommandError({
+              sourcePath,
+              cause,
+              message: `Could not publish ${sourcePath}: ${describe(cause)}`,
+            })
+        )
+      );
     yield* writeCommandResult(stdout, format, published, ({ url }) => `${url}\n`);
     if (open) {
       yield* Effect.tryPromise({
@@ -170,6 +173,7 @@ export const runDocumentCommand = (
   parseOptions(args, {
     allowJson: commandName === "publish",
     allowOpen: commandName === "publish",
+    valueOptions: commandName === "publish" ? ["--name"] : [],
     allowLeadingHyphenOperand: (argument) => commandName === "get" && isValidDocumentId(argument),
     helpTopic: commandName,
   }).pipe(
@@ -196,7 +200,11 @@ export const runDocumentCommand = (
       const format: OutputFormat = parsed.json ? "json" : "text";
       const operand = parsed.operands[0];
       if (commandName === "publish") {
-        return runPublishCommand(application, operand, format, parsed.open, stdout, openUrl);
+        return parseNameOption(parsed.named?.["--name"]).pipe(
+          Effect.flatMap((name) =>
+            runPublishCommand(application, operand, name, format, parsed.open, stdout, openUrl)
+          )
+        );
       }
       return runGetCommand(application, operand, stdout);
     })
@@ -263,7 +271,10 @@ export const runInventoryCommand = (
             result,
             (page) =>
               page.snapshots
-                .map((row) => `${row.id} ${row.size} bytes expiresAt=${row.expiresAt}\n`)
+                .map(
+                  (row) =>
+                    `${row.id} ${row.size} bytes expiresAt=${row.expiresAt}${row.name === null ? "" : ` name=${JSON.stringify(row.name)}`}\n`
+                )
                 .join("") +
               (page.nextAfter === undefined ? "" : `Continue with --after ${page.nextAfter}\n`)
           );

@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
-import { validateDocumentId, type DocumentId } from "@plansplease/core";
+import { normalizeSnapshotName, validateDocumentId, type DocumentId } from "@plansplease/core";
 import {
   validateSnapshotListOptions,
   DocumentPublicationNotFoundError,
@@ -673,6 +673,14 @@ const handleRequest = async (
       );
       return;
     }
+    const requestedName = isRecord(payload) ? recordValue(payload, "name") : undefined;
+    let name: string | undefined;
+    try {
+      name = requestedName === undefined ? undefined : normalizeSnapshotName(requestedName);
+    } catch (cause) {
+      response(res, 400, JSON.stringify({ error: "invalid_request", message: describe(cause) }));
+      return;
+    }
     try {
       if (isTestProcess()) {
         const pauseMilliseconds = Number(process.env[TEST_PUBLISH_PAUSE_ENV]);
@@ -689,10 +697,18 @@ const handleRequest = async (
           );
         }
       }
-      const published = await application.publishSource(sourcePath, requestSignal);
+      const published = await application.publishSource(
+        sourcePath,
+        requestSignal,
+        name === undefined ? {} : { name }
+      );
       // Keep this response synchronous: 201 means the publication is committed
       // and can be retrieved immediately by its immutable id.
-      response(res, 201, JSON.stringify({ id: published.id }));
+      response(
+        res,
+        201,
+        JSON.stringify({ id: published.id, name: published.metadata.name ?? null })
+      );
     } catch (cause) {
       if (requestSignal?.aborted || res.destroyed) {
         return;

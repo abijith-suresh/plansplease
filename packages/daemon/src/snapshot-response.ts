@@ -1,4 +1,4 @@
-import { validateDocumentId } from "@plansplease/core";
+import { isSnapshotName, validateDocumentId } from "@plansplease/core";
 import type {
   SnapshotDeleteResult,
   SnapshotInventory,
@@ -32,8 +32,13 @@ export const inventoryFromPayload = (value: unknown): SnapshotInventory => {
       const retention = retentionFromPayload(row);
       if (lastAccessedAt < createdAt || retention.expiresAt < lastAccessedAt)
         throw new Error("Invalid daemon snapshot times.");
+      const name = row["name"];
+      // An unnamed snapshot reports null; a daemon without names omits the field.
+      if (name !== undefined && name !== null && !isSnapshotName(name))
+        throw new Error("Invalid daemon snapshot name.");
       return {
         id: validateDocumentId(row["id"]),
+        name: typeof name === "string" ? name : null,
         createdAt,
         lastAccessedAt,
         ...retention,

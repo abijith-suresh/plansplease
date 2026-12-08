@@ -1,6 +1,7 @@
 import type {
   createSnapshotManagement,
   DocumentPublicationCoordinator,
+  DocumentPublishOptions,
 } from "@plansplease/storage";
 import { Effect } from "effect";
 import type { OperationGate } from "./operation-gate.js";
@@ -17,11 +18,11 @@ export const createDaemonApplication = ({
   operationGate: OperationGate;
   cleanExpired: (signal: AbortSignal) => Promise<void>;
 }) => {
-  const publishSource = (path: string, signal?: AbortSignal) =>
+  const publishSource = (path: string, signal?: AbortSignal, options?: DocumentPublishOptions) =>
     operationGate(async (activeSignal) => {
       await cleanExpired(activeSignal);
       activeSignal.throwIfAborted();
-      return Effect.runPromise(publication.publish(path, activeSignal));
+      return Effect.runPromise(publication.publish(path, activeSignal, options));
     }, signal);
   return {
     list: (options: Parameters<typeof snapshots.list>[0]) =>

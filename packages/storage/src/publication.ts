@@ -3,6 +3,7 @@ import {
   type DocumentId,
   generateDocumentId,
   InvalidSourceFileSizeError,
+  normalizeSnapshotName,
   SourceFileTooLargeError,
   UnsupportedSourceExtensionError,
   validateDocumentId,
@@ -36,6 +37,7 @@ import {
   type DocumentPublicationOrphanState,
   type DocumentPublicationRecovery,
   type DocumentPublicationResourceState,
+  type DocumentPublishOptions,
 } from "./publication-contracts.js";
 import { createMetadataGatedDocumentReader } from "./publication-reader.js";
 
@@ -49,6 +51,7 @@ export {
   type DocumentPublicationResource,
   type DocumentPublicationResourceState,
   type DocumentPublicationResult,
+  type DocumentPublishOptions,
 } from "./publication-contracts.js";
 
 export {
@@ -237,8 +240,13 @@ export const createDocumentPublicationCoordinator = (
       randomBytes === undefined ? generateDocumentId() : generateDocumentId({ randomBytes }));
   const reader = createMetadataGatedDocumentReader({ documentFileStore, metadataStore });
 
-  const publishPromise = async (sourcePath: string, signal?: AbortSignal) => {
+  const publishPromise = async (
+    sourcePath: string,
+    signal?: AbortSignal,
+    options: DocumentPublishOptions = {}
+  ) => {
     signal?.throwIfAborted();
+    const name = options.name === undefined ? undefined : normalizeSnapshotName(options.name);
     // Track handles per call so concurrent publications cannot compensate
     // one another's resources.
     const ownedHandles = new Map<string, OwnedHandleState>();
@@ -730,6 +738,7 @@ export const createDocumentPublicationCoordinator = (
                   createdAt,
                   lastAccessedAt: createdAt,
                   size,
+                  ...(name === undefined ? {} : { name }),
                 });
                 // The file store holds the id-wide target lock here. This is
                 // the visibility fence between a physical hard link and the
@@ -848,6 +857,7 @@ export const createDocumentPublicationCoordinator = (
               createdAt,
               lastAccessedAt: createdAt,
               size,
+              ...(name === undefined ? {} : { name }),
             });
             signal?.throwIfAborted();
             metadataStore.insertDocumentMetadata(candidate);
@@ -920,12 +930,17 @@ export const createDocumentPublicationCoordinator = (
     }
   };
 
-  const publish = (sourcePath: string, signal?: AbortSignal) =>
+  const publish = (
+    sourcePath: string,
+    signal?: AbortSignal,
+    options: DocumentPublishOptions = {}
+  ) =>
     Effect.tryPromise({
       try: (effectSignal) =>
         publishPromise(
           sourcePath,
-          signal === undefined ? effectSignal : AbortSignal.any([effectSignal, signal])
+          signal === undefined ? effectSignal : AbortSignal.any([effectSignal, signal]),
+          options
         ),
       catch: (cause) =>
         cause instanceof DocumentPublicationError ||

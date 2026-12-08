@@ -13,11 +13,25 @@ before running these examples.
 plansplease publish --open ./report.html
 plansplease publish --json ./report.html
 plansplease publish --open ./artifact/
+plansplease publish --name "Quarterly review" ./report.html
 ```
 
 A file must be `.html` or `.htm`. A folder must have root `index.html` and may
 contain up to 512 regular files. The encoded snapshot, including a folder's
 manifest, must fit within 10 MiB. Symlink sources are rejected.
+
+### Snapshot names
+
+Each snapshot stores a readable name. By default it comes from the file name:
+`typescript-v6-vs-v7-comparison.html` becomes "Typescript v6 vs v7 comparison".
+Dashes and underscores become spaces and only the first letter is capitalized.
+A page folder, whose entry is `index.html`, is named after the folder. Pass
+`--name "<name>"` to choose another name. Runs of whitespace collapse to one
+space, and a name must be 1 to 200 characters without control characters.
+Cloud uploads use the same rule for their title, and `--name` applies there too.
+
+Stores created by an earlier version keep working without a reset. Snapshots
+published before names existed have no name and are shown by their ID.
 
 Each publication creates an immutable snapshot. The daemon prefers port 4777
 and selects another available port when necessary. Use the exact printed URL.
@@ -77,8 +91,9 @@ At most eight unused launch codes and eight browser sessions can exist per
 daemon. Wait for code expiry, sign out of another session, or restart the daemon
 if a limit is reached.
 
-Use the shelf to list snapshots, open them on their preview origin, copy links,
-delete a local snapshot by ID, and inspect quota/retention. Publish new snapshots
+Use the shelf to list snapshots by name, open them on their preview origin, copy
+links, delete a local snapshot, and inspect quota/retention. Unnamed snapshots
+show their ID. Publish new snapshots
 with `plansplease publish` from your terminal.
 
 Inventory is paged at 50 rows and does not extend retention. Preview reads can
@@ -147,8 +162,9 @@ cleanup. After updating the installed CLI, restart the daemon
 to load its new operations. Inventory reads at most 100 metadata rows per page, ordered by ID.
 `nextAfter` is omitted on the final page. Pages reflect current metadata, so a
 concurrent publication before the cursor appears on a fresh traversal. Listing
-and usage never extend retention. Each row includes `createdAt`, `lastAccessedAt`,
-`size`, and `expiresAt`. Timestamps use epoch milliseconds and size is in bytes.
+and usage never extend retention. Each row includes `name`, `createdAt`, `lastAccessedAt`,
+`size`, and `expiresAt`. `name` is `null` for snapshots published before names
+existed. Timestamps use epoch milliseconds and size is in bytes.
 Cleanup removes snapshots more than 30 days after last access. A successful
 document read can move expiry later.
 

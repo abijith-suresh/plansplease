@@ -2,7 +2,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { constants } from "node:fs";
 import { chmod, type FileHandle, lstat, mkdir, open, rename, unlink } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
+import { defaultSnapshotName } from "@plansplease/core";
 import { parseCloudBundle } from "@plansplease/core/cloud-bundle";
 import {
   cloudDocumentTitleMaxLength,
@@ -447,7 +448,7 @@ export const uploadCloudDocument = async (
       return await uploadCloudDocument(prepared.sourcePath, {
         ...options,
         bundle: true,
-        title: basename(sourcePath) || "Artifact",
+        title: options.title ?? defaultSnapshotName(resolve(sourcePath), "folder") ?? "Artifact",
       });
     } finally {
       await prepared.cleanup();
@@ -502,7 +503,8 @@ export const uploadCloudDocument = async (
     type: options.bundle ? "application/vnd.plansplease.bundle" : "text/html",
     lastModified: openedStats.mtimeMs,
   });
-  const candidateTitle = (options.title ?? basename(sourcePath).replace(/\.html$/i, ""))
+  // Local snapshots and cloud documents share one naming rule.
+  const candidateTitle = (options.title ?? defaultSnapshotName(resolve(sourcePath), "file") ?? "")
     .trim()
     .slice(0, cloudDocumentTitleMaxLength);
   const title =

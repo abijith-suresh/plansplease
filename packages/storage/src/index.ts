@@ -55,6 +55,7 @@ export {
   type DocumentPublicationResource,
   type DocumentPublicationResourceState,
   type DocumentPublicationResult,
+  type DocumentPublishOptions,
   DocumentPublicationRetryLimitError,
   type MetadataGatedDocumentReader,
   type MetadataGatedDocumentReaderOptions,

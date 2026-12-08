@@ -1,3 +1,4 @@
+import { normalizeSnapshotName } from "@plansplease/core";
 import { Data, Effect } from "effect";
 import { COMMANDS, type Command, formatHelp, type HelpTopic } from "./help.js";
 
@@ -167,3 +168,17 @@ export const parseOptions = (
     operands,
   });
 };
+
+/** Validates --name before any file, daemon, or network work starts. */
+export const parseNameOption = (
+  value: string | undefined
+): Effect.Effect<string | undefined, InvalidOptionValueError> =>
+  Effect.try({
+    try: () => (value === undefined ? undefined : normalizeSnapshotName(value)),
+    catch: (cause) =>
+      invalidOptionValue(
+        "--name",
+        value,
+        `Invalid --name: ${cause instanceof Error ? cause.message : String(cause)}`
+      ),
+  });

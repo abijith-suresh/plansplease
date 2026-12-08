@@ -15,7 +15,15 @@ const row = {
   size: 4,
 };
 test("daemon snapshot clients validate bounded responses before exposing them", () => {
-  assert.deepEqual(inventoryFromPayload({ snapshots: [row] }), { snapshots: [row] });
+  // A daemon that predates names omits the field; clients report null.
+  assert.deepEqual(inventoryFromPayload({ snapshots: [row] }), {
+    snapshots: [{ ...row, name: null }],
+  });
+  const named = { ...row, name: "Typescript v6 vs v7 comparison" };
+  assert.deepEqual(inventoryFromPayload({ snapshots: [named] }), { snapshots: [named] });
+  assert.deepEqual(inventoryFromPayload({ snapshots: [{ ...row, name: null }] }), {
+    snapshots: [{ ...row, name: null }],
+  });
   for (const payload of [
     null,
     {},
@@ -23,6 +31,9 @@ test("daemon snapshot clients validate bounded responses before exposing them", 
     { snapshots: [{ ...row, id: "bad" }] },
     { snapshots: [{ ...row, lastAccessedAt: 0 }] },
     { snapshots: [{ ...row, size: -1 }] },
+    { snapshots: [{ ...row, name: "" }] },
+    { snapshots: [{ ...row, name: " padded " }] },
+    { snapshots: [{ ...row, name: 7 }] },
     { snapshots: [], nextAfter: "bad" },
   ]) {
     assert.throws(() => inventoryFromPayload(payload));
