@@ -16,6 +16,7 @@ export interface DocumentSummary {
   readonly title: string;
   readonly kind: DocumentKind;
   readonly totalSizeBytes: number;
+  readonly mcpBundleSizeBytes: number | null;
   readonly createdAt: Date;
 }
 
@@ -36,6 +37,7 @@ export interface CreateDocumentInput {
   readonly title: string;
   readonly kind: DocumentKind;
   readonly files: readonly DocumentFileInput[];
+  readonly mcpBundleSizeBytes?: number;
 }
 
 export interface DocumentListResult {
@@ -153,6 +155,7 @@ interface DocumentRow {
   readonly title: string;
   readonly kind: DocumentKind;
   readonly total_size_bytes: number;
+  readonly mcp_bundle_size_bytes: number | null;
   readonly created_at: Date;
 }
 
@@ -163,6 +166,7 @@ function toDocumentSummary(row: DocumentRow): DocumentSummary {
     title: row.title,
     kind: row.kind,
     totalSizeBytes: Number(row.total_size_bytes),
+    mcpBundleSizeBytes: row.mcp_bundle_size_bytes,
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
   };
 }
@@ -185,7 +189,7 @@ export async function listDocumentSummaries(
   limit: number | null = null
 ): Promise<readonly DocumentSummary[]> {
   const rows = await sql<DocumentRow[]>`
-    select "id", "user_id", "title", "kind", "total_size_bytes", "created_at"
+    select "id", "user_id", "title", "kind", "total_size_bytes", "mcp_bundle_size_bytes", "created_at"
     from "documents"
     where "user_id" = ${userId}
     order by "created_at" desc, "id" desc
@@ -200,19 +204,63 @@ export async function listDocuments(sql: Sql, userId: string): Promise<DocumentL
   return { documents, usedBytes };
 }
 
+export interface DocumentPageCursor {
+  readonly createdAt: string;
+  readonly id: string;
+}
+
+export async function listDocumentPage(
+  sql: Sql,
+  userId: string,
+  after: DocumentPageCursor | null,
+  limit: number
+) {
+  const rows = await sql<(DocumentRow & { cursor_time: string })[]>`
+    select "id", "user_id", "title", "kind", "total_size_bytes", "mcp_bundle_size_bytes", "created_at",
+      to_char("created_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "cursor_time"
+    from "documents"
+    where "user_id" = ${userId}
+      ${after ? sql`and ("created_at", "id") < (${after.createdAt}::timestamptz, ${after.id})` : sql``}
+    order by "created_at" desc, "id" desc
+    limit ${limit + 1}
+  `;
+  const last = rows[limit - 1];
+  return {
+    documents: rows.slice(0, limit).map(toDocumentSummary),
+    next: rows.length > limit && last ? { createdAt: last.cursor_time, id: last.id } : null,
+  };
+}
+
 export async function getDocument(
   sql: Sql,
   userId: string,
   documentId: string
 ): Promise<DocumentSummary | null> {
   const rows = await sql<DocumentRow[]>`
-    select "id", "user_id", "title", "kind", "total_size_bytes", "created_at"
+    select "id", "user_id", "title", "kind", "total_size_bytes", "mcp_bundle_size_bytes", "created_at"
     from "documents"
     where "id" = ${documentId} and "user_id" = ${userId}
     limit 1
   `;
   const row = rows[0];
   return row ? toDocumentSummary(row) : null;
+}
+
+export async function listDocumentFiles(
+  sql: Sql,
+  userId: string,
+  documentId: string,
+  offset: number,
+  limit: number
+) {
+  return sql<{ path: string; sizeBytes: number }[]>`
+    select df."relative_path" as "path", octet_length(df."bytes") as "sizeBytes"
+    from "document_files" df
+    inner join "documents" d on d."id" = df."document_id"
+    where df."document_id" = ${documentId} and d."user_id" = ${userId}
+    order by df."position", df."relative_path"
+    offset ${offset} limit ${limit}
+  `;
 }
 
 export function getDocumentFile(
@@ -330,20 +378,21 @@ export async function createDocument(
     }
 
     const docRows = await transaction<DocumentRow[]>`
-      insert into "documents" ("id", "user_id", "title", "kind", "total_size_bytes")
-      values (${documentId}, ${input.userId}, ${title}, ${input.kind}, ${totalSizeBytes})
-      returning "id", "user_id", "title", "kind", "total_size_bytes", "created_at"
+      insert into "documents" ("id", "user_id", "title", "kind", "total_size_bytes", "mcp_bundle_size_bytes")
+      values (${documentId}, ${input.userId}, ${title}, ${input.kind}, ${totalSizeBytes}, ${input.mcpBundleSizeBytes ?? null})
+      returning "id", "user_id", "title", "kind", "total_size_bytes", "mcp_bundle_size_bytes", "created_at"
     `;
     const created = docRows[0];
     if (!created) {
       throw new Error("Failed to insert document row.");
     }
 
-    const fileRows = input.files.map((file) => ({
+    const fileRows = input.files.map((file, position) => ({
       document_id: documentId,
       relative_path: file.relativePath,
       content_type: formatContentTypeHeader(mimeTypeForPath(file.relativePath)),
       bytes: Buffer.from(file.bytes),
+      position,
     }));
     await transaction`
       insert into "document_files" ${transaction(
@@ -351,7 +400,8 @@ export async function createDocument(
         "document_id",
         "relative_path",
         "content_type",
-        "bytes"
+        "bytes",
+        "position"
       )}
     `;
 

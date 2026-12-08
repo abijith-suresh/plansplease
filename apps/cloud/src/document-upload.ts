@@ -1,6 +1,10 @@
 import { V1_MAX_BUNDLE_MANIFEST_BYTES } from "@plansplease/core";
 import { BUNDLE_HEADER_BYTES } from "@plansplease/core/bundle-format";
-import { cloudBundleContentType, parseCloudBundle } from "@plansplease/core/cloud-bundle";
+import {
+  cloudBundleContentType,
+  packCloudBundle,
+  parseCloudBundle,
+} from "@plansplease/core/cloud-bundle";
 import { cloudDocumentTitleMinLength } from "@plansplease/core/cloud-policy";
 import type { Sql } from "postgres";
 import {
@@ -24,6 +28,53 @@ export async function checkUploadQuota(sql: Sql, userId: string, bytes: number) 
   if ((await getOwnerUsedBytes(sql, userId)) + bytes > ACCOUNT_QUOTA_BYTES) {
     throw new DocumentQuotaExceededError();
   }
+}
+
+export function prepareMcpHtmlUpload(
+  userId: string,
+  title: string,
+  html: string
+): CreateDocumentInput {
+  return {
+    userId,
+    title,
+    kind: "file",
+    files: [{ relativePath: "index.html", bytes: new TextEncoder().encode(html) }],
+  };
+}
+
+export function prepareMcpBundleUpload(
+  userId: string,
+  title: string,
+  files: readonly { path: string; content: string }[]
+): CreateDocumentInput {
+  // Keep the MCP bundle format's manifest, path and text checks while storing individual files.
+  let bundle: ReturnType<typeof parseCloudBundle>;
+  try {
+    bundle = parseCloudBundle(packCloudBundle(files));
+  } catch (error) {
+    throw new DocumentValidationError(error instanceof Error ? error.message : "Invalid bundle.");
+  }
+  return {
+    ...prepareBundleUpload(userId, title, bundle),
+    mcpBundleSizeBytes: bundle.bytes.length,
+  };
+}
+
+function prepareBundleUpload(
+  userId: string,
+  title: string,
+  { manifest, bytes }: ReturnType<typeof parseCloudBundle>
+): CreateDocumentInput {
+  return {
+    userId,
+    title,
+    kind: "folder",
+    files: manifest.entries.map(({ path, offset, size }) => {
+      const start = manifest.dataOffset + offset;
+      return { relativePath: path, bytes: bytes.subarray(start, start + size) };
+    }),
+  };
 }
 
 export async function readUploadForm(request: Request, length: number): Promise<FormData> {
@@ -159,20 +210,12 @@ export async function readCliUpload(
   if (!isBundle)
     return { userId, title, kind: "file", files: [{ relativePath: "index.html", bytes }] };
 
-  let manifest: ReturnType<typeof parseCloudBundle>["manifest"];
+  let bundle: ReturnType<typeof parseCloudBundle>;
   try {
-    ({ manifest } = parseCloudBundle(bytes));
+    bundle = parseCloudBundle(bytes);
   } catch {
     throw new DocumentValidationError("Invalid HTML/CSS/JS bundle");
   }
 
-  return {
-    userId,
-    title,
-    kind: "folder",
-    files: manifest.entries.map(({ path, offset, size }) => {
-      const start = manifest.dataOffset + offset;
-      return { relativePath: path, bytes: bytes.subarray(start, start + size) };
-    }),
-  };
+  return prepareBundleUpload(userId, title, bundle);
 }

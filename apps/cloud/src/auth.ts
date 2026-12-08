@@ -1,7 +1,13 @@
+import { cimd } from "@better-auth/cimd";
+import { fetchClientMetadataResource } from "@better-auth/cimd/node";
+import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
+import { jwt } from "better-auth/plugins/jwt";
 import { PostgresJSDialect } from "kysely-postgres-js";
 import type { Sql } from "postgres";
 import type { CloudAppConfig } from "./config.ts";
+
+export const MCP_DOCUMENT_SCOPE = "cloud:documents";
 
 export function createCloudAuth(sql: Sql, config: CloudAppConfig) {
   const baseOrigin = new URL(config.betterAuthUrl).origin;
@@ -11,6 +17,20 @@ export function createCloudAuth(sql: Sql, config: CloudAppConfig) {
     baseURL: config.betterAuthUrl,
     secret: config.betterAuthSecret,
     trustedOrigins: [baseOrigin],
+    disabledPaths: ["/token"],
+    plugins: [
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        loginPage: "/sign-in",
+        consentPage: "/mcp/consent",
+        resource: `${baseOrigin}/mcp`,
+        scopes: ["openid", "profile", "email", "offline_access", MCP_DOCUMENT_SCOPE],
+        grantTypes: ["authorization_code", "refresh_token"],
+        allowDynamicClientRegistration: config.mcpAllowLegacyClients ?? false,
+        allowUnauthenticatedClientRegistration: config.mcpAllowLegacyClients ?? false,
+      }),
+      cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
+    ],
     database: {
       // Reuse the existing postgres.js pool via Kysely rather than adding `pg`.
       dialect: new PostgresJSDialect({ postgres: sql }),

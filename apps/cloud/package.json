@@ -16,18 +16,24 @@
     "pretypecheck": "npm run build:test-cli",
     "typecheck": "tsc --noEmit && tsc --project tsconfig.test.json",
     "pretest": "npm run build:test-cli",
-    "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mts\""
+    "test": "node ../../scripts/node-test.mjs --test-concurrency=1 \"test/**/*.test.mts\""
   },
   "dependencies": {
+    "@better-auth/cimd": "1.7.12",
+    "@better-auth/mcp": "1.7.12",
+    "@better-auth/oauth-provider": "1.7.12",
     "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/server": "2.4.0",
     "@plansplease/core": "0.1.0",
     "better-auth": "1.7.12",
     "hono": "4.13.23",
     "kysely": "0.29.6",
     "kysely-postgres-js": "5.1.0",
-    "postgres": "4.2.0"
+    "postgres": "4.2.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "24.19.2",
     "typescript": "6.0.3"
   }
