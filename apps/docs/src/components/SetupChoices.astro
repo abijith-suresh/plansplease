@@ -21,10 +21,26 @@ const choices = [
 ];
 ---
 <nav class="setup-choices" aria-label="Setup guides">
-  {choices.map((choice) => (
+  {choices.map((choice, index) => (
     <a class="setup-choice" href={`${basePath}${choice.path}`}>
+      <span class="setup-choice-meta" aria-hidden="true">
+        <span class="setup-choice-index">{String(index + 1).padStart(2, "0")}</span>
+        <span class="setup-choice-arrow">→</span>
+      </span>
       <div><strong>{choice.title}</strong><p>{choice.description}</p></div>
-      <span aria-hidden="true">→</span>
     </a>
   ))}
 </nav>
+
+<script>
+  // A soft spotlight follows the pointer across each card.
+  if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    for (const card of document.querySelectorAll<HTMLElement>(".setup-choice")) {
+      card.addEventListener("pointermove", (event) => {
+        const { left, top } = card.getBoundingClientRect();
+        card.style.setProperty("--pp-spot-x", `${event.clientX - left}px`);
+        card.style.setProperty("--pp-spot-y", `${event.clientY - top}px`);
+      });
+    }
+  }
+</script>

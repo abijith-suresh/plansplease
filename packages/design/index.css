@@ -20,5 +20,6 @@ body {
     --pp-duration-fast: 0ms;
     --pp-duration-normal: 0ms;
     --pp-duration-slow: 0ms;
+    --pp-duration-emphasis: 0ms;
   }
 }

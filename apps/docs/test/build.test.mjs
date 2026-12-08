@@ -79,6 +79,13 @@ test("production root and prefixed builds contain complete navigation, search, a
       assert.ok(!css.includes("Schibsted Grotesk"), "no legacy docs display font");
       assert.ok(!css.includes("Instrument Sans"), "no legacy docs body font");
       assert.ok(!css.includes("Fragment Mono"), "no legacy docs mono font");
+      assert.ok(css.includes("--pp-ease-spring"), "build includes motion tokens");
+      assert.ok(css.includes("view-transition"), "build enables page transitions");
+      assert.match(
+        css,
+        /prefers-reduced-motion:\s*no-preference/,
+        "page transitions are gated on motion preference"
+      );
       for (const file of files(output).filter((path) => path.endsWith(".html"))) {
         const route = relative(output, file)
           .replace(/\\/g, "/")
@@ -96,7 +103,9 @@ test("production root and prefixed builds contain complete navigation, search, a
           html.includes("StarlightThemeProvider"),
           `theme provider before paint on ${route}`
         );
-        assert.ok(html.includes("<starlight-theme-select"), `theme picker on ${route}`);
+        if (!file.endsWith("404.html"))
+          assert.ok(html.includes("<starlight-theme-select"), `mobile theme picker on ${route}`);
+        assert.ok(html.includes("<pp-theme-switch"), `header theme switch on ${route}`);
         assert.ok(!html.includes("<starlight-toc"), `no permanent contents column on ${route}`);
         if (!file.endsWith("404.html"))
           assert.ok(html.includes(`href="${docsUrl}${route}"`), `canonical ${route}`);

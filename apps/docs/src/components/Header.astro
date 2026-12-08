@@ -2,7 +2,7 @@
 // biome-ignore lint/correctness/noUnusedImports: Astro renders this component below.
 import Search from "@astrojs/starlight/components/Search.astro";
 // biome-ignore lint/correctness/noUnusedImports: Astro renders this component below.
-import ThemeSelect from "@astrojs/starlight/components/ThemeSelect.astro";
+import ThemeSwitch from "./ThemeSwitch.astro";
 import { readPublicUrls } from "../lib/public-urls.ts";
 // biome-ignore lint/correctness/noUnusedVariables: Astro renders this route below.
 const { docsBasePath } = readPublicUrls(import.meta.env);
@@ -13,5 +13,5 @@ const { docsBasePath } = readPublicUrls(import.meta.env);
     <span class="docs-label">Docs</span>
   </a>
   <div class="docs-search"><Search /></div>
-  <div class="docs-theme-select sl-hidden md:sl-flex"><ThemeSelect /></div>
+  <div class="docs-theme-select sl-hidden md:sl-flex"><ThemeSwitch /></div>
 </div>

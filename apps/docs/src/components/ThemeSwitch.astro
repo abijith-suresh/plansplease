@@ -1,0 +1,121 @@
+---
+// biome-ignore lint/correctness/noUnusedImports: Astro renders this component below.
+import { Icon } from "@astrojs/starlight/components";
+
+// biome-ignore lint/correctness/noUnusedVariables: Astro renders these options below.
+const options = [
+  { value: "auto", label: "System", icon: "laptop" },
+  { value: "light", label: "Light", icon: "sun" },
+  { value: "dark", label: "Dark", icon: "moon" },
+] as const;
+---
+<pp-theme-switch class="theme-switch">
+  <fieldset>
+    <legend class="sr-only">Theme</legend>
+    {options.map((option) => (
+      <label class="theme-switch-option" title={option.label}>
+        <input type="radio" name="pp-theme" value={option.value} checked={option.value === "auto"} />
+        <Icon name={option.icon} size="1rem" />
+        <span class="sr-only">{option.label}</span>
+      </label>
+    ))}
+    <span class="theme-switch-thumb" aria-hidden="true"></span>
+  </fieldset>
+</pp-theme-switch>
+
+{/* Inlined so the stored choice is checked before first paint. */}
+<script is:inline>
+  (() => {
+    let theme = "auto";
+    try {
+      theme = localStorage.getItem("starlight-theme") || "auto";
+    } catch {}
+    /** @type {HTMLInputElement | null} */
+    const input = document.querySelector(`pp-theme-switch input[value="${theme}"]`);
+    if (input) input.checked = true;
+  })();
+</script>
+
+<script>
+  type Theme = "auto" | "dark" | "light";
+  type Provider = { updatePickers(theme?: Theme): void };
+
+  const storageKey = "starlight-theme";
+  const parseTheme = (value: unknown): Theme =>
+    value === "dark" || value === "light" ? value : "auto";
+  const resolve = (theme: Theme) =>
+    theme === "auto"
+      ? matchMedia("(prefers-color-scheme: light)").matches
+        ? "light"
+        : "dark"
+      : theme;
+
+  function syncSwitches(theme: Theme) {
+    for (const input of document.querySelectorAll<HTMLInputElement>(
+      "pp-theme-switch input[name=pp-theme]"
+    ))
+      input.checked = input.value === theme;
+  }
+
+  /** Mirrors Starlight's theme picker so both stay interchangeable. */
+  function applyTheme(theme: Theme) {
+    document.documentElement.setAttribute("data-theme", resolve(theme));
+    try {
+      localStorage.setItem(storageKey, theme === "auto" ? "" : theme);
+    } catch {}
+    (window as unknown as { StarlightThemeProvider?: Provider }).StarlightThemeProvider?.updatePickers(
+      theme
+    );
+    syncSwitches(theme);
+  }
+
+  /** Reveals the new theme as a circle growing from the control that changed it. */
+  function switchTheme(theme: Theme, origin: Element) {
+    const root = document.documentElement;
+    const unchanged = root.getAttribute("data-theme") === resolve(theme);
+    if (
+      unchanged ||
+      typeof document.startViewTransition !== "function" ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      applyTheme(theme);
+      return;
+    }
+    const { left, top, width, height } = origin.getBoundingClientRect();
+    const x = left + width / 2;
+    const y = top + height / 2;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    root.style.setProperty("--pp-reveal-x", `${x}px`);
+    root.style.setProperty("--pp-reveal-y", `${y}px`);
+    root.style.setProperty("--pp-reveal-r", `${radius}px`);
+    root.classList.add("pp-theme-switching");
+    document
+      .startViewTransition(() => applyTheme(theme))
+      .finished.finally(() => {
+        root.classList.remove("pp-theme-switching");
+        for (const name of ["--pp-reveal-x", "--pp-reveal-y", "--pp-reveal-r"])
+          root.style.removeProperty(name);
+      });
+  }
+
+  class ThemeSwitch extends HTMLElement {
+    connectedCallback() {
+      this.addEventListener("change", (event) => {
+        const input = event.target;
+        if (!(input instanceof HTMLInputElement)) return;
+        switchTheme(parseTheme(input.value), input.closest("label") ?? this);
+      });
+    }
+  }
+  customElements.define("pp-theme-switch", ThemeSwitch);
+
+  // Keep the switch in step with Starlight's picker in the mobile menu.
+  document.addEventListener("change", (event) => {
+    if (event.target instanceof HTMLSelectElement && event.target.closest("starlight-theme-select"))
+      syncSwitches(parseTheme(event.target.value));
+  });
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+    const checked = document.querySelector<HTMLInputElement>("pp-theme-switch input:checked");
+    if (parseTheme(checked?.value) === "auto") applyTheme("auto");
+  });
+</script>
