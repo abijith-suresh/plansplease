@@ -5,6 +5,7 @@ import ts from "typescript";
 
 const allowedDependencies = new Map([
   ["@plansplease/core", []],
+  ["@plansplease/design", []],
   ["@plansplease/storage", ["@plansplease/core"]],
   ["@plansplease/daemon", ["@plansplease/core", "@plansplease/storage"]],
   ["@plansplease/local", ["@plansplease/core", "@plansplease/storage", "@plansplease/daemon"]],
