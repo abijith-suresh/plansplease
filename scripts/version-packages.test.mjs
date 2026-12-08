@@ -61,47 +61,67 @@ const withRepositoryCopy = (callback) => {
   }
 };
 
-test("version-packages applies a major bump and refreshes the lockfile without lifecycle scripts", () => {
-  withRepositoryCopy((root) => {
-    const packagePath = join(root, "apps", "cli", "package.json");
-    const rootPackagePath = join(root, "package.json");
-    const lifecycleMarker = join(root, "lifecycle-ran");
-    const packageBefore = JSON.parse(readFileSync(packagePath, "utf8"));
-    const rootPackage = JSON.parse(readFileSync(rootPackagePath, "utf8"));
+const expectedMajorVersion = (version) => {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([^+]+))?(?:\+.+)?$/.exec(version);
+  assert.ok(match, `expected semver version, received ${version}`);
+  const major = Number.parseInt(match[1], 10);
+  const minor = Number.parseInt(match[2], 10);
+  const patch = Number.parseInt(match[3], 10);
+  const prerelease = match[4];
+  const nextMajor = prerelease !== undefined && minor === 0 && patch === 0 ? major : major + 1;
+  return `${nextMajor}.0.0`;
+};
 
-    writeFileSync(
-      join(root, "scripts", "lifecycle-marker.mjs"),
-      `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(lifecycleMarker)}, "ran");\n`
-    );
-    rootPackage.scripts.preinstall = "node scripts/lifecycle-marker.mjs";
-    writeFileSync(rootPackagePath, `${JSON.stringify(rootPackage, null, 2)}\n`);
+const runMajorVersionCheck = (root, overrideVersion) => {
+  const packagePath = join(root, "apps", "cli", "package.json");
+  const rootPackagePath = join(root, "package.json");
+  const lifecycleMarker = join(root, "lifecycle-ran");
+  const packageBefore = JSON.parse(readFileSync(packagePath, "utf8"));
+  if (overrideVersion !== undefined) {
+    packageBefore.version = overrideVersion;
+    writeFileSync(packagePath, `${JSON.stringify(packageBefore, null, 2)}\n`);
+  }
+  const rootPackage = JSON.parse(readFileSync(rootPackagePath, "utf8"));
 
-    const result = spawnSync(npm, ["run", "version-packages"], {
-      cwd: root,
-      encoding: "utf8",
-      env: { ...process.env, npm_config_audit: "false", npm_config_fund: "false" },
-    });
+  writeFileSync(
+    join(root, "scripts", "lifecycle-marker.mjs"),
+    `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(lifecycleMarker)}, "ran");\n`
+  );
+  rootPackage.scripts.preinstall = "node scripts/lifecycle-marker.mjs";
+  writeFileSync(rootPackagePath, `${JSON.stringify(rootPackage, null, 2)}\n`);
 
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.equal(existsSync(lifecycleMarker), false, "the preinstall lifecycle must not run");
-
-    const packageAfter = JSON.parse(readFileSync(packagePath, "utf8"));
-    const lockfile = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
-    const lockPackage = lockfile.packages["apps/cli"];
-
-    assert.equal(packageAfter.name, publicPackageName);
-    const nextMajor = Number.parseInt(packageBefore.version, 10) + 1;
-    assert.equal(packageAfter.version, `${nextMajor}.0.0`);
-    assert.equal(lockPackage.name, packageAfter.name);
-    assert.equal(lockPackage.version, packageAfter.version);
-    assert.deepEqual(lockfile.packages[`node_modules/${publicPackageName}`], {
-      resolved: "apps/cli",
-      link: true,
-    });
-    assert.equal(
-      lockfile.packages["node_modules/plansplease"],
-      undefined,
-      "the lockfile must not introduce an unscoped public package"
-    );
+  const result = spawnSync(npm, ["run", "version-packages"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, npm_config_audit: "false", npm_config_fund: "false" },
   });
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(existsSync(lifecycleMarker), false, "the preinstall lifecycle must not run");
+
+  const packageAfter = JSON.parse(readFileSync(packagePath, "utf8"));
+  const lockfile = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+  const lockPackage = lockfile.packages["apps/cli"];
+
+  assert.equal(packageAfter.name, publicPackageName);
+  assert.equal(packageAfter.version, expectedMajorVersion(packageBefore.version));
+  assert.equal(lockPackage.name, packageAfter.name);
+  assert.equal(lockPackage.version, packageAfter.version);
+  assert.deepEqual(lockfile.packages[`node_modules/${publicPackageName}`], {
+    resolved: "apps/cli",
+    link: true,
+  });
+  assert.equal(
+    lockfile.packages["node_modules/plansplease"],
+    undefined,
+    "the lockfile must not introduce an unscoped public package"
+  );
+};
+
+test("version-packages applies a major bump and refreshes the lockfile without lifecycle scripts", () => {
+  withRepositoryCopy((root) => runMajorVersionCheck(root));
+});
+
+test("version-packages graduates a stamped dev prerelease on a major bump", () => {
+  withRepositoryCopy((root) => runMajorVersionCheck(root, "1.0.0-dev.20261208.1"));
 });

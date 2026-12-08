@@ -863,6 +863,7 @@ const openDaemon = async (config: DaemonConfig) => {
   let shutdownForceCloseTimer: NodeJS.Timeout | undefined;
   let shutdownForceTimer: NodeJS.Timeout | undefined;
   let shutdownCompleted = false;
+  const startupGraceController = new AbortController();
   const documentReadAdmission = createDocumentReadAdmission({
     maxActiveReads: DAEMON_MAX_ACTIVE_DOCUMENT_READS,
     maxQueuedReads: DAEMON_MAX_QUEUED_DOCUMENT_READS,
@@ -884,6 +885,7 @@ const openDaemon = async (config: DaemonConfig) => {
     }
     shutdownInitiated = true;
     shutdownDeadline = Date.now() + DAEMON_SHUTDOWN_TIMEOUT_MS;
+    startupGraceController.abort();
     documentReadAdmission.close();
     operationGate.close();
     stopAccepting();
@@ -915,6 +917,17 @@ const openDaemon = async (config: DaemonConfig) => {
     shutdownRequested = true;
     beginShutdown();
   };
+  const onSignal = () => {
+    requestShutdown();
+  };
+  const detachSignals = () => {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+  };
+  // Register shutdown signals before advertising readiness or releasing the
+  // startup lock so an immediate SIGTERM never hits Node's default handler.
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
   try {
     // Sequential finalization is LIFO, closing the file store before SQLite.
     const openedStorageScope = Effect.runSync(Scope.make("sequential"));
@@ -1055,13 +1068,27 @@ const openDaemon = async (config: DaemonConfig) => {
     // Publish the endpoint while startup cleanup is in progress, but keep
     // readiness false. Callers can distinguish a live reconciliation
     // from a dead child instead of waiting on an invisible process.
+    if (shutdownInitiated) {
+      throw new Error("The daemon shutdown began during startup.");
+    }
     await writeProtectedDescriptor(paths, descriptor);
+    if (shutdownInitiated) {
+      throw new Error("The daemon shutdown began during startup.");
+    }
     await runCleanup();
     if (shutdownInitiated) {
       throw new Error("The daemon shutdown began during startup.");
     }
     startupReady = true;
-    await requestReady(descriptor);
+    if (!shutdownInitiated) {
+      try {
+        await requestReady(descriptor);
+      } catch (cause) {
+        if (!shutdownInitiated) {
+          throw cause;
+        }
+      }
+    }
     cleanupTimer = setInterval(() => {
       void runCleanup().catch(() => undefined);
     }, DAEMON_CLEANUP_INTERVAL_MS);
@@ -1069,7 +1096,16 @@ const openDaemon = async (config: DaemonConfig) => {
     // A detached starter must observe readiness before another lifecycle
     // operation can stop this child. If the starter crashes, the bounded
     // fallback releases the lock without stranding future operations.
-    await Promise.race([startupAcknowledgement, wait(DAEMON_STARTUP_GRACE_MS)]);
+    if (!shutdownInitiated) {
+      try {
+        await Promise.race([
+          startupAcknowledgement,
+          wait(DAEMON_STARTUP_GRACE_MS, startupGraceController.signal).catch(() => undefined),
+        ]);
+      } finally {
+        startupGraceController.abort();
+      }
+    }
     await lock.release();
     const runningHttpServer = httpServer;
     const runningDescriptor = descriptor;
@@ -1084,82 +1120,86 @@ const openDaemon = async (config: DaemonConfig) => {
             return closePromise;
           }
           closePromise = (async () => {
-            beginShutdown();
-            resolveShutdown = undefined;
-            if (cleanupTimer !== undefined) {
-              clearInterval(cleanupTimer);
-              cleanupTimer = undefined;
-            }
-
-            const deadline = shutdownDeadline ?? Date.now() + DAEMON_SHUTDOWN_TIMEOUT_MS;
-            const settleBeforeDeadline = async (promise: Promise<unknown>) => {
-              const remaining = deadline - Date.now();
-              if (remaining <= 0) {
-                return false;
+            try {
+              beginShutdown();
+              resolveShutdown = undefined;
+              if (cleanupTimer !== undefined) {
+                clearInterval(cleanupTimer);
+                cleanupTimer = undefined;
               }
-              let timer: NodeJS.Timeout | undefined;
-              try {
-                return await Promise.race([
-                  promise.then(
-                    () => true,
-                    () => false
-                  ),
-                  new Promise<boolean>((resolvePromise) => {
-                    timer = setTimeout(() => resolvePromise(false), remaining);
-                  }),
-                ]);
-              } finally {
-                if (timer !== undefined) {
-                  clearTimeout(timer);
+
+              const deadline = shutdownDeadline ?? Date.now() + DAEMON_SHUTDOWN_TIMEOUT_MS;
+              const settleBeforeDeadline = async (promise: Promise<unknown>) => {
+                const remaining = deadline - Date.now();
+                if (remaining <= 0) {
+                  return false;
                 }
+                let timer: NodeJS.Timeout | undefined;
+                try {
+                  return await Promise.race([
+                    promise.then(
+                      () => true,
+                      () => false
+                    ),
+                    new Promise<boolean>((resolvePromise) => {
+                      timer = setTimeout(() => resolvePromise(false), remaining);
+                    }),
+                  ]);
+                } finally {
+                  if (timer !== undefined) {
+                    clearTimeout(timer);
+                  }
+                }
+              };
+
+              const serverClose = Promise.all([runningHttpServer.close(), managerServer?.close()]);
+              const workSettled = await settleBeforeDeadline(
+                Promise.all([operationGate.waitForIdle(), waitForRequests()])
+              );
+              if (!workSettled) {
+                operationGate.abortActive();
+                abortRequests();
+                // A native or third-party operation that ignores cancellation
+                // may still mutate storage. Killing the process is the only safe
+                // boundary; removing the descriptor would permit a replacement
+                // daemon to run concurrently with that mutation.
+                terminateUncooperativeProcess();
+                return new Promise<void>(() => {});
               }
-            };
+              if (shutdownAbortTimer !== undefined) {
+                clearTimeout(shutdownAbortTimer);
+                shutdownAbortTimer = undefined;
+              }
 
-            const serverClose = Promise.all([runningHttpServer.close(), managerServer?.close()]);
-            const workSettled = await settleBeforeDeadline(
-              Promise.all([operationGate.waitForIdle(), waitForRequests()])
-            );
-            if (!workSettled) {
-              operationGate.abortActive();
-              abortRequests();
-              // A native or third-party operation that ignores cancellation
-              // may still mutate storage. Killing the process is the only safe
-              // boundary; removing the descriptor would permit a replacement
-              // daemon to run concurrently with that mutation.
-              terminateUncooperativeProcess();
-              return new Promise<void>(() => {});
-            }
-            if (shutdownAbortTimer !== undefined) {
-              clearTimeout(shutdownAbortTimer);
-              shutdownAbortTimer = undefined;
-            }
+              const storageSettled = await settleBeforeDeadline(
+                storageScope === undefined
+                  ? Promise.resolve()
+                  : Effect.runPromise(Scope.close(storageScope, Exit.void))
+              );
+              if (!storageSettled) {
+                terminateUncooperativeProcess();
+                return new Promise<void>(() => {});
+              }
 
-            const storageSettled = await settleBeforeDeadline(
-              storageScope === undefined
-                ? Promise.resolve()
-                : Effect.runPromise(Scope.close(storageScope, Exit.void))
-            );
-            if (!storageSettled) {
-              terminateUncooperativeProcess();
-              return new Promise<void>(() => {});
-            }
-
-            const serverSettled = await settleBeforeDeadline(serverClose);
-            if (!serverSettled) {
-              terminateUncooperativeProcess();
-              return new Promise<void>(() => {});
-            }
-            // Descriptor removal is the final lifecycle action. At this point
-            // no request, mutation, storage close, or listener can still run.
-            await removeDescriptorFor(paths, runningDescriptor);
-            shutdownCompleted = true;
-            if (shutdownForceCloseTimer !== undefined) {
-              clearTimeout(shutdownForceCloseTimer);
-              shutdownForceCloseTimer = undefined;
-            }
-            if (shutdownForceTimer !== undefined) {
-              clearTimeout(shutdownForceTimer);
-              shutdownForceTimer = undefined;
+              const serverSettled = await settleBeforeDeadline(serverClose);
+              if (!serverSettled) {
+                terminateUncooperativeProcess();
+                return new Promise<void>(() => {});
+              }
+              // Descriptor removal is the final lifecycle action. At this point
+              // no request, mutation, storage close, or listener can still run.
+              await removeDescriptorFor(paths, runningDescriptor);
+              shutdownCompleted = true;
+              if (shutdownForceCloseTimer !== undefined) {
+                clearTimeout(shutdownForceCloseTimer);
+                shutdownForceCloseTimer = undefined;
+              }
+              if (shutdownForceTimer !== undefined) {
+                clearTimeout(shutdownForceTimer);
+                shutdownForceTimer = undefined;
+              }
+            } finally {
+              detachSignals();
             }
           })();
           return closePromise;
@@ -1170,22 +1210,15 @@ const openDaemon = async (config: DaemonConfig) => {
           return Promise.resolve();
         }
         return new Promise<void>((resolvePromise) => {
-          const onSignal = () => {
-            process.off("SIGINT", onSignal);
-            process.off("SIGTERM", onSignal);
-            resolvePromise();
-          };
-          process.once("SIGINT", onSignal);
-          process.once("SIGTERM", onSignal);
           resolveShutdown = () => {
-            process.off("SIGINT", onSignal);
-            process.off("SIGTERM", onSignal);
             resolvePromise();
           };
         });
       },
     };
   } catch (cause) {
+    detachSignals();
+    startupGraceController.abort();
     if (shutdownAbortTimer !== undefined) {
       clearTimeout(shutdownAbortTimer);
       shutdownAbortTimer = undefined;
