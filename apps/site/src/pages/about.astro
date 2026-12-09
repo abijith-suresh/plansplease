@@ -5,74 +5,62 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 
 <SiteLayout
   title="About | plansplease"
-  description="plansplease gives the useful pages made by coding agents a place to land."
+  description="Why plansplease exists: coding agents write useful pages as HTML, and those pages need a link that lasts."
   activePath="about"
 >
   <section class="page-heading" aria-labelledby="about-title">
     <div>
-      <h1 id="about-title">A place for the useful things agents make.</h1>
+      <h1 id="about-title">Built so the pages your agent writes don't get lost.</h1>
       <p>
-        plansplease solves a simple problem: AI agents like Claude Code create HTML because Markdown
-        is too limited, but viewing and sharing those HTML files has too much friction.
+        Coding agents now write plans, reviews and prototypes as HTML. Those pages usually end up in
+        a temp folder or in chat history. plansplease gives each one a link you can come back to.
       </p>
     </div>
   </section>
 
   <section class="about-content">
     <div class="about-narrative">
-      <h2>The Shift from Markdown to HTML</h2>
+      <h2>Agents outgrew Markdown</h2>
       <p>
-        For years, Markdown was the default format for LLM outputs. But as coding agents like
-        Claude Code take on deeper architectural planning, Markdown breaks down. A 500-line Markdown
-        spec is painful to navigate, lacks visual hierarchy, and cannot represent interactive
-        explorations.
+        A long Markdown spec is hard to find your way around. It can't hold a diagram you can click
+        or a slider you can drag. HTML can, so agents like Claude Code write more of their work as
+        pages.
       </p>
       <p>
-        HTML solves this. An agent can generate interactive architectural specs with SVG diagrams,
-        PR reviews with inline annotations, UI prototypes with live sliders, and throwaway data editors
-        with JSON export buttons.
+        Opening those pages was the annoying part. Double-clicking the file breaks scripts and
+        relative assets. Starting a dev server or deploying a repository takes longer than asking
+        for the page did.
       </p>
-      <p>
-        The friction is how to view them. Opening an HTML file directly from disk triggers browser
-        CORS security blocks and breaks relative assets. Spinning up an ad-hoc HTTP server or
-        deploying a repository takes longer than prompting the tool itself.
-      </p>
-      <p>
-        plansplease eliminates that friction:
-      </p>
+      <p>plansplease is the one command between the file and a link.</p>
     </div>
 
     <div class="values-grid">
       <article class="value-card">
-        <h3>Instant local previews</h3>
-        <p>
-          The CLI daemon runs on your machine with zero configuration. It serves files over loopback,
-          binds a private port, and automatically opens your default browser.
-        </p>
+        <h3>A local link in one command</h3>
+        <p>Run <code>plansplease publish</code> and open the URL it prints. There's no server to start and no config to write.</p>
       </article>
 
       <article class="value-card">
-        <h3>A cloud copy that stays</h3>
+        <h3>A copy on your other devices</h3>
         <p>
-          Save a cloud copy to your workspace alongside the local URL. Revisit your agent's
-          interactive specs and tools long after the chat session has ended. Cloud files have
+          Upload a page to your cloud workspace and open it wherever you sign in. Cloud files have
           public URLs during alpha.
         </p>
       </article>
 
       <article class="value-card">
-        <h3>Pure web standards</h3>
+        <h3>Your pages stay plain HTML</h3>
         <p>
-          No proprietary bundler lock-in. Full support for standard HTML5, SVG diagrams, Canvas,
-          inline Tailwind, and multi-file asset folders.
+          There's no build step and no plansplease-specific format. <code>plansplease get</code>{" "}
+          returns the exact bytes you published.
         </p>
       </article>
 
       <article class="value-card">
-        <h3>Open source foundation</h3>
+        <h3>The code is public</h3>
         <p>
-          The core daemon, CLI, and storage engine are 100% open source on
-          <a href="https://github.com/abijith-suresh/plansplease">GitHub</a>.
+          The CLI, the cloud app and this site live in one{" "}
+          <a href="https://github.com/abijith-suresh/plansplease">GitHub repository</a>.
         </p>
       </article>
     </div>

@@ -6,13 +6,13 @@ import { documentationUrl } from "../lib/docs-url";
 const canonical = documentationUrl("guides/cli");
 ---
 
-<SiteLayout title="CLI | plansplease" description="Install a repository build and preview immutable snapshots on your computer." activePath="cli" canonical={canonical}>
+<SiteLayout title="CLI | plansplease" description="Publish an HTML file or folder from your terminal and get a URL that always shows that version." activePath="cli" canonical={canonical}>
   <section class="page-heading" aria-labelledby="cli-title">
     <div>
-      <h1 id="cli-title">Give a local HTML file a URL.</h1>
-      <p>The command is plansplease. It publishes an HTML file or a folder with index.html and prints a localhost URL. Cloud upload currently accepts standalone HTML.</p>
+      <h1 id="cli-title">Publish an HTML file and get a URL back.</h1>
+      <p><code>plansplease publish</code> gives a file, or a folder with <code>index.html</code>, a link on your computer. <code>plansplease upload</code> puts a copy in your cloud workspace. The guide lists every command.</p>
     </div>
     <a class="page-action" href={canonical}>Read the CLI guide</a>
   </section>
-  <p class="page-note">npm publication is disabled for now. The guide explains how to install a repository build.</p>
+  <p class="page-note">The CLI isn't on npm yet. The <a href={documentationUrl("guides/install-cli")}>install guide</a> builds it from the repository.</p>
 </SiteLayout>

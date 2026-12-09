@@ -22,7 +22,7 @@ const pageUrl = canonical ?? new URL(Astro.url.pathname, Astro.site).href;
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses metadata below.
 const socialImage = new URL(`${assetBase}social-preview.png?v=2`, Astro.site).href;
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses metadata below.
-const socialImageAlt = "plansplease. Keep the pages your agent makes.";
+const socialImageAlt = "plansplease. Links that last for the HTML your coding agent writes.";
 const homeHref = baseUrl === "/" ? "/" : baseUrl.replace(/\/$/, "");
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses this helper in the document template below.
 const pageHref = (path: string) => `${homeHref === "/" ? "" : homeHref}/${path}/`;
@@ -133,7 +133,7 @@ const navItems = [
               <span class="brand-mark" aria-hidden="true"></span>
               <span class="brand-name" translate="no">plansplease</span>
             </a>
-            <p>Local previews and a cloud workspace for the HTML your agent writes.</p>
+            <p>Links that last for the plans, reviews and prototypes your coding agent writes as HTML.</p>
           </div>
 
           <div>
@@ -165,8 +165,7 @@ const navItems = [
         </div>
 
         <div class="site-footer-bottom">
-          <p class="footer-status">Alpha</p>
-          <p>Cloud files have public URLs during alpha. Avoid sensitive uploads.</p>
+          <p>plansplease is in alpha. Cloud files have public URLs during alpha, so don't upload anything sensitive.</p>
         </div>
       </div>
     </footer>

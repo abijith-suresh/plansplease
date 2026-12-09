@@ -1,6 +1,8 @@
 ---
 // biome-ignore lint/correctness/noUnusedImports: Astro uses this page value below.
 import { appSignInUrl } from "../lib/app-url";
+// biome-ignore lint/correctness/noUnusedImports: Astro uses this guide URL below.
+import { documentationUrl } from "../lib/docs-url";
 
 interface Props {
   id: string;
@@ -12,9 +14,6 @@ interface Props {
 
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses these props in the template below.
 const { id, title, lede, note, align = "center" } = Astro.props;
-const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, "");
-// biome-ignore lint/correctness/noUnusedVariables: Astro uses this link in the template below.
-const featuresHref = `${baseUrl}/features/`;
 ---
 
 <section class:list={["cta", { "is-start": align === "start" }]} aria-labelledby={id}>
@@ -22,13 +21,13 @@ const featuresHref = `${baseUrl}/features/`;
     <h2 id={id}>{title}</h2>
     {lede ? <p class="cta-lede">{lede}</p> : null}
     <div class="cta-actions">
-      <a class="btn btn-primary btn-lg" href={appSignInUrl}>
-        Continue with GitHub
+      <a class="btn btn-primary btn-lg" href={documentationUrl("guides/install-cli")}>
+        Install the CLI
         <svg class="btn-arrow" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
         </svg>
       </a>
-      <a class="btn btn-secondary btn-lg" href={featuresHref}>Explore features</a>
+      <a class="btn btn-secondary btn-lg" href={appSignInUrl}>Sign in with GitHub</a>
     </div>
     <p class="cta-note">{note}</p>
   </div>

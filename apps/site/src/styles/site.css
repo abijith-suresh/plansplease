@@ -326,22 +326,6 @@ main :where(p, li, dd) code {
   font-size: 0.875em;
 }
 
-/* Shared eyebrow / kicker */
-
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pp-space-2);
-  margin: 0 0 var(--pp-space-4);
-  color: var(--pp-accent);
-  font-family: var(--pp-font-mono);
-  font-size: var(--pp-font-size-12);
-  font-weight: var(--pp-weight-medium);
-  letter-spacing: 0.08em;
-  line-height: var(--pp-line-height-12);
-  text-transform: uppercase;
-}
-
 /* ---------- Shared page headings (sub-pages) ---------- */
 
 .page-heading {
@@ -525,22 +509,6 @@ main :where(p, li, dd) code {
 
 .site-footer-bottom p {
   margin: 0;
-}
-
-.footer-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pp-space-2);
-  font-family: var(--pp-font-mono);
-  font-size: var(--pp-font-size-12);
-}
-
-.footer-status::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: var(--pp-radius-full);
-  background-color: var(--pp-warning-solid);
 }
 
 /* ---------- Mobile menu ---------- */

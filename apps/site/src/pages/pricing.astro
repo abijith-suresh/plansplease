@@ -5,58 +5,49 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 
 <SiteLayout
   title="Pricing | plansplease"
-  description="Free during alpha. Paid plans are still being planned."
+  description="plansplease is free while it is in alpha. There are no paid plans yet."
   activePath="pricing"
 >
   <header class="page-heading">
     <div>
-      <h1>Pricing</h1>
-      <p>Free during alpha. Paid plans are still being planned.</p>
+      <h1>Free to use while plansplease is in alpha.</h1>
+      <p>The CLI, the cloud workspace and MCP access cost nothing during alpha. There are no paid plans yet.</p>
     </div>
   </header>
 
   <section class="content-section" aria-label="Plans">
     <div class="pricing-grid">
       <article class="pricing-card pricing-card-current">
-        <div class="pricing-header">
-          <span class="pricing-label">Current / Alpha</span>
-          <h2>Free</h2>
-        </div>
+        <h2>Everything that works today is free</h2>
         <div class="pricing-price-box">
           <span class="price-number">$0</span>
           <span class="price-tenure">during alpha</span>
         </div>
-        <p class="pricing-intro">Try plansplease for free while we test the cloud workspace.</p>
+        <p class="pricing-intro">You need a GitHub account to use the cloud workspace. Local previews need no account.</p>
         <ul class="pricing-features">
-          <li>Local HTML and folder previews</li>
-          <li>Cloud copy of single-file HTML pages</li>
-          <li>HTML files up to 8 MiB each</li>
-          <li>Account workspace with GitHub sign-in; public file URLs during alpha</li>
-          <li>Full support for modern CSS, Tailwind CDN, and Canvas</li>
-          <li>Standard community support via GitHub</li>
+          <li>Local links for HTML files and folders with <code>index.html</code></li>
+          <li>Cloud copies you can open on any device after signing in</li>
+          <li>MCP access for agents that support remote MCP servers</li>
+          <li>Help and bug reports through GitHub issues</li>
+          <li>Cloud files have public URLs during alpha</li>
         </ul>
       </article>
 
       <article class="pricing-card">
-        <div class="pricing-header">
-          <span class="pricing-label future">Planned</span>
-          <h2>Paid plans</h2>
-        </div>
+        <h2>Paid plans haven't been decided</h2>
         <div class="pricing-price-box">
-          <span class="price-number">To come</span>
-          <span class="price-tenure">after alpha</span>
+          <span class="price-number">None yet</span>
         </div>
-        <p class="pricing-intro">We'll set pricing and storage limits after learning how people use the service.</p>
-        <ul class="pricing-features">
-          <li>Higher storage limits</li>
-          <li>Private file storage</li>
-        </ul>
+        <p class="pricing-intro">
+          We'll decide whether to charge after we see how people use the cloud workspace. Nothing
+          on this page is a promise of a future plan.
+        </p>
       </article>
     </div>
 
     <p class="page-note">
-      Questions about plans? <a href="/faq/">Check the FAQ</a> or join the
-      discussion on <a href="https://github.com/abijith-suresh/plansplease">GitHub</a>.
+      Questions about pricing? <a href="../faq/">Read the FAQ</a> or ask on{" "}
+      <a href="https://github.com/abijith-suresh/plansplease">GitHub</a>.
     </p>
   </section>
 </SiteLayout>
@@ -81,36 +72,8 @@ import SiteLayout from "../layouts/SiteLayout.astro";
     border-color: var(--pp-border-strong);
   }
 
-  .pricing-header {
-    display: flex;
-    flex-direction: column;
-    gap: var(--pp-space-3);
-    margin-bottom: var(--pp-space-6);
-  }
-
-  .pricing-label {
-    display: inline-flex;
-    align-self: flex-start;
-    padding: var(--pp-space-1) var(--pp-space-3);
-    border-radius: var(--pp-radius);
-    background-color: var(--pp-selected);
-    border: 1px solid var(--pp-border);
-    color: var(--pp-accent);
-    font-size: var(--pp-font-size-12);
-    font-weight: var(--pp-weight-semibold);
-    line-height: var(--pp-line-height-12);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
-  .pricing-label.future {
-    background-color: var(--pp-surface-raised);
-    border-color: var(--pp-border);
-    color: var(--pp-text-muted);
-  }
-
-  .pricing-card h2 {
-    margin: 0;
+  .pricing-grid .pricing-card h2 {
+    margin: 0 0 var(--pp-space-6);
     color: var(--pp-text);
     font-family: var(--pp-font-sans);
     font-size: var(--pp-font-size-24);

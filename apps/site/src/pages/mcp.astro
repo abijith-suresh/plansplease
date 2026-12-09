@@ -6,13 +6,13 @@ import { documentationUrl } from "../lib/docs-url";
 const canonical = documentationUrl("guides/mcp");
 ---
 
-<SiteLayout title="MCP | plansplease" description="Use authenticated MCP tools to save and read your cloud documents." activePath="mcp" canonical={canonical}>
+<SiteLayout title="MCP | plansplease" description="Connect your coding agent to plansplease over MCP so it can save pages to your cloud workspace." activePath="mcp" canonical={canonical}>
   <section class="page-heading" aria-labelledby="mcp-title">
     <div>
-      <h1 id="mcp-title">Connect your agent to plansplease.</h1>
-      <p>Add the app's /mcp endpoint in a compatible remote MCP client, then sign in with GitHub and approve access. The guide explains OAuth, tools, and client compatibility.</p>
+      <h1 id="mcp-title">Let your agent save pages to your workspace.</h1>
+      <p>Add the plansplease MCP server to an agent that supports remote MCP servers. Sign in with GitHub and approve access. The agent can then upload, read, list and delete your cloud pages.</p>
     </div>
     <a class="page-action" href={canonical}>Read the MCP guide</a>
   </section>
-  <p class="page-note">OAuth needs a compatible remote MCP client. Cloud files have public URLs during alpha.</p>
+  <p class="page-note">Your agent needs to support remote MCP servers with browser sign-in. Cloud files have public URLs during alpha.</p>
 </SiteLayout>

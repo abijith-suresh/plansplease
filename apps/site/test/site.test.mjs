@@ -168,10 +168,17 @@ const assertHomepage = (output, expectedBase) => {
   const html = readFileSync(homepage, "utf8");
   assert.ok(html.includes("plansplease"));
   assertCloudStorageCopy(html);
-  assert.ok(html.includes("Get started"));
-  assert.ok(html.includes("Read the docs"));
-  assert.ok(html.includes("Continue with GitHub"));
-  assert.ok(html.includes('href="https://plansplease-docs-staging.up.railway.app/"'));
+  assert.ok(html.includes("Install the CLI"));
+  assert.ok(html.includes("Sign in with GitHub"));
+  assert.ok(
+    html.includes('href="https://plansplease-docs-staging.up.railway.app/guides/install-cli/"'),
+    "the install action links to the install guide"
+  );
+  assert.doesNotMatch(
+    html,
+    /class="[^"]*\b(?:eyebrow|hero-badge|doc-kicker|pricing-label|footer-status)\b/,
+    "headings carry their own meaning without eyebrow labels"
+  );
   assert.ok(html.includes("plansplease publish plan.html"));
   assert.match(
     html,

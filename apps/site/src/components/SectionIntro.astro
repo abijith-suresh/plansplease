@@ -3,15 +3,13 @@ interface Props {
   id: string;
   title: string;
   lede?: string;
-  eyebrow?: string;
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses these props in the template below.
-const { id, title, lede, eyebrow } = Astro.props;
+const { id, title, lede } = Astro.props;
 ---
 
 <div class="section-intro" data-reveal>
-  {eyebrow ? <p class="eyebrow">{eyebrow}</p> : null}
   <h2 id={id}>{title}</h2>
   {lede ? <p class="section-lede">{lede}</p> : null}
 </div>

@@ -18,8 +18,8 @@ const localUrl = "http://localhost:4777/Vq3kX9mN2pL7rT8wYc5bH";
 const cloudUrl = `${appSignInUrl.replace(/\/$/, "")}/d/0d7Kq3xZpL9vR2mNc8TfY/`;
 
 const headline = [
-  { text: "Your agent made a page.", muted: false },
-  { text: "Give it somewhere useful to live.", muted: true },
+  { text: "Turn the HTML your coding agent writes", muted: false },
+  { text: "into links that last.", muted: true },
 ];
 let wordIndex = 0;
 // biome-ignore lint/correctness/noUnusedVariables: Astro maps these lines in the hero below.
@@ -31,38 +31,30 @@ const headlineLines = headline.map((line) => ({
 // biome-ignore lint/correctness/noUnusedVariables: Astro maps these steps below.
 const steps = [
   {
-    title: "Preview the file locally",
-    body: "Any agent can write it. Publish gives it a URL on your machine.",
+    title: "Get a local link right away",
+    body: "Publish prints a URL for this computer. Edit the file later and that URL still shows the version you published.",
     command: "plansplease publish ./auth-migration-spec.html",
   },
   {
-    title: "Upload a cloud copy",
-    body: "Sign in and upload when you want to open it from another device. Direct cloud file URLs are public during alpha.",
+    title: "Open it on your other devices",
+    body: "Upload a copy to your cloud workspace, then sign in with GitHub on your phone or laptop to open it. Cloud files have public URLs during alpha, so keep secrets out.",
     command: "plansplease upload ./auth-migration-spec.html",
   },
   {
-    title: "Keep it working",
-    body: "Reopen saved pages from another device, or delete them when you are done.",
+    title: "Find it again by name",
+    body: "Pages are named after their file. The local manager and the cloud workspace list them so you can open one, copy its link or delete it.",
   },
 ];
 ---
 
 <SiteLayout
-  title="plansplease | Keep the pages your agent makes"
-  description="Agents write specs, prototypes, and tools as HTML. plansplease gives each file a local URL or a cloud copy."
+  title="plansplease | Links that last for your coding agent's HTML pages"
+  description="plansplease turns the plans, specs, reviews and prototypes your coding agent writes as HTML into links that always show the version you published."
 >
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-backdrop" aria-hidden="true"></div>
 
     <div class="hero-copy">
-      <a class="hero-badge" href={documentationUrl("guides/mcp")}>
-        <span class="hero-badge-tag">Alpha</span>
-        <span>Works with the CLI and MCP</span>
-        <svg class="hero-badge-arrow" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
-        </svg>
-      </a>
-
       <h1 id="hero-title">
         {
           headlineLines.map((line) => (
@@ -78,20 +70,22 @@ const steps = [
       </h1>
 
       <p class="hero-lede">
-        Specs, dashboards, code reviews, tiny tools — your agent writes them as HTML. plansplease
-        turns every file into a URL: instant on your machine, with a cloud copy you can open from
-        your phone. Cloud files have public direct URLs during alpha.
+        Claude Code, Codex and Cursor write plans, specs, code reviews and prototypes as HTML.
+        plansplease gives each page a URL that always shows the version you published, on your
+        computer or in your cloud workspace.
       </p>
 
       <div class="hero-actions">
-        <a class="btn btn-primary btn-lg" href={documentationUrl("getting-started")}>
-          Get started
+        <a class="btn btn-primary btn-lg" href={documentationUrl("guides/install-cli")}>
+          Install the CLI
           <svg class="btn-arrow" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
           </svg>
         </a>
-        <a class="btn btn-secondary btn-lg" href={documentationUrl()}>Read the docs</a>
+        <a class="btn btn-secondary btn-lg" href={appSignInUrl}>Sign in with GitHub</a>
       </div>
+
+      <p class="hero-note">Free during alpha. The CLI isn't on npm yet, so the guide builds it from source.</p>
     </div>
 
     <figure class="hero-stage">
@@ -114,7 +108,7 @@ const steps = [
           <p class="t-line t-out t-step-3">
             <span class="t-url">{localUrl}</span>
           </p>
-          <p class="t-line t-comment t-step-4"># keep a copy you can open anywhere</p>
+          <p class="t-line t-comment t-step-4"># keep a copy for your other devices</p>
           <p class="t-line t-cmd t-step-5">
             <span class="t-prompt" aria-hidden="true">$</span>
             <span class="t-type">plansplease upload plan.html</span>
@@ -137,7 +131,6 @@ const steps = [
           </span>
         </div>
         <div class="browser-page">
-          <p class="doc-kicker">Plan</p>
           <p class="doc-title">Auth migration</p>
           <div class="doc-tabs"><span class="is-active">Overview</span><span>Rollout</span><span>Risks</span></div>
           <svg class="doc-diagram" viewBox="0 0 280 72" fill="none">
@@ -162,9 +155,8 @@ const steps = [
   <section class="how" aria-labelledby="how-title">
     <SectionIntro
       id="how-title"
-      eyebrow="How it works"
-      title="Two commands, two homes"
-      lede="Use plansplease publish for a local preview. After signing in, run plansplease upload when you want a cloud copy in your workspace."
+      title="One command gives the page a link"
+      lede="Your agent writes the file. You or the agent run plansplease, and the page has a URL you can come back to."
     />
 
     <ol class="steps">
@@ -198,9 +190,8 @@ const steps = [
   <section class="makes" aria-labelledby="makes-title">
     <SectionIntro
       id="makes-title"
-      eyebrow="What it holds"
-      title="Built for what agents actually output"
-      lede="Not landing pages for your side project — the working documents an agent produces while doing real work with you."
+      title="Keep the pages your agent writes while you work"
+      lede="These are the files that used to sit in /tmp or scroll away in a chat. Publish a single HTML file, or a folder with index.html and its assets."
     />
 
     <div class="makes-grid">
@@ -218,7 +209,7 @@ const steps = [
           </svg>
         </div>
         <h3>Specs &amp; plans</h3>
-        <p>Diagrams, tabs, and trade-off tables instead of a 300-line Markdown file nobody opens.</p>
+        <p>Diagrams, tabs and trade-off tables are easier to follow than a 300-line Markdown file. Keep the link open while you build.</p>
       </article>
 
       <article class="make" data-reveal style="--reveal-order: 1">
@@ -232,7 +223,7 @@ const steps = [
           <span class="review-note"><span class="review-tag">nit</span><b></b></span>
         </div>
         <h3>Code reviews</h3>
-        <p>PR diffs with margin notes and severity tags, readable by the whole team.</p>
+        <p>Diffs with margin notes and severity tags. Work through the findings from a page that won't change while you fix them.</p>
       </article>
 
       <article class="make" data-reveal style="--reveal-order: 2">
@@ -245,7 +236,7 @@ const steps = [
           </div>
         </div>
         <h3>Prototypes</h3>
-        <p>Working sliders, toggles, and states — feel the interaction before the feature exists.</p>
+        <p>Working sliders, toggles and states. Try the interaction before anyone builds the feature.</p>
       </article>
 
       <article class="make" data-reveal style="--reveal-order: 3">
@@ -258,7 +249,7 @@ const steps = [
           </span>
         </div>
         <h3>Small tools</h3>
-        <p>Throwaway editors for tickets, configs, prompts. Export the result back to the agent.</p>
+        <p>One-off editors for tickets or config files. Export the result and hand it back to your agent.</p>
       </article>
     </div>
   </section>
@@ -266,20 +257,21 @@ const steps = [
   <section class="why" aria-labelledby="why-title">
     <div class="why-inner" data-reveal>
       <h2 id="why-title">
-        A page worth keeping should <span class="why-mark">outlive the conversation.</span>
+        The link still works <span class="why-mark">after the chat is gone.</span>
       </h2>
       <p>
-        HTML keeps diagrams and interactions in a file you can open in a browser.
-        Save it through the CLI or let your agent use MCP.
+        Agents write HTML because a page can hold diagrams and working controls. Without a link,
+        that page gets lost in a temp folder. Publish it from the CLI, or let your agent upload it
+        through MCP, and you can open it again next week.
       </p>
     </div>
   </section>
 
   <CtaSection
     id="cta-title"
-    title="Stop losing good work in chat scrollback."
-    lede="Sign in, publish your next agent-made page, and see how long it lasts."
-    note="Free during alpha · CLI and MCP · Cloud files have public URLs"
+    title="Give your agent's next page a link that lasts."
+    lede="Install the CLI and publish the next page your agent writes. Sign in with GitHub when you want it on your other devices too."
+    note="Free during alpha. Cloud files have public URLs, so keep secrets out."
   />
 </SiteLayout>
 
@@ -332,53 +324,6 @@ const steps = [
     text-align: center;
   }
 
-  .hero-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--pp-space-2);
-    min-height: 36px;
-    margin-bottom: var(--pp-space-6);
-    padding: 4px var(--pp-space-3) 4px 4px;
-    border: 1px solid var(--pp-border);
-    border-radius: var(--pp-radius-full);
-    background-color: color-mix(in oklab, var(--pp-surface) 85%, transparent);
-    color: var(--pp-text-muted);
-    font-size: var(--pp-font-size-13);
-    font-weight: var(--pp-weight-medium);
-    text-decoration: none;
-    box-shadow: var(--site-card-shadow);
-    animation: hero-rise 800ms var(--site-ease-out) both;
-    transition:
-      border-color var(--pp-duration-fast) var(--pp-ease-standard),
-      color var(--pp-duration-fast) var(--pp-ease-standard);
-  }
-
-  .hero-badge:hover {
-    border-color: var(--pp-border-strong);
-    color: var(--pp-text);
-  }
-
-  .hero-badge-tag {
-    padding: 3px var(--pp-space-2);
-    border-radius: var(--pp-radius-full);
-    background-color: var(--pp-selected);
-    color: var(--pp-accent);
-    font-family: var(--pp-font-mono);
-    font-size: var(--pp-font-size-12);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .hero-badge-arrow {
-    width: 14px;
-    height: 14px;
-    transition: transform var(--pp-duration-normal) var(--site-ease-out);
-  }
-
-  .hero-badge:hover .hero-badge-arrow {
-    transform: translateX(2px);
-  }
-
   .hero h1 {
     max-width: 18ch;
     margin: 0 0 var(--pp-space-6);
@@ -420,6 +365,16 @@ const steps = [
     justify-content: center;
     gap: var(--pp-space-3);
     animation: hero-rise 900ms var(--site-ease-out) 740ms both;
+  }
+
+  .hero-note {
+    max-width: 40rem;
+    margin: var(--pp-space-5) 0 0;
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-14);
+    line-height: var(--pp-line-height-14);
+    text-wrap: pretty;
+    animation: hero-rise 900ms var(--site-ease-out) 820ms both;
   }
 
   /* ---------- Stage: terminal + browser ---------- */
@@ -588,15 +543,6 @@ const steps = [
   .browser-page {
     padding: var(--pp-space-6);
     padding-left: max(var(--pp-space-6), calc(42rem + 27rem - 100cqw + var(--pp-space-6)));
-  }
-
-  .doc-kicker {
-    margin: 0 0 2px;
-    color: var(--pp-accent);
-    font-family: var(--pp-font-mono);
-    font-size: 10px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
   }
 
   .doc-title {
