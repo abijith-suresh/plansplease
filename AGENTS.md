@@ -14,7 +14,8 @@ Non-goals: a production cloud domain, publishing to npm before the owner enables
 
 ## Non-negotiables
 
-- Branch from `main`, open one PR and leave the merge to the owner. Never push to `main`.
+- Branch from `main` and open one PR. Never push to `main`.
+- Once the required checks pass and the PR has been reviewed, an agent merges it, unless it carries `owner-review` or the owner says to wait. An `owner-review` PR merges after the owner approves.
 - Use Conventional Commits for commits and PR titles. PRs are squash-merged.
 - A PR that changes releasable CLI code carries a changeset. [CONTRIBUTING.md](CONTRIBUTING.md#releases) lists which changes count.
 - Releases happen only through CI. Never run `npm publish`, bump a version or edit a changelog by hand.
