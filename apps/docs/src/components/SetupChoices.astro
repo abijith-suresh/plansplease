@@ -21,13 +21,10 @@ const choices = [
 ];
 ---
 <nav class="setup-choices" aria-label="Setup guides">
-  {choices.map((choice, index) => (
+  {choices.map((choice) => (
     <a class="setup-choice" href={`${basePath}${choice.path}`}>
-      <span class="setup-choice-meta" aria-hidden="true">
-        <span class="setup-choice-index">{String(index + 1).padStart(2, "0")}</span>
-        <span class="setup-choice-arrow">→</span>
-      </span>
       <div><strong>{choice.title}</strong><p>{choice.description}</p></div>
+      <span class="setup-choice-arrow" aria-hidden="true">→</span>
     </a>
   ))}
 </nav>

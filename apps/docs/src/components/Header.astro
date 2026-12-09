@@ -9,8 +9,11 @@ const { docsBasePath } = readPublicUrls(import.meta.env);
 ---
 <div class="docs-header">
   <a class="docs-brand" href={docsBasePath} aria-label="plansplease documentation home">
+    <svg class="docs-mark" aria-hidden="true" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="14" />
+      <path d="M14.904 54V10H33.513Q41.304 10 45.2 13.239Q49.096 16.478 49.096 22.772Q49.096 28.975 45.047 32.26Q40.999 35.544 32.779 35.544H22.818V54ZM22.818 29.311H33.146Q37.057 29.311 39.104 27.585Q41.151 25.858 41.151 22.833Q41.151 20.053 39.257 18.143Q37.363 16.233 33.054 16.233H22.818Z" />
+    </svg>
     <span class="docs-wordmark" translate="no"><span>plans</span><span>please</span></span>
-    <span class="docs-label">Docs</span>
   </a>
   <div class="docs-search"><Search /></div>
   <div class="docs-theme-select sl-hidden md:sl-flex"><ThemeSwitch /></div>
