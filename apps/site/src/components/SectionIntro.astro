@@ -9,32 +9,33 @@ interface Props {
 const { id, title, lede } = Astro.props;
 ---
 
-<div class="section-intro">
+<div class="section-intro" data-reveal>
   <h2 id={id}>{title}</h2>
-  {lede ? <p>{lede}</p> : null}
+  {lede ? <p class="section-lede">{lede}</p> : null}
 </div>
 
 <style>
   .section-intro {
-    max-width: 42rem;
-    margin-bottom: 3.5rem;
+    max-width: 46rem;
+    margin-bottom: var(--pp-space-12);
   }
 
   .section-intro h2 {
-    margin: 0 0 1rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: clamp(1.8rem, 3.2vw, 2.5rem);
-    font-weight: 640;
-    letter-spacing: -0.034em;
-    line-height: 1.12;
+    margin: 0 0 var(--pp-space-4);
+    color: var(--pp-text);
+    font-size: clamp(1.75rem, 3.6vw, 2.5rem);
+    font-weight: var(--pp-weight-semibold);
+    letter-spacing: -0.035em;
+    line-height: 1.1;
     text-wrap: balance;
   }
 
-  .section-intro p {
+  .section-lede {
+    max-width: 40rem;
     margin: 0;
-    color: var(--night-muted);
-    font-size: 1.05rem;
-    line-height: 1.62;
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-18);
+    line-height: 1.6;
+    text-wrap: pretty;
   }
 </style>

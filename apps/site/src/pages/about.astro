@@ -5,74 +5,62 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 
 <SiteLayout
   title="About | plansplease"
-  description="plansplease gives the useful pages made by coding agents a place to land."
+  description="Why plansplease exists: coding agents write useful pages as HTML, and those pages need a link that lasts."
   activePath="about"
 >
   <section class="page-heading" aria-labelledby="about-title">
     <div>
-      <h1 id="about-title">A place for the useful things agents make.</h1>
+      <h1 id="about-title">Built so the pages your agent writes don't get lost.</h1>
       <p>
-        plansplease solves a simple problem: AI agents like Claude Code create HTML because Markdown
-        is too limited, but viewing and sharing those HTML files has too much friction.
+        Coding agents now write plans, reviews and prototypes as HTML. Those pages usually end up in
+        a temp folder or in chat history. plansplease gives each one a link you can come back to.
       </p>
     </div>
   </section>
 
   <section class="about-content">
     <div class="about-narrative">
-      <h2>The Shift from Markdown to HTML</h2>
+      <h2>Agents outgrew Markdown</h2>
       <p>
-        For years, Markdown was the default format for LLM outputs. But as coding agents like
-        Claude Code take on deeper architectural planning, Markdown breaks down. A 500-line Markdown
-        spec is painful to navigate, lacks visual hierarchy, and cannot represent interactive
-        explorations.
+        A long Markdown spec is hard to find your way around. It can't hold a diagram you can click
+        or a slider you can drag. HTML can, so agents like Claude Code write more of their work as
+        pages.
       </p>
       <p>
-        HTML solves this. An agent can generate interactive architectural specs with SVG diagrams,
-        PR reviews with inline annotations, UI prototypes with live sliders, and throwaway data editors
-        with JSON export buttons.
+        Opening those pages was the annoying part. Double-clicking the file breaks scripts and
+        relative assets. Starting a dev server or deploying a repository takes longer than asking
+        for the page did.
       </p>
-      <p>
-        The friction is how to view them. Opening an HTML file directly from disk triggers browser
-        CORS security blocks and breaks relative assets. Spinning up an ad-hoc HTTP server or
-        deploying a repository takes longer than prompting the tool itself.
-      </p>
-      <p>
-        plansplease eliminates that friction:
-      </p>
+      <p>plansplease is the one command between the file and a link.</p>
     </div>
 
     <div class="values-grid">
       <article class="value-card">
-        <h3>Instant local previews</h3>
-        <p>
-          The CLI daemon runs on your machine with zero configuration. It serves files over loopback,
-          binds a private port, and automatically opens your default browser.
-        </p>
+        <h3>A local link in one command</h3>
+        <p>Run <code>plansplease publish</code> and open the URL it prints. There's no server to start and no config to write.</p>
       </article>
 
       <article class="value-card">
-        <h3>A cloud copy that stays</h3>
+        <h3>A copy on your other devices</h3>
         <p>
-          Save a cloud copy to your workspace alongside the local URL. Revisit your agent's
-          interactive specs and tools long after the chat session has ended. Cloud files have
+          Upload a page to your cloud workspace and open it wherever you sign in. Cloud files have
           public URLs during alpha.
         </p>
       </article>
 
       <article class="value-card">
-        <h3>Pure web standards</h3>
+        <h3>Your pages stay plain HTML</h3>
         <p>
-          No proprietary bundler lock-in. Full support for standard HTML5, SVG diagrams, Canvas,
-          inline Tailwind, and multi-file asset folders.
+          There's no build step and no plansplease-specific format. <code>plansplease get</code>{" "}
+          returns the exact bytes you published.
         </p>
       </article>
 
       <article class="value-card">
-        <h3>Open source foundation</h3>
+        <h3>The code is public</h3>
         <p>
-          The core daemon, CLI, and storage engine are 100% open source on
-          <a href="https://github.com/abijith-suresh/plansplease">GitHub</a>.
+          The CLI, the cloud app and this site live in one{" "}
+          <a href="https://github.com/abijith-suresh/plansplease">GitHub repository</a>.
         </p>
       </article>
     </div>
@@ -81,63 +69,67 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 
 <style>
   .about-content {
-    padding: 3.5rem 0 5rem;
+    padding: var(--pp-space-16) 0 var(--pp-space-20);
   }
 
   .about-narrative {
     max-width: 44rem;
-    margin-bottom: 3.5rem;
+    margin-bottom: var(--pp-space-12);
   }
 
   .about-narrative h2 {
-    margin: 0 0 1.25rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: 1.5rem;
-    font-weight: 650;
-    letter-spacing: -0.022em;
+    margin: 0 0 var(--pp-space-5);
+    color: var(--pp-text);
+    font-family: var(--pp-font-sans);
+    font-size: var(--pp-font-size-24);
+    font-weight: var(--pp-weight-semibold);
+    letter-spacing: -0.02em;
+    line-height: var(--pp-line-height-24);
   }
 
   .about-narrative p {
-    margin: 0 0 1.25rem;
-    color: var(--night-muted);
-    font-size: 1.02rem;
-    line-height: 1.65;
+    margin: 0 0 var(--pp-space-5);
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-16);
+    line-height: var(--pp-line-height-16);
   }
-
 
   .values-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.75rem;
+    gap: var(--pp-space-6);
   }
 
   .value-card {
-    padding: 2rem;
-    border: 1px solid var(--night-border);
-    border-radius: var(--radius-lg);
-    background: var(--night-card);
+    padding: var(--pp-space-8);
+    border: 1px solid var(--pp-border);
+    border-radius: var(--pp-radius);
+    background-color: var(--pp-surface);
   }
 
   .value-card h3 {
-    margin: 0 0 0.75rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: 1.15rem;
-    font-weight: 600;
+    margin: 0 0 var(--pp-space-3);
+    color: var(--pp-text);
+    font-family: var(--pp-font-sans);
+    font-size: var(--pp-font-size-18);
+    font-weight: var(--pp-weight-semibold);
+    line-height: var(--pp-line-height-18);
   }
 
   .value-card p {
     margin: 0;
-    color: var(--night-muted);
-    font-size: 0.95rem;
-    line-height: 1.6;
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-16);
+    line-height: var(--pp-line-height-16);
   }
-
 
   @media (max-width: 800px) {
     .values-grid {
       grid-template-columns: 1fr;
+    }
+
+    .value-card {
+      padding: var(--pp-space-6);
     }
   }
 </style>

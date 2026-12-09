@@ -1,147 +1,124 @@
 ---
+// biome-ignore lint/correctness/noUnusedImports: Astro uses this component below.
+import CtaSection from "../components/CtaSection.astro";
 // biome-ignore lint/correctness/noUnusedImports: Astro uses this layout component below.
 import SiteLayout from "../layouts/SiteLayout.astro";
-// biome-ignore lint/correctness/noUnusedImports: Astro uses this page value below.
-import { appSignInUrl } from "../lib/app-url";
+// biome-ignore lint/correctness/noUnusedImports: Astro uses this guide URL below.
+import { documentationUrl } from "../lib/docs-url";
 ---
 
 <SiteLayout
   title="Features | plansplease"
-  description="Use the plansplease CLI for local HTML previews, or keep a cloud copy in your workspace."
+  description="Publish the HTML your coding agent writes to a local link that never changes, or upload a copy you can open from any device."
   activePath="features"
 >
   <section class="page-heading" aria-labelledby="features-title">
     <div>
-      <h1 id="features-title">A short path from agent output to a page.</h1>
+      <h1 id="features-title">Keep every page your agent writes, and find it again.</h1>
       <p>
-        Use the local CLI when you are actively prompting and iterating. Save a standalone HTML
-        file to your cloud workspace when you want to reopen it later.
+        Publish from the CLI or let your agent do it. Each page gets a link that shows the exact
+        version you published.
       </p>
     </div>
-    <a class="page-action" href={appSignInUrl}>Sign in with GitHub</a>
+    <a class="page-action" href={documentationUrl("guides/install-cli")}>Install the CLI</a>
   </section>
 
-  <!-- Core Pillars Grid -->
-  <section class="content-section" aria-labelledby="features-list-title">
-    <h2 id="features-list-title">Use the smallest path that fits.</h2>
-
+  <section class="content-section" aria-label="Features">
     <div class="features-grid">
       <article class="feature-card">
         <div class="feature-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <h2>Links that don't change under you</h2>
+        <p>Publishing freezes the page as it is. Edit the file and publish again for a new URL. The old link keeps showing what you first published.</p>
+      </article>
+
+      <article class="feature-card">
+        <div class="feature-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
             <line x1="8" y1="21" x2="16" y2="21"></line>
             <line x1="12" y1="17" x2="12" y2="21"></line>
           </svg>
         </div>
-        <h3>Preview locally</h3>
-        <p>
-          The CLI serves an HTML file through a loopback URL on your machine. No deployment or
-          bundler setup is needed to open the interactive page your agent just made.
-        </p>
-        <div class="feature-tags">
-          <span>Automatic port selection</span>
-          <span>Instant browser open</span>
-          <span>Offline capable</span>
-        </div>
+        <h2>A local preview as soon as you publish</h2>
+        <p><code>plansplease publish plan.html</code> prints a URL straight away. Add <code>--open</code> to open it in your browser. Publish a folder with <code>index.html</code> and its CSS, scripts and images load too.</p>
       </article>
 
       <article class="feature-card">
         <div class="feature-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="7" y="2" width="10" height="20" rx="2" ry="2"></rect>
+            <line x1="11" y1="18" x2="13" y2="18"></line>
           </svg>
         </div>
-        <h3>Keep one in the cloud</h3>
-        <p>
-          Sign in and upload standalone HTML files to your cloud workspace. Reopen your tools,
-          calculators, and dashboards from your browser whenever you need them.
-        </p>
-        <div class="feature-tags">
-          <span>GitHub authentication</span>
-          <span>Saved document links</span>
-          <span>Documents view</span>
-        </div>
+        <h2>Open it from your phone</h2>
+        <p><code>plansplease upload</code> puts a copy in your cloud workspace. Sign in with GitHub on another device and the page is there.</p>
       </article>
 
       <article class="feature-card">
         <div class="feature-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 17 10 11 4 5"></polyline>
+            <line x1="12" y1="19" x2="20" y2="19"></line>
           </svg>
         </div>
-        <h3>Know who can read the file</h3>
-        <p>
-          The app lists only your account's documents, but UploadThing files have public
-          direct URLs during alpha. Anyone with a file URL can fetch it. Avoid sensitive uploads.
-        </p>
-        <div class="feature-tags">
-          <span>Owner document list</span>
-          <span>Public alpha storage</span>
-        </div>
+        <h2>Your agent can publish for you</h2>
+        <p>Claude Code, Codex and Cursor can run the CLI and hand you the URL. Agents that support remote MCP servers can upload, read and list your cloud pages once you approve access.</p>
       </article>
 
       <article class="feature-card">
         <div class="feature-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-            <polyline points="14 2 14 8 20 8"></polyline>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
         </div>
-        <h3>Start with one file</h3>
-        <p>
-          Upload a standalone HTML file first. No project scaffold, package.json, or build pipeline
-          is required before an interactive page earns the right to exist.
-        </p>
-        <div class="feature-tags">
-          <span>Pure Web Standards</span>
-          <span>No bundlers</span>
-          <span>Instant iteration</span>
+        <h2>Find any page again by name</h2>
+        <p>Pages take their name from the file, or from <code>--name</code>. The local manager and the cloud workspace list them, so you can open one, copy its link or delete it.</p>
+      </article>
+
+      <article class="feature-card">
+        <div class="feature-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"></path>
+            <path d="M9 21v-7h6v7"></path>
+          </svg>
         </div>
+        <h2>Local pages stay on your computer</h2>
+        <p><code>publish</code> serves pages to this machine only. Nothing leaves it until you run <code>upload</code>. Cloud files have public URLs during alpha, so don't upload anything sensitive.</p>
       </article>
     </div>
 
     <p class="page-note">
-      Explore the full <a href="../cli/">CLI command reference</a> or learn more about our data
-      principles on the <a href="../privacy/">privacy page</a>.
+      See every command in the <a href="../cli/">CLI guide</a>, or check who can open what on the{" "}
+      <a href="../privacy/">privacy page</a>.
     </p>
   </section>
 
-  <!-- Grounding Section -->
-  <section class="content-section feature-reason" aria-labelledby="reason-title">
-    <div class="feature-reason-box">
-      <h2 id="reason-title">The chat is not a home for the page.</h2>
-      <p>
-        AI agents like Claude Code are remarkably skilled at generating rich HTML artifacts:
-        architectural specs with diagrams, PR reviews, throwaway data triage tools, and interactive
-        prototypes. These artifacts represent working software.
-      </p>
-      <p>
-        plansplease decouples the software artifact from the conversation thread. You get a clean,
-        distraction-free runtime to inspect the code, interact with the UI, and reopen useful pages later.
-      </p>
-    </div>
-  </section>
+  <CtaSection
+    id="features-cta-title"
+    title="Give your agent's next page a link that lasts."
+    lede="Install the CLI and publish the next page your agent writes. Sign in with GitHub when you want it on your other devices too."
+    note="Free during alpha. Cloud files have public URLs, so keep secrets out."
+  />
 </SiteLayout>
 
 <style>
   .features-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.75rem;
+    gap: var(--pp-space-6);
   }
 
   .feature-card {
-    padding: 2.25rem;
-    border: 1px solid var(--night-border);
-    border-radius: var(--radius-lg);
-    background: var(--night-card);
-    transition: all 160ms ease;
-  }
-
-  .feature-card:hover {
-    border-color: var(--night-border-hover);
+    padding: var(--pp-space-8);
+    border: 1px solid var(--pp-border);
+    border-radius: var(--pp-radius);
+    background-color: var(--pp-surface);
   }
 
   .feature-icon {
@@ -150,81 +127,37 @@ import { appSignInUrl } from "../lib/app-url";
     justify-content: center;
     width: 44px;
     height: 44px;
-    margin-bottom: 1.25rem;
-    border-radius: 8px;
-    background: var(--night-soft);
-    border: 1px solid var(--night-border);
-    color: var(--mint);
+    margin-bottom: var(--pp-space-5);
+    border-radius: var(--pp-radius);
+    background-color: var(--pp-selected);
+    border: 1px solid var(--pp-border);
+    color: var(--pp-accent);
   }
 
-  .feature-card h3 {
-    margin: 0 0 0.85rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: 1.3rem;
-    font-weight: 600;
+  .features-grid .feature-card h2 {
+    margin: 0 0 var(--pp-space-3);
+    color: var(--pp-text);
+    font-family: var(--pp-font-sans);
+    font-size: var(--pp-font-size-24);
+    font-weight: var(--pp-weight-semibold);
     letter-spacing: -0.02em;
+    line-height: var(--pp-line-height-24);
   }
 
   .feature-card p {
-    margin: 0 0 1.5rem;
-    color: var(--night-muted);
-    font-size: 0.95rem;
-    line-height: 1.6;
-  }
-
-  .feature-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .feature-tags span {
-    padding: 0.25rem 0.6rem;
-    border-radius: 6px;
-    background: var(--night-soft);
-    border: 1px solid var(--night-border);
-    color: var(--night-muted);
-    font-size: 0.78rem;
-    font-weight: 500;
-  }
-
-
-  .feature-reason {
-    padding-top: 1rem;
-  }
-
-  .feature-reason-box {
-    padding: 2.75rem;
-    border: 1px solid var(--night-border);
-    border-radius: var(--radius-lg);
-    background: var(--night-card);
-  }
-
-  .feature-reason-box h2 {
-    margin: 0 0 1.25rem;
-    color: var(--text-white);
-    font-family: var(--display);
-    font-size: 1.6rem;
-    font-weight: 600;
-    letter-spacing: -0.025em;
-  }
-
-  .feature-reason-box p {
-    max-width: 44rem;
-    margin: 0 0 1.25rem;
-    color: var(--night-muted);
-    font-size: 1.02rem;
-    line-height: 1.65;
-  }
-
-  .feature-reason-box p:last-child {
-    margin-bottom: 0;
+    margin: 0;
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-16);
+    line-height: var(--pp-line-height-16);
   }
 
   @media (max-width: 800px) {
     .features-grid {
       grid-template-columns: 1fr;
+    }
+
+    .feature-card {
+      padding: var(--pp-space-6);
     }
   }
 </style>

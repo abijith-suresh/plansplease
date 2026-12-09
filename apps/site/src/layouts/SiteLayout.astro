@@ -1,5 +1,6 @@
 ---
-import "../styles/global.css";
+import "@plansplease/design/index.css";
+import "../styles/site.css";
 // biome-ignore lint/correctness/noUnusedImports: Astro uses the layout helper below.
 import { appSignInUrl } from "../lib/app-url";
 
@@ -21,7 +22,7 @@ const pageUrl = canonical ?? new URL(Astro.url.pathname, Astro.site).href;
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses metadata below.
 const socialImage = new URL(`${assetBase}social-preview.png?v=2`, Astro.site).href;
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses metadata below.
-const socialImageAlt = "plansplease. Keep the pages your agent makes.";
+const socialImageAlt = "plansplease. Links that last for the HTML your coding agent writes.";
 const homeHref = baseUrl === "/" ? "/" : baseUrl.replace(/\/$/, "");
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses this helper in the document template below.
 const pageHref = (path: string) => `${homeHref === "/" ? "" : homeHref}/${path}/`;
@@ -42,9 +43,8 @@ const navItems = [
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#0c0c0e" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <meta name="theme-color" content="#f5f8fa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a1219" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href={`${assetBase}favicon.ico?v=2`} sizes="16x16 32x32 48x48" />
     <link rel="icon" href={`${assetBase}favicon.svg?v=2`} type="image/svg+xml" sizes="any" />
     <link rel="apple-touch-icon" href={`${assetBase}apple-touch-icon.png?v=2`} sizes="180x180" />
@@ -72,7 +72,8 @@ const navItems = [
     <header class="site-header">
       <div class="site-shell site-header-row">
         <a class="brand" href={homeHref} aria-label="plansplease home">
-          <span class="brand-name"><span class="brand-plans">plans</span><span class="brand-please">please</span></span>
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-name" translate="no">plansplease</span>
         </a>
 
         <nav class="site-nav" aria-label="Main navigation">
@@ -87,7 +88,7 @@ const navItems = [
               </a>
             ))
           }
-          <a class="site-nav-cta" href={appSignInUrl}>Sign in</a>
+          <a class="btn btn-secondary site-nav-cta" href={appSignInUrl}>Sign in</a>
         </nav>
 
         <details class="mobile-menu">
@@ -112,7 +113,7 @@ const navItems = [
               href={pageHref("about")}
               aria-current={activePath === "about" ? "page" : undefined}
             >About</a>
-            <a class="mobile-menu-cta" href={appSignInUrl}>Sign in with GitHub</a>
+            <a class="btn btn-primary mobile-menu-cta" href={appSignInUrl}>Sign in with GitHub</a>
           </nav>
         </details>
       </div>
@@ -129,9 +130,10 @@ const navItems = [
         <div class="site-footer-main">
           <div class="footer-brand">
             <a class="brand" href={homeHref} aria-label="plansplease home">
-              <span class="brand-name"><span class="brand-plans">plans</span><span class="brand-please">please</span></span>
+              <span class="brand-mark" aria-hidden="true"></span>
+              <span class="brand-name" translate="no">plansplease</span>
             </a>
-            <p>Local previews and a cloud workspace for the HTML your agent writes.</p>
+            <p>Links that last for the plans, reviews and prototypes your coding agent writes as HTML.</p>
           </div>
 
           <div>
@@ -163,10 +165,34 @@ const navItems = [
         </div>
 
         <div class="site-footer-bottom">
-          <p>plansplease</p>
-          <p>Cloud files have public URLs during alpha. Avoid sensitive uploads.</p>
+          <p>plansplease is in alpha. Cloud files have public URLs during alpha, so don't upload anything sensitive.</p>
         </div>
       </div>
     </footer>
+
+    <script is:inline>
+      (() => {
+        const root = document.documentElement;
+        const targets = document.querySelectorAll("[data-reveal]");
+        if (
+          targets.length === 0 ||
+          !("IntersectionObserver" in window) ||
+          !window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+        )
+          return;
+        root.classList.add("can-reveal");
+        const observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              entry.target.classList.add("is-visible");
+              observer.unobserve(entry.target);
+            }
+          },
+          { rootMargin: "0px 0px -8% 0px", threshold: 0.12 }
+        );
+        for (const target of targets) observer.observe(target);
+      })();
+    </script>
   </body>
 </html>
