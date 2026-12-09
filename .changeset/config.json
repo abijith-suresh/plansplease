@@ -11,5 +11,16 @@
     "version": false,
     "tag": false
   },
-  "ignore": []
+  "ignore": [],
+  "changedFilePatterns": [
+    "**",
+    "!**/README.md",
+    "!**/AGENTS.md",
+    "!CHANGELOG.md",
+    "!test/**",
+    "!dist/**",
+    "!tsconfig.test.json",
+    "!tsconfig.typecheck.json",
+    "!scripts/*-benchmark.mjs"
+  ]
 }

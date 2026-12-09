@@ -62,7 +62,9 @@ Every PR runs one required check, `gate`. It passes when every job picked by the
 
 ## Releases
 
-Changes to releasable code in `apps/cli` or the packages it bundles need a changeset. Run `npm run changeset`, select `@abijith-suresh/plansplease` and choose patch, minor or major. Write the summary for users. Changes that only touch Markdown, the site, the docs or the cloud service don't need one.
+Changes to shipped files in `apps/cli` or the packages it bundles need a changeset. Run `npm run changeset`, select `@abijith-suresh/plansplease` and choose patch, minor or major. Write the summary for users. `changedFilePatterns` in `.changeset/config.json` decides which files count: tests, test tsconfigs, READMEs, `AGENTS.md`, the changelog and `dist/` don't. The site, the docs and the cloud service never need one, and neither do Dependabot PRs. If a change to a counted file ships nothing, run `npx changeset --empty`.
+
+The `changeset` CI job runs the shared check from `abijith-suresh/workflows`. It reads its rules from the PR's base branch.
 
 `.github/workflows/publish.yml` handles both release channels:
 

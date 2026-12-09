@@ -48,7 +48,7 @@ Non-goals: a production cloud domain, publishing to npm before the owner enables
 | Runtime behavior | Code and tests |
 | Commands and dependencies | `package.json` files |
 | How to work here | `CONTRIBUTING.md` |
-| Release policy | `CONTRIBUTING.md`, `scripts/changeset-presence.mjs`, `.github/workflows/publish.yml` |
+| Release policy | `CONTRIBUTING.md`, `.changeset/config.json`, `.github/workflows/publish.yml` |
 | User documentation | `apps/docs` |
 
 Code and tests win over this file.

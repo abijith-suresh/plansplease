@@ -29,7 +29,6 @@
     "lint": "biome lint .",
     "pack:check": "node scripts/check-lock.mjs npm pack --dry-run --workspace @abijith-suresh/plansplease",
     "publish:release": "changeset publish",
-    "changeset:check": "node scripts/changeset-presence.mjs",
     "test": "node scripts/check-lock.mjs node scripts/verify.mjs test",
     "typecheck": "node scripts/verify.mjs typecheck",
     "verify": "node scripts/check-lock.mjs node scripts/verify.mjs verify",
@@ -44,7 +43,6 @@
     "@astrojs/compiler": "2.13.1",
     "@biomejs/biome": "2.5.15",
     "@changesets/cli": "2.31.1",
-    "@changesets/parse": "0.4.3",
     "playwright": "1.64.1",
     "sharp": "0.35.5",
     "typescript": "6.0.3"
