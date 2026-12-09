@@ -166,7 +166,7 @@ try {
   assert.equal(await page.getByRole("heading", { name: "Import HTML" }).count(), 0);
   assert.equal(await page.getByText("Local manager").count(), 0);
   assert.ok(await page.getByRole("link", { name: "plansplease", exact: true }).isVisible());
-  await page.getByRole("heading", { name: "No snapshots yet.", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "No snapshots yet", exact: true }).waitFor();
   await page.getByText("plansplease publish ./report.html", { exact: true }).waitFor();
   assert.equal(
     (
@@ -184,9 +184,53 @@ try {
   );
   const published = execute("publish", source);
   const extra = execute("publish", extraSource);
+  const named = execute("publish", "--name", "Zeta review", extraSource);
+  assert.equal(published.name, "Hostile");
+  assert.equal(extra.name, "Extra");
+  assert.equal(named.name, "Zeta review");
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByRole("link", { name: "Hostile", exact: true }).waitFor();
   await page.getByText(published.id, { exact: true }).waitFor();
-  await page.getByText(extra.id, { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Zeta review", exact: true }).waitFor();
+  const rowNames = () =>
+    page
+      .locator("tbody .snapshot-link")
+      .evaluateAll((links) => links.map((link) => link.textContent));
+  const sortState = (column) =>
+    page.getByRole("columnheader", { name: column }).getAttribute("aria-sort");
+  // Newest first by default; the sort survives a refresh within the session.
+  assert.equal(await sortState("Created"), "descending");
+  assert.equal(await sortState("Name"), "none");
+  assert.deepEqual(await rowNames(), ["Zeta review", "Extra", "Hostile"]);
+  await page.getByRole("button", { name: "Name", exact: true }).click();
+  assert.equal(await sortState("Name"), "ascending");
+  assert.equal(await sortState("Created"), "none");
+  assert.deepEqual(await rowNames(), ["Extra", "Hostile", "Zeta review"]);
+  await page.getByRole("button", { name: "Name", exact: true }).click();
+  assert.equal(await sortState("Name"), "descending");
+  assert.deepEqual(await rowNames(), ["Zeta review", "Hostile", "Extra"]);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector("[aria-busy='true']"));
+  assert.equal(await sortState("Name"), "descending");
+  await page.getByRole("button", { name: "Created", exact: true }).click();
+  assert.equal(await sortState("Created"), "descending");
+  await page.getByRole("button", { name: "Created", exact: true }).click();
+  assert.equal(await sortState("Created"), "ascending");
+  assert.deepEqual(await rowNames(), ["Hostile", "Extra", "Zeta review"]);
+  // Rows are keyboard reachable: arrows move between rows and C copies the focused row's link.
+  await page.getByRole("link", { name: "Hostile", exact: true }).focus();
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Extra");
+  await page.keyboard.press("c");
+  await page.getByRole("status").filter({ hasText: "Link to “Extra” copied." }).waitFor();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    `http://127.0.0.1:${port}/${extra.id}`
+  );
+  await page.getByRole("button", { name: "Delete Zeta review", exact: true }).click();
+  await page.getByRole("dialog").getByText("Zeta review", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Keep snapshot", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
   if (process.env.PLANSPLEASE_TASTE_INSPECTOR) {
     const inspectorLaunch = execute("ui");
     const inspection = spawnSync(
@@ -231,13 +275,13 @@ try {
   const snapshotRow = execute("list").snapshots.find((row) => row.id === published.id);
   assert.ok(snapshotRow);
   assert.equal(snapshotRow.expiresAt, snapshotRow.lastAccessedAt + 30 * 86400000);
-  await page.getByRole("button", { name: `Copy link ${published.id}`, exact: true }).click();
+  await page.getByRole("button", { name: "Copy link to Hostile", exact: true }).click();
   assert.equal(
     await page.evaluate(() => navigator.clipboard.readText()),
     `http://127.0.0.1:${port}/${published.id}`
   );
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("link", { name: `Open ${published.id}`, exact: true }).click();
+  await page.getByRole("link", { name: "Hostile", exact: true }).click();
   const popup = await popupPromise;
   await popup.locator('body[data-manager-access="blocked"]').waitFor();
   assert.equal(new URL(popup.url()).port, String(port));
@@ -289,7 +333,7 @@ try {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.screenshot({ path: join(artifacts, "inventory-desktop-scrolled.png") });
   }
-  await page.getByRole("button", { name: `Delete ${extra.id}`, exact: true }).click();
+  await page.getByRole("button", { name: "Delete Extra", exact: true }).click();
   await page.getByRole("dialog").waitFor();
   if (artifacts) {
     await page.screenshot({ path: join(artifacts, "delete-dialog.png") });
@@ -299,17 +343,18 @@ try {
   }
   await page.getByRole("button", { name: "Delete local snapshot", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Local snapshot deleted" }).waitFor();
-  assert.equal(execute("usage").documentCount, 1);
+  await page.getByRole("link", { name: "Extra", exact: true }).waitFor({ state: "detached" });
+  assert.equal(execute("usage").documentCount, 2);
   const second = await context.newPage();
   await second.goto(launch.url);
   await second.getByRole("alert").filter({ hasText: "one-use launch link" }).waitFor();
   if (artifacts)
     await second.screenshot({ path: join(artifacts, "session-error.png"), fullPage: true });
   await second.goto(execute("ui").url);
-  await second.getByText(published.id, { exact: true }).waitFor();
+  await second.getByRole("link", { name: "Hostile", exact: true }).waitFor();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await second.getByRole("button", { name: "Refresh", exact: true }).click();
-  await second.getByText(published.id, { exact: true }).waitFor();
+  await second.getByRole("link", { name: "Hostile", exact: true }).waitFor();
   assert.equal(await second.getByRole("alert").count(), 0);
   await second.close();
   await page.getByRole("status").filter({ hasText: "Signed out" }).waitFor();
@@ -329,9 +374,9 @@ try {
   );
   await page.goto(execute("ui").url);
   await page.getByRole("button", { name: "Stop daemon & previews", exact: true }).waitFor();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Stop daemon & previews", exact: true }).click();
-  await page.getByRole("heading", { name: "Manager and previews stopped.", exact: true }).waitFor();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop daemon", exact: true }).click();
+  await page.getByRole("heading", { name: "Manager and previews stopped", exact: true }).waitFor();
   assert.deepEqual(execute("status"), { state: "stopped" });
   await assert.rejects(fetch(launch.origin, { signal: AbortSignal.timeout(1000) }));
   await assert.rejects(
@@ -340,7 +385,7 @@ try {
   assert.deepEqual(failures, []);
   await context.close();
   process.stdout.write(
-    "Installed manager browser smoke passed: session isolation, list/open/copy/delete, hostile preview boundary, mobile layout, logout, and both-listener shutdown.\n"
+    "Installed manager browser smoke passed: session isolation, names, sorting, keyboard rows, list/open/copy/delete toasts, hostile preview boundary, mobile layout, logout, and both-listener shutdown.\n"
   );
 } finally {
   await browser?.close();

@@ -68,11 +68,16 @@
   --pp-radius-full: 9999px;
   --pp-shadow-sm: 0 1px 2px rgb(14 26 36 / 9%);
   --pp-shadow-md: 0 6px 16px rgb(14 26 36 / 14%);
+  --pp-overlay: rgb(14 26 36 / 36%);
 
   --pp-duration-fast: 120ms;
   --pp-duration-normal: 180ms;
   --pp-duration-slow: 260ms;
   --pp-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  /* Fast start, long settle: entrances that feel sprung without overshoot. */
+  --pp-ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Accelerates away for exits, so leaving never lingers. */
+  --pp-ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -106,6 +111,7 @@
 
     --pp-shadow-sm: 0 1px 2px rgb(0 0 0 / 35%);
     --pp-shadow-md: 0 6px 16px rgb(0 0 0 / 45%);
+    --pp-overlay: rgb(0 0 0 / 56%);
   }
 }
 
@@ -139,4 +145,5 @@
 
   --pp-shadow-sm: 0 1px 2px rgb(0 0 0 / 35%);
   --pp-shadow-md: 0 6px 16px rgb(0 0 0 / 45%);
+  --pp-overlay: rgb(0 0 0 / 56%);
 }

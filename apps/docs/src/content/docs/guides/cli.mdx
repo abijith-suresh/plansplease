@@ -91,12 +91,18 @@ At most eight unused launch codes and eight browser sessions can exist per
 daemon. Wait for code expiry, sign out of another session, or restart the daemon
 if a limit is reached.
 
-Use the shelf to list snapshots by name, open them on their preview origin, copy
-links, delete a local snapshot, and inspect quota/retention. Unnamed snapshots
-show their ID. Publish new snapshots
-with `plansplease publish` from your terminal.
+The manager has a sidebar with the Snapshots view, storage use, and the
+session actions (**Sign out**, **Stop daemon & previews**). On a phone the
+sidebar becomes a top bar with a menu. Snapshots appear in a table of name,
+size and created date, newest first. Select the **Name** or **Created** header
+to sort, and select it again to reverse the order. The sort lasts for the
+browser session. Open a snapshot from its name, copy its link, or delete it
+after confirmation; a toast confirms each copy and deletion. Unnamed snapshots
+show their ID. From a focused row, the arrow keys move between rows, <kbd>C</kbd>
+copies the link and <kbd>Delete</kbd> asks to delete. Publish new snapshots with
+`plansplease publish` from your terminal.
 
-Inventory is paged at 50 rows and does not extend retention. Preview reads can
+The manager reads the inventory in pages of 100 rows, up to 5,000 snapshots, and does not extend retention. Preview reads can
 extend the fixed 30-day last-access period. The 1 GiB quota counts the plain sum
 of stored snapshot sizes; it is not a physical disk-usage
 measurement. Active readers may prevent deletion. Partial results
