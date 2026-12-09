@@ -50,6 +50,7 @@ test("retains the exact 30-day boundary and deletes only older lastAccessed rows
     await publishPhysical({ documentFileStore, metadataStore, directory }, id("b"), "boundary");
     metadataStore.recordDocumentAccess(id("b"), DAY + 1);
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => DAY * 31 + 1,
@@ -61,12 +62,33 @@ test("retains the exact 30-day boundary and deletes only older lastAccessed rows
     assert.notEqual(metadataStore.getDocumentMetadata(id("b")), undefined);
   }));
 
+test("keeps every snapshot when expiry is off, and a pass can choose its own expiry", () =>
+  withEnvironment(async ({ documentFileStore, metadataStore, directory }) => {
+    await publishPhysical({ documentFileStore, metadataStore, directory }, id("a"), "old");
+    const cleanup = createDocumentCleanupCoordinator({
+      documentFileStore,
+      metadataStore,
+      now: () => DAY * 3650,
+    });
+
+    const kept = await runEffect(cleanup.clean());
+    assert.equal(kept.cutoff, null);
+    assert.equal(kept.removedDocuments, 0);
+    assert.notEqual(metadataStore.getDocumentMetadata(id("a")), undefined);
+
+    const expired = await runEffect(cleanup.clean(undefined, { retentionDays: 7 }));
+    assert.equal(expired.cutoff, DAY * 3643);
+    assert.equal(expired.removedDocuments, 1);
+    assert.equal(metadataStore.getDocumentMetadata(id("a")), undefined);
+  }));
+
 test("keeps an expiry candidate whose access is refreshed during cleanup", () =>
   withEnvironment(async ({ documentFileStore, metadataStore, directory }) => {
     const documentId = id("v");
     const now = DAY * 31 + 1;
     await publishPhysical({ documentFileStore, metadataStore, directory }, documentId, "refreshed");
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => now,
@@ -88,6 +110,7 @@ test("does not remove an active read and removes it after the stream closes", as
     const reader = createMetadataGatedDocumentReader({ documentFileStore, metadataStore });
     const stream = await runEffect(reader.readPublishedDocument(documentId));
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => DAY * 31 + 1,
@@ -112,6 +135,7 @@ test("a read lease remains active after full transfer until its post-transfer wo
     assert.equal((await lease.stream.toArray()).toString(), "leased");
 
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => DAY * 31 + 1,
@@ -142,6 +166,7 @@ test("cross-store active reads remain protected by a filesystem reference", asyn
         });
         const stream = await runEffect(reader.readPublishedDocument(documentId));
         const cleanup = createDocumentCleanupCoordinator({
+          retentionDays: 30,
           documentFileStore: secondStore,
           metadataStore,
           now: () => DAY * 31 + 1,
@@ -174,6 +199,7 @@ test("cleanup reports physical bytes rather than trusting metadata sizes", () =>
       })
     );
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => DAY * 31 + 1,
@@ -215,6 +241,7 @@ test("startup reconciliation removes orphan files, missing rows, mismatches, and
       await utimes(join(stagingDir, stagedHandle), stagedTime, stagedTime);
 
       const cleanup = createDocumentCleanupCoordinator({
+        retentionDays: 30,
         documentFileStore,
         metadataStore,
         now: () => DAY,
@@ -296,7 +323,11 @@ test("retains a fresh uncommitted target for an in-flight publisher window", () 
   withEnvironment(async ({ documentFileStore, metadataStore, documentsDir }) => {
     const documentId = id("h");
     await writeFile(join(documentsDir, `${documentId}.html`), "fresh target");
-    const cleanup = createDocumentCleanupCoordinator({ documentFileStore, metadataStore });
+    const cleanup = createDocumentCleanupCoordinator({
+      documentFileStore,
+      metadataStore,
+      retentionDays: 30,
+    });
 
     const result = await runEffect(cleanup.clean());
     assert.equal(result.removedDocumentFiles, 0);
@@ -315,7 +346,11 @@ test("cleanup cannot delete a hard-linked target while publication commits metad
     await writeFile(source, "publication fence");
     const targetReady = Promise.withResolvers<void>();
     const allowCommit = Promise.withResolvers<void>();
-    const cleanup = createDocumentCleanupCoordinator({ documentFileStore, metadataStore });
+    const cleanup = createDocumentCleanupCoordinator({
+      documentFileStore,
+      metadataStore,
+      retentionDays: 30,
+    });
     const publication = createDocumentPublicationCoordinator({
       documentFileStore,
       metadataStore,
@@ -354,6 +389,7 @@ test("faults are reported without deleting a candidate", () =>
     const documentId = id("g");
     await publishPhysical({ documentFileStore, metadataStore, directory }, documentId, "fault");
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => DAY * 31 + 1,
@@ -379,6 +415,7 @@ test("a clean after cancellation starts a fresh pass", () =>
     await publishPhysical({ documentFileStore, metadataStore, directory }, secondId, contents);
     const controller = new AbortController();
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => DAY * 31 + 1,
@@ -404,6 +441,7 @@ test("does not delete an ABA-replaced metadata row", () =>
     await publishPhysical({ documentFileStore, metadataStore, directory }, documentId, "aba");
     let replaced = false;
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => DAY * 31 + 1,
@@ -437,6 +475,7 @@ test("leaves rows inserted during cleanup for the next pass", () =>
     await publishPhysical({ documentFileStore, metadataStore, directory }, originalId, "old");
     let inserted = false;
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => DAY * 31 + 1,

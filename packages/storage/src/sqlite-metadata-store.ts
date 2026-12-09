@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { isSnapshotName, V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
+import { isSnapshotName } from "@plansplease/core";
 import { Effect } from "effect";
 import { inTransaction, readInteger, readText, rowValue } from "./sqlite-primitives.js";
 import {
@@ -11,6 +11,7 @@ import {
   STORAGE_SCHEMA_ERROR_PREFIX,
 } from "./sqlite-schema.js";
 import {
+  type DocumentInsertOptions,
   type DocumentMetadata,
   type DocumentMetadataMatch,
   type DocumentMetadataPage,
@@ -184,8 +185,15 @@ const createStore = (database: DatabaseSync): MetadataStore => {
     }
   };
 
-  const insertDocumentMetadata = (metadata: DocumentMetadata) => {
+  const insertDocumentMetadata = (
+    metadata: DocumentMetadata,
+    options: DocumentInsertOptions = {}
+  ) => {
     ensureOpen();
+    const quotaBytes =
+      options.quotaBytes === undefined
+        ? undefined
+        : validateNonNegativeInteger(options.quotaBytes, "quotaBytes");
     const normalized = {
       ...validateMetadata(metadata),
       // Names are display data; only new rows are validated against the policy.
@@ -193,7 +201,7 @@ const createStore = (database: DatabaseSync): MetadataStore => {
     };
     inTransaction(database, () => {
       // Check an existing id first so a normal uniqueness error keeps its
-      // precedence over quota admission. BEGIN IMMEDIATE makes the usage
+      // precedence over the optional size cap. BEGIN IMMEDIATE makes the usage
       // observation and both metadata writes one serialized decision across
       // cooperating storage instances and processes.
       const existing = database
@@ -223,12 +231,12 @@ const createStore = (database: DatabaseSync): MetadataStore => {
         "size"
       );
       const requestedBytes = normalized.size;
-      if (currentBytes + requestedBytes > V1_STORAGE_QUOTA_BYTES) {
+      if (quotaBytes !== undefined && currentBytes + requestedBytes > quotaBytes) {
         throw new StorageQuotaExceededError({
           currentBytes,
           requestedBytes,
-          quotaBytes: V1_STORAGE_QUOTA_BYTES,
-          message: `Local storage quota exceeded. ${formatBytes(currentBytes)} of ${formatBytes(V1_STORAGE_QUOTA_BYTES)} is used. This snapshot needs ${formatBytes(requestedBytes)}. Run plansplease delete <id> to free space.`,
+          quotaBytes,
+          message: `Local storage cap reached. ${formatBytes(currentBytes)} of ${formatBytes(quotaBytes)} is used. This snapshot needs ${formatBytes(requestedBytes)}. Run plansplease delete <id> to free space, or raise the cap with plansplease config set storage-cap <size>.`,
         });
       }
 

@@ -1,6 +1,10 @@
-import { V1_STORAGE_QUOTA_BYTES, validateDocumentId } from "@plansplease/core";
+import {
+  DAY_MILLISECONDS,
+  DEFAULT_STORAGE_SETTINGS,
+  type StorageSettings,
+  validateDocumentId,
+} from "@plansplease/core";
 import { Data, Effect } from "effect";
-import { V1_RETENTION_MILLISECONDS } from "./cleanup.js";
 import { DocumentFileDeleteError, type DocumentFileStore } from "./document-files.js";
 import type {
   DocumentMetadata,
@@ -10,12 +14,14 @@ import type {
 
 export type SnapshotListOptions = Readonly<{ limit?: number; after?: string }>;
 export type SnapshotRetention = Readonly<{
-  expiresAt: number;
+  /** When cleanup may remove the snapshot, or null when expiry is off. */
+  expiresAt: number | null;
 }>;
 export const snapshotRetention = (
-  row: Pick<DocumentMetadata, "lastAccessedAt">
+  row: Pick<DocumentMetadata, "lastAccessedAt">,
+  expiryDays: number | null
 ): SnapshotRetention => ({
-  expiresAt: row.lastAccessedAt + V1_RETENTION_MILLISECONDS,
+  expiresAt: expiryDays === null ? null : row.lastAccessedAt + expiryDays * DAY_MILLISECONDS,
 });
 export type SnapshotInventoryRow = Readonly<
   Omit<DocumentMetadata, "name"> &
@@ -28,11 +34,7 @@ export type SnapshotInventory = Readonly<{
   snapshots: readonly SnapshotInventoryRow[];
   nextAfter?: string;
 }>;
-export type SnapshotUsage = DocumentStorageUsage &
-  Readonly<{
-    quotaBytes: number;
-    retentionMilliseconds: number;
-  }>;
+export type SnapshotUsage = DocumentStorageUsage & StorageSettings;
 export type SnapshotDeleteResult = Readonly<{
   id: string;
   status: "deleted" | "not_found" | "stale" | "retained" | "partial";
@@ -71,7 +73,7 @@ export const createSnapshotManagement = ({
   metadataStore: MetadataStore;
   documentFileStore: DocumentFileStore;
 }) => {
-  const list = (options: SnapshotListOptions = {}) =>
+  const list = (options: SnapshotListOptions = {}, expiryDays: number | null = null) =>
     Effect.try({
       try: (): SnapshotInventory => {
         const { limit, after } = validateSnapshotListOptions(options);
@@ -84,19 +86,19 @@ export const createSnapshotManagement = ({
             createdAt,
             lastAccessedAt,
             size,
-            ...snapshotRetention({ lastAccessedAt }),
+            ...snapshotRetention({ lastAccessedAt }, expiryDays),
           })),
           ...(page.hasMore && last !== undefined ? { nextAfter: last.id } : {}),
         };
       },
       catch: failure,
     });
-  const usage = () =>
+  const usage = (settings: StorageSettings = DEFAULT_STORAGE_SETTINGS) =>
     Effect.try({
       try: (): SnapshotUsage => ({
         ...metadataStore.getDocumentStorageUsage(),
-        quotaBytes: V1_STORAGE_QUOTA_BYTES,
-        retentionMilliseconds: V1_RETENTION_MILLISECONDS,
+        capBytes: settings.capBytes,
+        expiryDays: settings.expiryDays,
       }),
       catch: failure,
     });

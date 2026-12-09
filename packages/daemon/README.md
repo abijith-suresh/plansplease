@@ -5,8 +5,13 @@ server, authenticated lifecycle operations, snapshot delivery, and cleanup. The
 public listener prefers `127.0.0.1:4777`, then tries the next 50 ports. The database, snapshots,
 and runtime state live in the platform's plansplease data directory.
 
-The daemon reconciles interrupted publications at startup and removes snapshots
-whose last access is older than 30 days at startup and every 24 hours. Storage
+The daemon reconciles interrupted publications at startup and every 24 hours.
+Nothing expires by default. When the user turns on expiry or a size cap in
+`settings.json` (through `plansplease config` or the manager), the daemon reads
+the file for each publication and cleanup pass, so changes apply without a
+restart. Cleanup then also removes snapshots not opened for that many days, and
+publication enforces the cap. An invalid settings file fails publication and
+usage with a message naming it; cleanup then deletes nothing by expiry. Storage
 coordination and its recovery limits are documented in the
 [@plansplease/storage README](../storage/README.md).
 
@@ -33,7 +38,9 @@ port. The same daemon process owns both listeners and the one open metadata/file
 store. No manager listener starts for ordinary publish/help/version/status calls.
 Both listeners participate in request draining, cancellation and bounded shutdown.
 The application operations shared with native routes serialize publication,
-deletion and cleanup through the existing gate and target locks.
+deletion, cleanup and storage-limit changes through the existing gate and
+target locks. `/api/settings` accepts only `capBytes` and `expiryDays` (a
+number, or null to turn that limit off) and returns usage with the saved limits.
 
 The manager loads only the compiled, installed `dist/manager` asset map. Snapshot
 bytes never enter that map or its origin. There are at most 16 active manager

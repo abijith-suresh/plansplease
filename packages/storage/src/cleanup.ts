@@ -1,4 +1,4 @@
-import { V1_RETENTION_DAYS } from "@plansplease/core";
+import { DAY_MILLISECONDS } from "@plansplease/core";
 import { Data, Effect } from "effect";
 import {
   DOCUMENT_FILE_RECOVERY_GRACE_MILLISECONDS,
@@ -6,8 +6,6 @@ import {
 } from "./document-files.js";
 import type { MetadataStore } from "./metadata-contracts.js";
 
-const DAY_MS = 24 * 60 * 60 * 1_000;
-export const V1_RETENTION_MILLISECONDS = V1_RETENTION_DAYS * DAY_MS;
 export const V1_ORPHAN_RECONCILIATION_GRACE_MILLISECONDS =
   DOCUMENT_FILE_RECOVERY_GRACE_MILLISECONDS;
 
@@ -20,7 +18,8 @@ export type DocumentCleanupFailure = Readonly<{
 
 export type DocumentCleanupResult = Readonly<{
   readonly now: number;
-  readonly cutoff: number;
+  /** Last-access cutoff for expiry, or null when expiry is off. */
+  readonly cutoff: number | null;
   readonly removedDocuments: number;
   readonly removedDocumentFiles: number;
   readonly removedMetadataRows: number;
@@ -36,14 +35,22 @@ export type DocumentCleanupCoordinatorOptions = Readonly<{
   readonly documentFileStore: DocumentFileStore;
   readonly metadataStore: MetadataStore;
   readonly now?: () => number;
-  readonly retentionDays?: number;
+  /** Default expiry for passes that do not choose one. Null or absent keeps every snapshot. */
+  readonly retentionDays?: number | null;
   /** Private deterministic fault seam for cleanup tests. */
   readonly beforeDocumentCleanup?: (id: string, signal?: AbortSignal) => Promise<void>;
 }>;
 
+export type DocumentCleanupPassOptions = Readonly<{
+  /** Expiry for this pass. Null keeps every snapshot and only reconciles storage. */
+  readonly retentionDays?: number | null;
+}>;
+
 export interface DocumentCleanupCoordinator {
+  /** Concurrent calls share the pass already running, including its expiry choice. */
   readonly clean: (
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: DocumentCleanupPassOptions
   ) => Effect.Effect<DocumentCleanupResult, DocumentCleanupError>;
 }
 
@@ -61,8 +68,8 @@ const validNow = (value: number) => {
   return value;
 };
 
-const validRetentionDays = (value: number) => {
-  if (!Number.isSafeInteger(value) || value < 0) {
+const validRetentionDays = (value: number | null) => {
+  if (value !== null && (!Number.isSafeInteger(value) || value < 0)) {
     throw new RangeError("The cleanup retention period must be a non-negative safe integer.");
   }
   return value;
@@ -80,16 +87,17 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
     documentFileStore,
     metadataStore,
     now = Date.now,
-    retentionDays = V1_RETENTION_DAYS,
+    retentionDays = null,
     beforeDocumentCleanup,
   } = options;
-  const retention = validRetentionDays(retentionDays);
+  const defaultRetention = validRetentionDays(retentionDays);
   let running: Promise<DocumentCleanupResult> | undefined;
 
-  const run = async (signal: AbortSignal) => {
+  const run = async (signal: AbortSignal, retention: number | null) => {
     signal.throwIfAborted();
     const currentTime = validNow(now());
-    const cutoff = Math.max(0, currentTime - retention * DAY_MS);
+    const cutoff =
+      retention === null ? null : Math.max(0, currentTime - retention * DAY_MILLISECONDS);
     const rows = metadataStore.listDocumentMetadataSnapshots();
     const knownIds = new Set(rows.map(({ id }) => id));
     const failures: DocumentCleanupFailure[] = [];
@@ -118,7 +126,7 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
     // access after this query, so the deletion decision runs under the target lock.
     for (const row of rows) {
       signal.throwIfAborted();
-      const expired = row.lastAccessedAt < cutoff;
+      const expired = cutoff !== null && row.lastAccessedAt < cutoff;
       try {
         if (expired) {
           await beforeDocumentCleanup?.(row.id, signal);
@@ -141,9 +149,10 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
             if (file === undefined) {
               return false;
             }
-            removedRow = expired
-              ? metadataStore.deleteDocumentIfLastAccessedBefore(row, cutoff) !== undefined
-              : metadataStore.deleteDocumentIfMatches(row);
+            removedRow =
+              expired && cutoff !== null
+                ? metadataStore.deleteDocumentIfLastAccessedBefore(row, cutoff) !== undefined
+                : metadataStore.deleteDocumentIfMatches(row);
             return removedRow;
           },
           file?.identity
@@ -219,13 +228,17 @@ export const createDocumentCleanupCoordinator = (options: DocumentCleanupCoordin
     });
   };
 
-  const clean = (signal?: AbortSignal) =>
+  const clean = (signal?: AbortSignal, passOptions: DocumentCleanupPassOptions = {}) =>
     Effect.tryPromise({
       try: (effectSignal) => {
         if (running === undefined) {
           const operationSignal =
             signal === undefined ? effectSignal : AbortSignal.any([effectSignal, signal]);
-          running = run(operationSignal).finally(() => {
+          const retention =
+            passOptions.retentionDays === undefined
+              ? defaultRetention
+              : validRetentionDays(passOptions.retentionDays);
+          running = run(operationSignal, retention).finally(() => {
             running = undefined;
           });
         }

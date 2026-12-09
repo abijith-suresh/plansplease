@@ -45,6 +45,7 @@ const runProbe = async (count) => {
     }
 
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => now,
@@ -103,6 +104,7 @@ const runRetainedPhysicalFileProbe = async (count) => {
     }
 
     const cleanup = createDocumentCleanupCoordinator({
+      retentionDays: 30,
       documentFileStore,
       metadataStore,
       now: () => physicalNow,

@@ -19,6 +19,10 @@ test("daemon snapshot clients validate bounded responses before exposing them", 
   assert.deepEqual(inventoryFromPayload({ snapshots: [row] }), {
     snapshots: [{ ...row, name: null }],
   });
+  // Expiry off reports null.
+  assert.deepEqual(inventoryFromPayload({ snapshots: [{ ...row, expiresAt: null }] }), {
+    snapshots: [{ ...row, expiresAt: null, name: null }],
+  });
   const named = { ...row, name: "Typescript v6 vs v7 comparison" };
   assert.deepEqual(inventoryFromPayload({ snapshots: [named] }), { snapshots: [named] });
   assert.deepEqual(inventoryFromPayload({ snapshots: [{ ...row, name: null }] }), {
@@ -38,13 +42,11 @@ test("daemon snapshot clients validate bounded responses before exposing them", 
   ]) {
     assert.throws(() => inventoryFromPayload(payload));
   }
-  const usage = {
-    bytes: 4,
-    documentCount: 1,
-    quotaBytes: 1024 ** 3,
-    retentionMilliseconds: 30 * 86400000,
-  };
+  const usage = { bytes: 4, documentCount: 1, capBytes: 1024 ** 3, expiryDays: 30 };
   assert.deepEqual(usageFromPayload(usage), usage);
+  const unlimited = { bytes: 4, documentCount: 1, capBytes: null, expiryDays: null };
+  assert.deepEqual(usageFromPayload(unlimited), unlimited);
+  assert.throws(() => usageFromPayload({ bytes: 4, documentCount: 1 }));
   assert.throws(() => usageFromPayload({ ...usage, bytes: Infinity }));
   assert.throws(() => usageFromPayload({ ...usage, bytes: -1 }));
   const deleted = {
@@ -69,6 +71,7 @@ test("daemon snapshot clients validate bounded responses before exposing them", 
 
 test("retention is explicit and invalid payloads fail closed", () => {
   assert.deepEqual(retentionFromPayload({ expiresAt: 3 }), { expiresAt: 3 });
-  for (const retention of [{}, { expiresAt: null }, { expiresAt: -1 }])
+  assert.deepEqual(retentionFromPayload({ expiresAt: null }), { expiresAt: null });
+  for (const retention of [{}, { expiresAt: "soon" }, { expiresAt: -1 }])
     assert.throws(() => retentionFromPayload(retention));
 });

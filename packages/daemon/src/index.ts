@@ -16,6 +16,7 @@ import { request as httpRequest } from "node:http";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import {
+  DAY_MILLISECONDS,
   V1_CLEANUP_INTERVAL_HOURS,
   V1_MAX_HTML_SIZE_BYTES,
   validateDocumentId,
@@ -30,9 +31,10 @@ import {
   type DocumentCleanupResult,
   openDocumentFileStoreScoped,
   openStorageScoped,
+  readStorageSettings,
   STORAGE_SCHEMA_ERROR_PREFIX,
   StorageSchemaError,
-  V1_RETENTION_MILLISECONDS,
+  updateStorageSettings,
 } from "@plansplease/storage";
 import { Data, Effect, Exit, Scope } from "effect";
 import { createDocumentReadAdmission } from "./document-read-admission.js";
@@ -963,15 +965,30 @@ const openDaemon = async (config: DaemonConfig) => {
           }
         : {}),
     });
-    const cleanExpired = async (signal: AbortSignal) => {
-      const cutoff = Math.max(0, Date.now() - V1_RETENTION_MILLISECONDS);
+    // Settings are read for every operation that uses them, so a change from
+    // the CLI or the manager applies without restarting the daemon.
+    const readSettings = () => readStorageSettings(config.appDataDir);
+    // Automatic cleanup never deletes on an unreadable settings file; it only
+    // reconciles storage until the file is fixed.
+    const readExpiryDays = () =>
+      readSettings().then(
+        ({ expiryDays }) => expiryDays,
+        () => null
+      );
+    const cleanExpired = async (signal: AbortSignal, expiryDays: number | null) => {
+      if (expiryDays === null) return;
+      const cutoff = Math.max(0, Date.now() - expiryDays * DAY_MILLISECONDS);
       if (openedMetadataStore.hasDocumentMetadataBefore(cutoff)) {
-        // Publication already holds the mutation gate. Make room before quota admission.
-        await Effect.runPromise(cleanup.clean(signal));
+        // Publication already holds the mutation gate. Make room before the cap check.
+        await Effect.runPromise(cleanup.clean(signal, { retentionDays: expiryDays }));
       }
     };
     const runCleanup = (requestSignal?: AbortSignal) =>
-      operationGate((signal) => Effect.runPromise(cleanup.clean(signal)), requestSignal);
+      operationGate(async (signal) => {
+        const retentionDays = await readExpiryDays();
+        signal.throwIfAborted();
+        return Effect.runPromise(cleanup.clean(signal, { retentionDays }));
+      }, requestSignal);
     const snapshots = createSnapshotManagement({
       metadataStore: openedMetadataStore,
       documentFileStore: openedDocumentFileStore,
@@ -981,6 +998,10 @@ const openDaemon = async (config: DaemonConfig) => {
       snapshots,
       operationGate,
       cleanExpired,
+      settings: {
+        read: readSettings,
+        update: (change) => updateStorageSettings(config.appDataDir, change),
+      },
     });
     const launchManager = (requestSignal?: AbortSignal) =>
       operationGate(async (signal) => {
@@ -1794,16 +1815,18 @@ const cleanupResultFromPayload = (payload: Record<string, unknown>) => {
       message: `The daemon returned an invalid cleanup result for ${DAEMON_CLEAN_PATH}.`,
     });
   };
-  const numberValue = (field: Exclude<keyof DocumentCleanupResult, "failures">) => {
+  const numberValue = (field: Exclude<keyof DocumentCleanupResult, "failures">): number => {
     const value = recordValue(payload, field);
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
       return invalidResult();
     }
     return value;
   };
+  const rawCutoff = recordValue(payload, "cutoff");
   const counts = {
     now: numberValue("now"),
-    cutoff: numberValue("cutoff"),
+    // Null when expiry is off and the pass only reconciled storage.
+    cutoff: rawCutoff === null ? null : numberValue("cutoff"),
     removedDocuments: numberValue("removedDocuments"),
     removedDocumentFiles: numberValue("removedDocumentFiles"),
     removedMetadataRows: numberValue("removedMetadataRows"),

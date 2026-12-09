@@ -1,11 +1,19 @@
 import "@plansplease/design/index.css";
 import "./style.css";
 import {
+  MAX_EXPIRY_DAYS,
+  MIN_EXPIRY_DAYS,
+  SUGGESTED_EXPIRY_DAYS,
+  SUGGESTED_STORAGE_CAP_BYTES,
+} from "@plansplease/core/storage-settings";
+import {
+  createEffect,
   createMemo,
   createSignal,
   For,
   type JSX,
   Match,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -20,15 +28,18 @@ type Snapshot = {
   size: number;
   createdAt: number;
   lastAccessedAt: number;
-  expiresAt: number;
+  /** Null while expiry is off. */
+  expiresAt: number | null;
 };
 type Page = { snapshots: Snapshot[]; nextAfter?: string };
-type Usage = {
-  bytes: number;
-  documentCount: number;
-  quotaBytes: number;
-  retentionMilliseconds: number;
+type Limits = {
+  /** Null while the size cap is off. */
+  capBytes: number | null;
+  /** Null while expiry is off. */
+  expiryDays: number | null;
 };
+type Usage = Limits & { bytes: number; documentCount: number };
+type View = "snapshots" | "settings";
 type Status = { previewOrigin: string };
 type Deletion = { status: string; recovery: string; message?: string };
 
@@ -59,6 +70,24 @@ const formatSize = (bytes: number) =>
       : bytes < 1024 ** 3
         ? `${sizeFormat.format(bytes / 1024 ** 2)} MiB`
         : `${sizeFormat.format(bytes / 1024 ** 3)} GiB`;
+
+const formatDays = (days: number) => `${days} day${days === 1 ? "" : "s"}`;
+
+const limitsSaved = (change: Partial<Limits>, next: Limits) =>
+  change.capBytes !== undefined
+    ? next.capBytes === null
+      ? "Size cap off. Snapshots can use any amount of space."
+      : `Size cap set to ${formatSize(next.capBytes)}.`
+    : next.expiryDays === null
+      ? "Snapshots now stay until you delete them."
+      : `Snapshots not opened for ${formatDays(next.expiryDays)} are deleted automatically.`;
+
+type CapUnit = "MiB" | "GiB";
+const UNIT_BYTES: Record<CapUnit, number> = { MiB: 1024 ** 2, GiB: 1024 ** 3 };
+const capFields = (bytes: number) => {
+  const unit: CapUnit = bytes >= UNIT_BYTES.GiB ? "GiB" : "MiB";
+  return { amount: String(Math.round((bytes / UNIT_BYTES[unit]) * 100) / 100), unit };
+};
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "always", style: "narrow" });
 const sameYear = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
@@ -140,6 +169,12 @@ const StackIcon = () => (
     <path d="M2 8l6 3.25L14 8M2 11l6 3.25L14 11" />
   </Icon>
 );
+const GearIcon = () => (
+  <Icon>
+    <path d="M6.9 1.75h2.2l.35 1.8 1.25.72 1.73-.6 1.1 1.9-1.38 1.2v1.46l1.38 1.2-1.1 1.9-1.73-.6-1.25.72-.35 1.8H6.9l-.35-1.8-1.25-.72-1.73.6-1.1-1.9 1.38-1.2V6.77l-1.38-1.2 1.1-1.9 1.73.6 1.25-.72.35-1.8z" />
+    <circle cx="8" cy="8" r="2" />
+  </Icon>
+);
 const SignOutIcon = () => (
   <Icon>
     <path d="M6 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H6M10.5 11l3-3-3-3M13.5 8h-7" />
@@ -202,6 +237,9 @@ function Manager() {
   const [connectError, setConnectError] = createSignal("");
   const [status, setStatus] = createSignal<Status>();
   const [usage, setUsage] = createSignal<Usage>();
+  const [usageError, setUsageError] = createSignal("");
+  const [savingLimits, setSavingLimits] = createSignal(false);
+  const [view, setView] = createSignal<View>("snapshots");
   const [snapshots, setSnapshots] = createSignal<Snapshot[]>([]);
   const [loaded, setLoaded] = createSignal(false);
   const [truncated, setTruncated] = createSignal(false);
@@ -285,8 +323,19 @@ function Manager() {
     });
   };
 
+  /** Usage loads on its own: an unreadable settings file must not hide the snapshot list. */
+  const loadUsage = () =>
+    request<Usage>("usage").then(
+      (space) => {
+        setUsage(space);
+        setUsageError("");
+      },
+      (cause) => setUsageError(describe(cause))
+    );
+
   const load = async () => {
-    const [info, space] = await Promise.all([request<Status>("status"), request<Usage>("usage")]);
+    const info = await request<Status>("status");
+    const usageLoaded = loadUsage();
     const rows: Snapshot[] = [];
     let after: string | undefined;
     let pages = 0;
@@ -296,8 +345,8 @@ function Manager() {
       after = page.nextAfter;
       pages += 1;
     } while (after !== undefined && pages < MAX_PAGES);
+    await usageLoaded;
     setStatus(info);
-    setUsage(space);
     setSnapshots(merge(rows));
     setTruncated(after !== undefined);
     setNow(Date.now());
@@ -419,7 +468,7 @@ function Manager() {
           `Local snapshot deleted: “${label(snapshot)}”. Cloud copies are independent.`,
           "success"
         );
-        request<Usage>("usage").then(setUsage, () => undefined);
+        void loadUsage();
       } else {
         notify(
           `${result.status}: ${result.message ?? "The snapshot changed or is still being read."} ${
@@ -506,9 +555,27 @@ function Manager() {
     }
   };
 
-  const usagePercent = () => {
-    const space = usage();
-    return space ? Math.min(100, (space.bytes / space.quotaBytes) * 100) : 0;
+  const show = (next: View) => {
+    setMenuOpen(false);
+    if (view() === next) return;
+    setView(next);
+    // Move focus to the new view so keyboard and screen reader users land on it.
+    document.querySelector<HTMLElement>("#main")?.focus();
+    if (next === "settings") void loadUsage();
+  };
+
+  const saveLimits = async (change: Partial<Limits>) => {
+    setSavingLimits(true);
+    try {
+      const next = await request<Usage>("settings", change);
+      setUsage(next);
+      setUsageError("");
+      notify(limitsSaved(change, next), "success");
+    } catch (cause) {
+      if (connection() === "connected") notify(describe(cause), "danger");
+    } finally {
+      setSavingLimits(false);
+    }
   };
 
   const SortHeader = (props: { key: SortKey; children: string; class: string }) => {
@@ -526,7 +593,7 @@ function Manager() {
   return (
     <div class="shell" classList={{ "menu-open": menuOpen(), "menu-used": menuUsed() }}>
       <a class="skip-link" href="#main">
-        Skip to snapshots
+        Skip to content
       </a>
       <aside class="sidebar" aria-label="Manager">
         <div class="sidebar-head">
@@ -552,41 +619,33 @@ function Manager() {
         </div>
         <div id="sidebar-body" class="sidebar-body">
           <nav aria-label="Sections">
-            <a
-              class="nav-item is-active"
-              href="/"
-              aria-current="page"
-              onClick={(event) => {
-                event.preventDefault();
-                setMenuOpen(false);
-              }}
+            <button
+              type="button"
+              class="nav-item"
+              classList={{ "is-active": view() === "snapshots" }}
+              aria-current={view() === "snapshots" ? "page" : undefined}
+              onClick={() => show("snapshots")}
             >
               <StackIcon />
               <span>Snapshots</span>
               <Show when={connection() === "connected" && loaded()}>
-                <span class="nav-count">{usage()?.documentCount ?? snapshots().length}</span>
+                <span class="nav-count">{snapshots().length}</span>
               </Show>
-            </a>
+            </button>
+            <Show when={connection() === "connected"}>
+              <button
+                type="button"
+                class="nav-item"
+                classList={{ "is-active": view() === "settings" }}
+                aria-current={view() === "settings" ? "page" : undefined}
+                onClick={() => show("settings")}
+              >
+                <GearIcon />
+                <span>Settings</span>
+              </button>
+            </Show>
           </nav>
           <div class="sidebar-foot">
-            <Show when={connection() === "connected" && usage()}>
-              {(space) => (
-                <div class="usage">
-                  <div class="usage-label">
-                    <span>Storage</span>
-                    <span class="usage-value">
-                      {formatSize(space().bytes)} of {formatSize(space().quotaBytes)}
-                    </span>
-                  </div>
-                  <div class="usage-track" aria-hidden="true">
-                    <div
-                      class="usage-fill"
-                      style={{ transform: `scaleX(${usagePercent() / 100})` }}
-                    />
-                  </div>
-                </div>
-              )}
-            </Show>
             <Show when={connection() === "connected"}>
               <div class="session-actions">
                 <button type="button" class="side-action" onClick={() => void signOut()}>
@@ -652,17 +711,24 @@ function Manager() {
               </p>
             </StateCard>
           </Match>
+          <Match when={connection() === "connected" && view() === "settings"}>
+            <SettingsView
+              usage={usage()}
+              error={usageError()}
+              saving={savingLimits()}
+              onSave={(change) => void saveLimits(change)}
+            />
+          </Match>
           <Match when={connection() === "connected"}>
             <section class="snapshots" aria-labelledby="snapshots-heading">
               <header class="page-header">
                 <div class="page-title">
-                  <h1 id="snapshots-heading">
+                  <h1 id="snapshots-heading" class="page-heading">
                     Snapshots
                     <Show when={loaded()}>
                       <span class="count">{snapshots().length}</span>
                     </Show>
                   </h1>
-                  <p class="caption">Snapshots expire 30 days after last access.</p>
                 </div>
                 <button
                   type="button"
@@ -760,7 +826,11 @@ function Manager() {
                               <td class="col-created">
                                 <time
                                   datetime={new Date(snapshot.createdAt).toISOString()}
-                                  title={`Created ${fullDate.format(snapshot.createdAt)} · Expires ${fullDate.format(snapshot.expiresAt)}`}
+                                  title={`Created ${fullDate.format(snapshot.createdAt)}${
+                                    snapshot.expiresAt === null
+                                      ? ""
+                                      : ` · Expires ${fullDate.format(snapshot.expiresAt)}`
+                                  }`}
                                 >
                                   {formatCreated(snapshot.createdAt, now())}
                                 </time>
@@ -881,6 +951,277 @@ function Manager() {
         </ol>
       </section>
     </div>
+  );
+}
+
+function ToggleSwitch(props: {
+  checked: boolean;
+  disabled: boolean;
+  labelledBy: string;
+  describedBy: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      class="switch"
+      aria-checked={props.checked}
+      aria-labelledby={props.labelledBy}
+      aria-describedby={props.describedBy}
+      disabled={props.disabled}
+      onClick={() => props.onChange(!props.checked)}
+    >
+      <span class="switch-thumb" />
+    </button>
+  );
+}
+
+function SettingsView(props: {
+  usage: Usage | undefined;
+  error: string;
+  saving: boolean;
+  onSave: (change: Partial<Limits>) => void;
+}) {
+  const suggestedCap = capFields(SUGGESTED_STORAGE_CAP_BYTES);
+  const [capAmount, setCapAmount] = createSignal(suggestedCap.amount);
+  const [capUnit, setCapUnit] = createSignal<CapUnit>(suggestedCap.unit);
+  const [days, setDays] = createSignal(String(SUGGESTED_EXPIRY_DAYS));
+
+  // Fields start from the saved value, and keep a turned-off value for next time.
+  createEffect(
+    on(
+      () => props.usage?.capBytes,
+      (capBytes) => {
+        if (capBytes === null || capBytes === undefined) return;
+        const fields = capFields(capBytes);
+        setCapAmount(fields.amount);
+        setCapUnit(fields.unit);
+      }
+    )
+  );
+  createEffect(
+    on(
+      () => props.usage?.expiryDays,
+      (expiryDays) => {
+        if (expiryDays !== null && expiryDays !== undefined) setDays(String(expiryDays));
+      }
+    )
+  );
+
+  const capDraft = () => {
+    const text = capAmount().trim();
+    const amount = Number(text);
+    if (!/^\d+(\.\d+)?$/.test(text) || amount <= 0) return undefined;
+    const bytes = Math.round(amount * UNIT_BYTES[capUnit()]);
+    return Number.isSafeInteger(bytes) && bytes >= 1 ? bytes : undefined;
+  };
+  const daysDraft = () => {
+    const text = days().trim();
+    const value = Number(text);
+    return /^\d+$/.test(text) && value >= MIN_EXPIRY_DAYS && value <= MAX_EXPIRY_DAYS
+      ? value
+      : undefined;
+  };
+  const capBytes = () => props.usage?.capBytes ?? null;
+  const expiryDays = () => props.usage?.expiryDays ?? null;
+  const capChanged = () => {
+    const saved = capBytes();
+    if (saved === null) return false;
+    const fields = capFields(saved);
+    return capAmount().trim() !== fields.amount || capUnit() !== fields.unit;
+  };
+  const daysChanged = () => {
+    const saved = expiryDays();
+    return saved !== null && days().trim() !== String(saved);
+  };
+  const locked = () => props.saving || props.usage === undefined;
+  const capPercent = () => {
+    const space = props.usage;
+    return space && space.capBytes !== null ? Math.min(1, space.bytes / space.capBytes) : 0;
+  };
+
+  return (
+    <section class="settings" aria-labelledby="settings-heading">
+      <header class="page-header">
+        <div class="page-title">
+          <h1 id="settings-heading" class="page-heading">
+            Settings
+          </h1>
+          <p class="caption">Limits for snapshots on this computer. Both are off by default.</p>
+        </div>
+      </header>
+      <Show when={props.error}>
+        <p class="notice is-danger" role="alert">
+          {props.error}
+        </p>
+      </Show>
+      <div class="settings-card">
+        <div class="setting">
+          <div class="setting-text">
+            <p class="setting-label">Storage used</p>
+            <p class="setting-desc">
+              <Show when={props.usage} fallback="Counting snapshots…">
+                {(space) =>
+                  `${space().documentCount} snapshot${space().documentCount === 1 ? "" : "s"}`
+                }
+              </Show>
+            </p>
+          </div>
+          <p class="usage-total">
+            <Show when={props.usage} fallback={<span class="skeleton is-value" />}>
+              {(space) => formatSize(space().bytes)}
+            </Show>
+          </p>
+          <Show when={props.usage?.capBytes !== null && props.usage}>
+            {(space) => (
+              <div class="usage-meter">
+                {/* The caption below states the same values as text. */}
+                <div class="meter" aria-hidden="true">
+                  <div
+                    class="meter-fill"
+                    classList={{ "is-full": capPercent() >= 1 }}
+                    style={{ transform: `scaleX(${capPercent()})` }}
+                  />
+                </div>
+                <p class="meter-caption">
+                  {formatSize(space().bytes)} of {formatSize(space().capBytes ?? 0)}
+                </p>
+              </div>
+            )}
+          </Show>
+        </div>
+        <div class="setting">
+          <div class="setting-text">
+            <p class="setting-label" id="cap-label">
+              Size cap
+            </p>
+            <p class="setting-desc" id="cap-desc">
+              Publishing stops once snapshots reach this size.
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={capBytes() !== null}
+            disabled={locked()}
+            labelledBy="cap-label"
+            describedBy="cap-desc"
+            onChange={(checked) =>
+              props.onSave({
+                capBytes: checked ? (capDraft() ?? SUGGESTED_STORAGE_CAP_BYTES) : null,
+              })
+            }
+          />
+          <Show when={capBytes() !== null}>
+            <form
+              class="setting-editor"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const next = capDraft();
+                if (next !== undefined && capChanged()) props.onSave({ capBytes: next });
+              }}
+            >
+              <label class="field">
+                <span class="visually-hidden">Size cap amount</span>
+                <input
+                  class="input is-amount"
+                  inputMode="decimal"
+                  autocomplete="off"
+                  value={capAmount()}
+                  aria-invalid={capDraft() === undefined}
+                  aria-describedby="cap-hint"
+                  onInput={(event) => setCapAmount(event.currentTarget.value)}
+                />
+              </label>
+              <label class="field">
+                <span class="visually-hidden">Size cap unit</span>
+                <select
+                  class="input is-unit"
+                  value={capUnit()}
+                  onChange={(event) => setCapUnit(event.currentTarget.value as CapUnit)}
+                >
+                  <option value="MiB">MiB</option>
+                  <option value="GiB">GiB</option>
+                </select>
+              </label>
+              <Show when={capChanged()}>
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  disabled={props.saving || capDraft() === undefined}
+                >
+                  Save
+                </button>
+              </Show>
+              <p class="field-hint" id="cap-hint" classList={{ "is-invalid": !capDraft() }}>
+                {capDraft() === undefined ? "Enter a size above 0." : ""}
+              </p>
+            </form>
+          </Show>
+        </div>
+        <div class="setting">
+          <div class="setting-text">
+            <p class="setting-label" id="expiry-label">
+              Delete unopened snapshots
+            </p>
+            <p class="setting-desc" id="expiry-desc">
+              Removes snapshots you haven’t opened for a set number of days.
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={expiryDays() !== null}
+            disabled={locked()}
+            labelledBy="expiry-label"
+            describedBy="expiry-desc"
+            onChange={(checked) =>
+              props.onSave({
+                expiryDays: checked ? (daysDraft() ?? SUGGESTED_EXPIRY_DAYS) : null,
+              })
+            }
+          />
+          <Show when={expiryDays() !== null}>
+            <form
+              class="setting-editor"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const next = daysDraft();
+                if (next !== undefined && daysChanged()) props.onSave({ expiryDays: next });
+              }}
+            >
+              <label class="field is-inline">
+                <span>After</span>
+                <input
+                  class="input is-amount"
+                  inputMode="numeric"
+                  autocomplete="off"
+                  value={days()}
+                  aria-invalid={daysDraft() === undefined}
+                  aria-describedby="expiry-hint"
+                  onInput={(event) => setDays(event.currentTarget.value)}
+                />
+                <span>days</span>
+              </label>
+              <Show when={daysChanged()}>
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  disabled={props.saving || daysDraft() === undefined}
+                >
+                  Save
+                </button>
+              </Show>
+              <p class="field-hint" id="expiry-hint" classList={{ "is-invalid": !daysDraft() }}>
+                {daysDraft() === undefined
+                  ? `Enter ${MIN_EXPIRY_DAYS} to ${MAX_EXPIRY_DAYS} days.`
+                  : ""}
+              </p>
+            </form>
+          </Show>
+        </div>
+      </div>
+      <p class="table-note">
+        You can also change these with <code>plansplease config</code>.
+      </p>
+    </section>
   );
 }
 

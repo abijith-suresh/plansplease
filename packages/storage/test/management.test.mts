@@ -50,7 +50,10 @@ test("bounded inventory reports expiry, stable id continuation and exact snapsho
       ["a".repeat(21), "b".repeat(21)]
     );
     assert.equal(page.nextAfter, "b".repeat(21));
-    assert.equal(page.snapshots[0]!.expiresAt, 1 + 30 * 86400000);
+    // Expiry is off by default; with it on, expiry follows the last access.
+    assert.equal(page.snapshots[0]!.expiresAt, null);
+    const withExpiry = await run(management.list({ limit: 1 }, 30));
+    assert.equal(withExpiry.snapshots[0]!.expiresAt, 1 + 30 * 86400000);
     // Inserts before a continuation belong to a fresh traversal, not this page.
     await publish(env, "0");
     const last = await run(management.list({ limit: 2, after: page.nextAfter! }));
@@ -66,7 +69,11 @@ test("bounded inventory reports expiry, stable id continuation and exact snapsho
     const usage = await run(management.usage());
     assert.equal(usage.bytes, 3 * Buffer.byteLength("é\r\n") + Buffer.byteLength("original"));
     assert.equal(usage.documentCount, 4);
-    assert.equal(usage.quotaBytes, 1024 ** 3);
+    assert.equal(usage.capBytes, null);
+    assert.equal(usage.expiryDays, null);
+    const limited = await run(management.usage({ capBytes: 2048, expiryDays: 7 }));
+    assert.equal(limited.capBytes, 2048);
+    assert.equal(limited.expiryDays, 7);
     for (const limit of [0, -1, 101, 1.5, NaN, Infinity])
       await assert.rejects(run(management.list({ limit })));
     await assert.rejects(run(management.list({ after: "../bad" })));

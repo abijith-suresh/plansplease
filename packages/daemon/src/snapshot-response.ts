@@ -16,9 +16,10 @@ const integer = (value: unknown): number => {
     throw new Error("Invalid daemon snapshot count.");
   return value;
 };
+const nullableInteger = (value: unknown): number | null => (value === null ? null : integer(value));
 export const retentionFromPayload = (value: unknown): SnapshotRetention => {
   const row = record(value);
-  return { expiresAt: integer(row["expiresAt"]) };
+  return { expiresAt: nullableInteger(row["expiresAt"]) };
 };
 export const inventoryFromPayload = (value: unknown): SnapshotInventory => {
   const payload = record(value);
@@ -30,7 +31,10 @@ export const inventoryFromPayload = (value: unknown): SnapshotInventory => {
       const createdAt = integer(row["createdAt"]);
       const lastAccessedAt = integer(row["lastAccessedAt"]);
       const retention = retentionFromPayload(row);
-      if (lastAccessedAt < createdAt || retention.expiresAt < lastAccessedAt)
+      if (
+        lastAccessedAt < createdAt ||
+        (retention.expiresAt !== null && retention.expiresAt < lastAccessedAt)
+      )
         throw new Error("Invalid daemon snapshot times.");
       const name = row["name"];
       // An unnamed snapshot reports null; a daemon without names omits the field.
@@ -55,8 +59,8 @@ export const usageFromPayload = (value: unknown): SnapshotUsage => {
   return {
     bytes: integer(row["bytes"]),
     documentCount: integer(row["documentCount"]),
-    quotaBytes: integer(row["quotaBytes"]),
-    retentionMilliseconds: integer(row["retentionMilliseconds"]),
+    capBytes: nullableInteger(row["capBytes"]),
+    expiryDays: nullableInteger(row["expiryDays"]),
   };
 };
 export const deletionFromPayload = (value: unknown): SnapshotDeleteResult => {

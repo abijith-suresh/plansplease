@@ -87,6 +87,8 @@ export type DocumentPublicationCoordinatorOptions = {
 export type DocumentPublishOptions = Readonly<{
   /** Display name stored with the snapshot. Normalized before it is written. */
   readonly name?: string;
+  /** Optional size cap checked when the metadata row is admitted. */
+  readonly quotaBytes?: number;
 }>;
 
 export interface DocumentPublicationCoordinator extends MetadataGatedDocumentReader {

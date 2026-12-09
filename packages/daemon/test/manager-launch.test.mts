@@ -92,6 +92,7 @@ for (const failClose of [false, true]) {
         {
           list: unexpected,
           usage: unexpected,
+          updateSettings: unexpected,
           deleteSnapshot: unexpected,
           publishSource: unexpected,
         },

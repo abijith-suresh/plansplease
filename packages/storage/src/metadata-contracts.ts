@@ -20,6 +20,11 @@ export type DocumentStorageUsage = Readonly<{
   readonly documentCount: number;
 }>;
 
+export type DocumentInsertOptions = Readonly<{
+  /** Optional size cap for the sum of stored snapshot sizes. No cap when absent. */
+  readonly quotaBytes?: number;
+}>;
+
 export class StorageQuotaExceededError extends Data.TaggedError("StorageQuotaExceededError")<{
   readonly currentBytes: number;
   readonly requestedBytes: number;
@@ -70,7 +75,10 @@ export class StorageInvariantError extends Data.TaggedError("StorageInvariantErr
 
 export interface MetadataStore {
   readonly close: () => void;
-  readonly insertDocumentMetadata: (metadata: DocumentMetadata) => void;
+  readonly insertDocumentMetadata: (
+    metadata: DocumentMetadata,
+    options?: DocumentInsertOptions
+  ) => void;
   readonly getDocumentMetadata: (id: string) => DocumentMetadata | undefined;
   readonly getDocumentMetadataSnapshot: (id: string) => DocumentMetadataSnapshot | undefined;
   readonly listDocumentMetadata: () => readonly DocumentMetadata[];

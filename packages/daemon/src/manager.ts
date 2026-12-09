@@ -241,6 +241,19 @@ export const openManager = async (options: ManagerOptions) => {
             only(payload, []);
             response(res, 200, await options.application.usage());
             return;
+          case "/api/settings": {
+            only(payload, ["capBytes", "expiryDays"]);
+            const change: { capBytes?: number | null; expiryDays?: number | null } = {};
+            for (const key of ["capBytes", "expiryDays"] as const) {
+              const value = payload[key];
+              if (value === undefined) continue;
+              if (value !== null && typeof value !== "number")
+                throw new Error(`${key} must be a number or null.`);
+              change[key] = value;
+            }
+            response(res, 200, await options.application.updateSettings(change, signal));
+            return;
+          }
           case "/api/status":
             only(payload, []);
             response(res, 200, {

@@ -68,6 +68,12 @@ export class CloudCommandError extends Data.TaggedError("CloudCommandError")<{
   readonly sourcePath?: string;
 }> {}
 
+export class ConfigCommandError extends Data.TaggedError("ConfigCommandError")<{
+  readonly key?: string;
+  readonly cause: unknown;
+  readonly message: string;
+}> {}
+
 export class OutputCommandError extends Data.TaggedError("OutputCommandError")<{
   readonly cause: unknown;
   readonly message: string;
@@ -83,6 +89,7 @@ export type CliError =
   | OpenBrowserCommandError
   | GetCommandError
   | CloudCommandError
+  | ConfigCommandError
   | OutputCommandError;
 
 export const describe = (cause: unknown) =>
@@ -184,6 +191,7 @@ type JsonErrorDetails = {
   sourcePath?: string;
   reference?: string;
   operation?: string;
+  key?: string;
 };
 
 export const formatError = (error: CliError, format: OutputFormat, notice?: string) => {
@@ -215,6 +223,8 @@ export const formatError = (error: CliError, format: OutputFormat, notice?: stri
     details.sourcePath = error.sourcePath;
   } else if (error instanceof GetCommandError) {
     details.reference = error.reference;
+  } else if (error instanceof ConfigCommandError) {
+    if (error.key !== undefined) details.key = error.key;
   } else if (error instanceof CloudCommandError) {
     details.operation = error.operation;
     if (error.sourcePath !== undefined) details.sourcePath = error.sourcePath;
