@@ -1,44 +1,37 @@
 # plansplease
 
-`plansplease` publishes an HTML file or artifact folder as an immutable local
-preview. It can also upload the same inputs to an account workspace when a
-compatible app and backend are available. The repository includes the CLI,
-local daemon and storage packages, cloud app, marketing site, and documentation.
+plansplease gives an HTML page a URL with one command. Point it at an HTML file or a folder with `index.html`, and it stores an immutable snapshot and serves it from a small daemon on your computer. Edit the source and publish again to get a new URL; the old one keeps showing the old version.
 
-## Develop
+The same files can go to a cloud workspace tied to your account, so agents can read them over MCP. The cloud workspace is in alpha.
 
-With mise active in your shell, install the pinned development toolchain.
+## Install
+
+You need Node.js 24.19.0 or later and npm 11 or later. The package is not on npm yet, so build it from this repository. The build uses [mise](https://mise.jdx.dev) for its toolchain; activate it in your shell first.
 
 ```sh
+git clone https://github.com/abijith-suresh/plansplease.git
+cd plansplease
 mise install
 npm ci
-npm run local
+npm pack --workspace @abijith-suresh/plansplease --pack-destination .
+npm install --global --ignore-scripts ./abijith-suresh-plansplease-*.tgz
+plansplease --version
 ```
 
-Open `http://127.0.0.1:3000` to create a local test account. The local workspace
-runs the app, Convex backend, filesystem storage, marketing site, and docs without
-cloud provider accounts. Data persists across restarts. See the [development
-guide](apps/docs/src/content/docs/reference/development.mdx#full-local-workspace)
-for CLI, MCP, and reset instructions.
-
-Run the repository checks with:
+## First commands
 
 ```sh
-npm run verify
+plansplease publish ./report.html
+plansplease publish --open ./site/
+plansplease list
+plansplease ui
+plansplease help
 ```
 
-The [CLI guide](apps/cli/README.md) covers local snapshots and cloud uploads.
-The [docs workspace guide](apps/docs/README.md) covers documentation development.
+`publish` prints the snapshot's local URL. Add `--open` to also open it in your browser. `list` shows stored snapshots and `ui` prints a one-use link to a browser manager for them. Snapshots stay until you delete them; `plansplease config` can turn on an optional size cap or expiry.
 
-## CI and releases
+The [CLI guide](apps/docs/src/content/docs/guides/cli.mdx) covers every command, cloud uploads and storage settings. [Connect MCP](apps/docs/src/content/docs/guides/mcp.mdx) covers agents.
 
-CI runs the quality checks with the development toolchain on Linux for pull requests
-and pushes to `main`. It smoke-tests packed CLI installs on Linux with Node 24.19.0
-and npm 11, and on macOS and Windows with the development toolchain. A push to `main`
-validates the repository, then Changesets creates or updates the
-`changeset-release/main` version PR. Merging that PR runs the release command.
-The package is not published to npm unless maintainers enable publishing.
+## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for verification, Changeset, and release
-requirements. Hosted service availability and proposals are tracked in the
-[features reference](apps/docs/src/content/docs/reference/planned-features.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and releases, and [AGENTS.md](AGENTS.md) for the project rules.
