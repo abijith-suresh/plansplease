@@ -36,8 +36,9 @@ Save a file as `page.html`, then run:
 plansplease publish --open ./page.html
 ```
 
-The command opens a localhost preview. To preview HTML with CSS, JavaScript or
-images, publish a folder containing `index.html` instead:
+The command prints a localhost URL, and `--open` also opens it in your browser.
+To preview HTML with CSS, JavaScript or images, publish a folder containing
+`index.html` instead:
 
 ```sh
 plansplease publish --open ./my-page/
@@ -47,16 +48,16 @@ Local links work on this computer. Publish again after editing to create a new s
 
 ## Upload to your account
 
-Hosted services are paused; see [hosted availability](../../reference/planned-features/).
-For a working upload walkthrough, start the [full local workspace](../../reference/development/#full-local-workspace).
+The cloud workspace is in alpha and has no public address yet; see
+[cloud status](../../reference/planned-features/). To try uploads now, run the
+[cloud service locally](../../reference/development/#full-local-workspace).
 
-<Code code="plansplease login --cloud-url http://127.0.0.1:3000\nplansplease upload --open ./page.html" lang="sh" />
+<Code code="plansplease login --cloud-url http://localhost:3001\nplansplease upload --open ./page.html" lang="sh" />
 
-Sign in with the local test account and authorize the CLI when your browser
-opens. Upload a standalone HTML file or a folder with root `index.html`; each
-upload is limited to **8 MiB**. CLI folders may include supported assets. MCP
-bundle uploads accept UTF-8 text assets. UploadThing object URLs are public in
-the alpha implementation, so use non-sensitive test content.
+`login` opens your browser. Sign in and authorize the CLI. Upload a standalone
+HTML file or a folder with root `index.html`; each upload is limited to
+**8 MiB**. CLI folders may include supported assets. MCP bundle uploads accept
+UTF-8 text assets.
 
 See the [CLI reference](../cli/) for retrieval, daemon management, and other commands,
 or [troubleshooting](../../reference/troubleshooting/) if setup fails.

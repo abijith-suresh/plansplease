@@ -1,19 +1,20 @@
 ---
 title: Privacy and limits
-description: What account access protects, what is public during alpha, and the current size limits.
+description: What account access protects during the alpha, and the current size limits.
 ---
 ## Cloud alpha
 
-Hosted services are currently offline; see [hosted availability](../planned-features/)
-and use the [local workspace](../development/#full-local-workspace) for testing.
+The cloud workspace is in alpha and has no public address yet; see
+[cloud status](../planned-features/). Run the
+[cloud service locally](../development/#full-local-workspace) for testing.
 
-The workspace checks who owns a document before listing, reading, or deleting
-it through the app. MCP tools are scoped to the account that authorized the client.
+The service stores document bytes in its own Postgres database. It checks who
+owns a document before listing, opening, reading, or deleting it. MCP tools are
+scoped to the account that authorized the client.
 
-**UploadThing files have public direct URLs during alpha.** Someone who obtains
-an object URL can fetch its bytes without your workspace session. Account checks
-and sandboxing do not make those stored objects private. Use non-sensitive test
-content when trying the product with friends.
+Opening a document gives your browser a signed preview link that works for one
+hour. Anyone with that link can load the preview until it expires, without your
+session. Use non-sensitive content while the workspace is in alpha.
 
 Unlisted sharing is not available; see the
 [features reference](../planned-features/) for its proposal status.
@@ -28,7 +29,7 @@ A preview is not an offline archive of remote assets. If it references a hosted
 font, image, stylesheet, or API, that provider can receive a request from the
 viewer's browser.
 
-## Limits on main
+## Limits
 
 | Workflow | Limit |
 | --- | --- |
@@ -38,14 +39,13 @@ viewer's browser.
 | MCP document read | 32,768 characters per call |
 | MCP document list | 50 records per page maximum |
 | Local committed snapshots | No cap by default; optional size cap (plain sum of stored snapshot sizes) |
-| Cloud account quota implementation | Configurable; defaults to 500,000,000 bytes |
+| Cloud account quota | 500,000,000 bytes (500 MB) |
 
 The optional local size cap counts stored snapshot sizes. Physical disk use also
-includes SQLite, staging files, and orphan files. The cloud quota counts stored files,
-reservations, pending deletion, and unresolved provider outcomes.
-It releases charged capacity only after cleanup is confirmed. The object limit
-uses binary MiB; the cloud account default uses decimal MB. See
-[hosted availability](../planned-features/) before relying on cloud services.
+includes SQLite, staging files, and orphan files. The cloud quota counts the bytes
+of every stored document. An upload is checked against it in the same transaction
+that stores it. The per-upload limit uses binary MiB; the account quota uses
+decimal MB.
 
 Paid plans and unlimited storage are not available or promised. A cloud bundle's
 complete encoded object, including its manifest, counts against the same quota.
@@ -60,9 +60,9 @@ startup, every 24 hours, before publication when snapshots have expired, and
 when you run `plansplease clean`. See [storage limits](../../guides/cli/#storage-limits).
 Local state is private to the user profile and the daemon binds to loopback.
 
-Cloud deletion hides the document and queues provider cleanup with retries.
-Previously downloaded copies can remain elsewhere. There is no cloud retention
-or automatic expiry promise today.
+Cloud deletion removes the document and its bytes from the database at once.
+Previously downloaded copies can remain elsewhere. Cloud documents do not
+expire.
 
 ## Documentation itself
 

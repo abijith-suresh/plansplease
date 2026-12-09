@@ -152,22 +152,23 @@ The manager validates the exact Host and Origin and authenticates reads and
 mutations. Published scripts cannot use its API. Browser session tokens cannot
 control the native daemon API, and the daemon secret is never given to the
 browser. There is no permissive CORS or ambient localhost-cookie authority.
-The cloud app, hosted MCP, cloud uploads and cloud deletions remain separate.
+The cloud service, hosted MCP, cloud uploads and cloud deletions remain separate.
 
 ## Cloud upload
 
-<Code code={`plansplease login --cloud-url http://127.0.0.1:3000\nplansplease upload --open ./report.html\nplansplease upload --json ./report.html\nplansplease logout`} lang="sh" />
+<Code code={`plansplease login --cloud-url http://localhost:3001\nplansplease upload --open ./report.html\nplansplease upload --json ./report.html\nplansplease logout`} lang="sh" />
 
-Login opens browser sign-in and authorizes this computer for uploads. The saved
-credential is upload-only. It cannot list, read, or delete cloud documents.
+Login opens browser sign-in and authorizes this computer. The service lets the
+saved credential upload, list and delete your documents, but the CLI only uploads
+with it. Use the workspace or MCP to read and manage cloud documents.
 Logout revokes it on the server before removing the local credential; it needs
 a connection. Browser sign-out and CLI logout are separate operations.
 
 Use `--cloud-url` on `login`, or `PLANSPLEASE_CLOUD_URL`, to select another app origin.
 Existing saved credentials remain tied to the origin used at login.
 Cloud uploads accept standalone HTML or an artifact folder up to 8 MiB. The
-local workspace example uses the local app; hosted service availability is in
-the [features reference](../../reference/planned-features/).
+example uses a [locally running cloud service](../../reference/development/#full-local-workspace);
+cloud status is in the [features reference](../../reference/planned-features/).
 
 ## Automation
 

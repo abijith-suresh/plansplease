@@ -1,22 +1,54 @@
-# plansplease — agent brief
+# plansplease agent brief
 
-plansplease is a TypeScript ESM monorepo for turning HTML files and artifact folders into durable previews: the `plansplease` CLI serves immutable snapshots from a local daemon and can upload the same artifacts to an account-based alpha cloud workspace. It carries the CLI, the authenticated cloud app and MCP endpoint, a marketing site, a docs site, and the shared packages behind them.
+Read this first. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, check and release. [README.md](README.md) is the user's first page.
 
-## The Project
-Core promise: one command turns an HTML file or folder into a durable, immutable URL, and the same artifact can be shared through the cloud workspace.
-Non-goals: a production cloud domain, public npm publishing before the owner enables it, and any filesystem, network, or cloud I/O in Core. `@plansplease/core` resolves paths and holds shared document policy; adapters (`local`, `daemon`, `storage`, `app`) own all I/O.
-The daemon owns local snapshot inventory and usage. Usage is the sum of stored snapshot sizes. The local application and CLI can list bounded metadata pages and delete a snapshot by ID through the existing storage locks and recovery operations. Listing does not refresh retention. By default there is no size cap and nothing expires; snapshots stay until deleted with `plansplease delete <id>` or the manager. A size cap and an expiry after N days unopened are optional user settings in one `settings.json` per installation, changed with `plansplease config` or the manager's Settings view and read by the running daemon without a restart. With both on, publication removes expired snapshots before enforcing the cap. Local management never uploads or deletes cloud documents.
-One plansplease installation uses the platform data directory for snapshots, runtime state, and cloud credentials. The optional local manager serves bundled static assets on a separate loopback origin in the same daemon process. Browser sessions are independent of the native daemon secret. Manager start and browser opening are explicit; stopping the daemon stops both listeners.
-Status: live, alpha.
+## The project
 
-## Sources of Truth
+plansplease turns an HTML file or a folder with `index.html` into an immutable preview URL. The `plansplease` CLI is the main way in. It serves snapshots from a local daemon on `127.0.0.1` and can upload the same input to an account-based cloud workspace, which is in alpha.
+
+The repository is a TypeScript ESM monorepo with npm workspaces. `@abijith-suresh/plansplease` in `apps/cli` is the only published package. It bundles the private `@plansplease/*` packages it uses, so they are never published.
+
+Local storage has no size cap and no expiry by default. Both are optional settings changed with `plansplease config`. Local management never uploads or deletes cloud documents, and cloud uploads never touch local snapshots.
+
+Non-goals: a production cloud domain, publishing to npm before the owner enables it, and any filesystem, network or cloud I/O in `@plansplease/core`. Core resolves paths and holds shared document policy. The adapters (`local`, `daemon`, `storage`, `cloud`) do the I/O.
+
+## Non-negotiables
+
+- Branch from `main` and open one PR. Never push to `main`.
+- Once the required checks pass and the PR has been reviewed, an agent merges it, unless it carries `owner-review` or the owner says to wait. An `owner-review` PR merges after the owner approves.
+- Use Conventional Commits for commits and PR titles. PRs are squash-merged.
+- A PR that changes releasable CLI code carries a changeset. [CONTRIBUTING.md](CONTRIBUTING.md#releases) lists which changes count.
+- Releases happen only through CI. Never run `npm publish`, bump a version or edit a changelog by hand.
+- No AI attribution in commits or PRs. No `Co-Authored-By` lines for agents and no "Generated with" footers.
+- `npm run verify` passes before handoff. Behavior changes come with focused tests.
+- Ask the owner before removing a mechanism, check or workflow you don't fully understand.
+
+## Terms
+
+- **Snapshot**: an immutable local copy of one HTML file or artifact folder, addressed by ID.
+- **Daemon**: the detached local process that owns snapshot storage and serves previews.
+- **Manager**: the optional browser UI for snapshots, started with `plansplease ui`. It runs inside the daemon on its own loopback port.
+- **Data directory**: the per-user folder for snapshots, daemon state, `settings.json` and the saved cloud sign-in.
+- **Artifact folder** or **bundle**: a folder with root `index.html` and up to 512 files.
+- **Cloud service**: `apps/cloud`, a Hono service on Postgres. It serves the workspace, CLI login and upload, and the hosted MCP endpoint.
+- **Dev build**: a prerelease built on every merge to `main` and published under the npm `dev` tag once the owner turns that on.
+
+## Issues
+
+- Work comes from GitHub issues. A spec is a parent issue and its slices are sub-issues.
+- `ready-for-agent` means an agent can take it. `ready-for-human` means only the owner can do it. `owner-review` means the owner checks the result or its wording before merge. `backburner` means not now.
+- Close an issue from its PR body with `Closes #<number>`. Respect "blocked by" links.
+- File a new issue for unrelated problems you find instead of widening the PR.
+
+## Sources of truth
+
 | Fact | Where |
 |---|---|
-| Product intent | § The Project (this file) |
-| Runtime behavior | code + tests |
-| Commands & deps | package.json |
+| Product intent | The project section above |
+| Runtime behavior | Code and tests |
+| Commands and dependencies | `package.json` files |
 | How to work here | `CONTRIBUTING.md` |
-| Release policy | `CONTRIBUTING.md` and `scripts/changeset-presence.mjs` |
-| Package intent | `apps/cli/AGENTS.md` |
+| Release policy | `CONTRIBUTING.md`, `scripts/changeset-presence.mjs`, `.github/workflows/publish.yml` |
+| User documentation | `apps/docs` |
 
-Code and tests are the authority; this file never overrides executable truth.
+Code and tests win over this file.

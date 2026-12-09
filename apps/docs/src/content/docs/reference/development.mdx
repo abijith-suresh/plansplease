@@ -1,112 +1,48 @@
 ---
 title: Repository development
-description: Build the monorepo, run checks, and configure a development cloud backend.
+description: Run the cloud service locally, point the CLI and MCP at it, and work on the docs.
 ---
-import { Code } from '@astrojs/starlight/components';
 
-With mise active in your shell, install the toolchain pinned in `mise.toml`.
+Setup, checks, testing and releases are in
+[CONTRIBUTING.md](https://github.com/abijith-suresh/plansplease/blob/main/CONTRIBUTING.md).
+This page covers running the pieces locally.
 
-```sh
-mise install
-npm ci
-npm run verify
-npm run changeset:status
-npm run pack:check
-```
+<span id="full-local-workspace"></span>
 
-Verification runs formatting, lint, workspace typechecks, tests, and builds.
-Tests use local fixtures and do not need production accounts.
-Releasable changes to the CLI or its bundled packages require a patch, minor, or major Changeset.
-Publishing is disabled until maintainers explicitly enable it.
+## Run the cloud service locally
 
-## Full local workspace
-
-From the repository root, run:
-
-```sh
-npm ci
-npm run local
-```
-
-Open `http://127.0.0.1:3000` and choose **Create a local test account**. Use a test
-email and a password of at least 12 characters. These are real Better Auth
-accounts in an anonymous local Convex backend; no email is sent. GitHub, Convex
-accounts, UploadThing credentials, and paid hosting are unnecessary for local
-testing. The first run downloads the backend binary and needs internet access.
-
-The app runs on port 3000, marketing on 4300, docs on 4301, and Convex on 3210
-and 3211. Use the exact `127.0.0.1` origins. All services bind to loopback and
-startup refuses occupied ports. Keep the terminal open; Ctrl-C stops the services
-and preserves accounts, sessions, metadata, and bytes across restarts.
-
-### Viewing and deleting in the browser
-
-Upload HTML files or folders through the CLI or MCP (below). Open a document
-title for its sandboxed preview; its actions menu provides deletion. Background
-deletion removes stored bytes and releases quota, and can wait until the next
-restart if the app is stopped.
+The cloud service needs Docker for its Postgres database and no other accounts.
+Follow the [cloud service README](https://github.com/abijith-suresh/plansplease/blob/main/apps/cloud/README.md)
+to start Postgres and the service with email sign-in turned on. The service
+listens on `http://localhost:3001`. Open `/sign-in` and create a test account
+with an email and password; no email is sent.
 
 ### CLI and MCP
 
-Startup builds the CLI. In another terminal at the repository root, set a
-checkout-local data directory to keep the development sign-in separate from your
-regular cloud sign-in.
+Build the CLI, then use a checkout-local data directory so the test sign-in stays
+apart from your regular one. From the repository root:
 
 ```sh
+npm run build --workspace @abijith-suresh/plansplease
 export PLANSPLEASE_APP_DATA_DIR="$PWD/.plansplease-local/cli"
 unset PLANSPLEASE_RUNTIME_DIR
-node apps/cli/dist/index.js login --cloud-url http://127.0.0.1:3000
+node apps/cli/dist/index.js login --cloud-url http://localhost:3001
 node apps/cli/dist/index.js upload ./example.html
 node apps/cli/dist/index.js upload ./artifact-folder/
 node apps/cli/dist/index.js logout
 ```
 
-Login opens a browser for local sign-in and **Authorize local CLI**. Configure
-an OS browser opener such as `xdg-open` if your terminal cannot open one. Uploads
-use the destination saved at login. The `publish` command serves daemon snapshots
-without an app account.
+`login` opens a browser to sign in and authorize the CLI. Configure an OS browser
+opener such as `xdg-open` if your terminal cannot open one. Uploads use the
+origin saved at login. `publish` serves local snapshots and needs no account.
 
-HTTP MCP clients connect to `http://127.0.0.1:3000/mcp` and complete OAuth using
-the local account. Native clients registering an HTTP loopback callback must use
-`application_type: "native"`, `token_endpoint_auth_method: "none"`, and PKCE S256.
-Discovery is at `http://127.0.0.1:3000/.well-known/oauth-authorization-server`.
-CLI upload credentials cannot be used as MCP access tokens.
+HTTP MCP clients connect to `http://localhost:3001/mcp` and complete OAuth with
+the test account. Clients that need dynamic client registration also need
+`MCP_ALLOW_LEGACY_CLIENTS=true` on the service. CLI credentials cannot be used as
+MCP access tokens.
 
-### Data and development
-
-The ignored `.plansplease-local/` directory contains the backend database, immutable
-filesystem objects, generated development secrets, and isolated environment
-configuration. Back it up while stopped to preserve the dataset. The runner does
-not load or overwrite existing source `.env.local` files or select a cloud backend.
-Do not start a separate `npx convex dev` in `apps/app` for this workflow.
-
-App, site, and docs edits reload normally. Authored Convex sources are mirrored
-into the isolated backend, including additions, renames, and deletions. Generated
-API bindings sync back into `apps/app/convex/**/_generated/` so frontend types
-follow backend changes. Review those binding changes alongside your code. Restart
-after editing the runner itself.
-
-### Reset explicitly
-
-Log out of the development workspace while the stack is running. If you started
-a daemon with this data directory, stop it before resetting the workspace.
-
-```sh
-export PLANSPLEASE_APP_DATA_DIR="$PWD/.plansplease-local/cli"
-unset PLANSPLEASE_RUNTIME_DIR
-node apps/cli/dist/index.js logout
-node apps/cli/dist/index.js stop
-# Stop npm run local with Ctrl-C, then:
-npm run local:reset -- --yes
-npm run local
-```
-
-Reset refuses to run while the runner is active. It permanently deletes this
-checkout's local accounts, sessions, document metadata and bytes, and generated
-secrets, as well as any CLI snapshots under this checkout's development data
-directory. The normal CLI data directory, shared Convex binary cache, and hosted
-provider data are outside this reset. Old browser sessions become invalid.
-These are development services for this computer; do not expose them publicly.
+Delete `.plansplease-local/cli` to forget the test sign-in and snapshots. Stop
+Postgres with `docker compose down` from `apps/cloud`.
 
 ## Work on the docs
 
@@ -124,41 +60,10 @@ canonical docs origin and optional path prefix. `PUBLIC_APP_URL` and
 to `.env.local` when you need local overrides. Rebuild after changing a URL.
 The production server reads `PORT` and exposes `/health`; it serves only built files.
 
-## Work on the app with a hosted backend
-
-Select a **development** Convex deployment you control and generate its bindings:
-
-```sh
-cd apps/app
-npx convex deployment select <team>:<project>:dev/<name>
-npx convex dev --once
-```
-
-Then return to the repository root:
-
-```sh
-npm run dev --workspace @plansplease/app
-```
-
-Use `apps/app/.env.example` and the app README for configuration. App and Convex
-need compatible origins and matching server-side proof secrets. GitHub credentials
-belong in the backend configuration; UploadThing credentials remain server-only.
-Do not give them a `PUBLIC_` or `VITE_` prefix.
-
-For an MCP test client, use the local app's `/mcp` route:
-
-<Code code="http://127.0.0.1:3000/mcp" lang="text" />
-
-Hosted service availability is tracked in the
-[features reference](../planned-features/).
-
 ## Deployment boundaries
 
-Marketing, docs, and app are separate services built from the repository lockfile.
-A docs deployment needs public URL settings and a Node static server, not Convex
-or UploadThing credentials. The cloud app needs a matching Convex deployment.
-
-The merged quota implementation requires a coordinated upload maintenance window,
-backend initialization, and compatible app release. Read `apps/app/README.md`
-before deploying it beneath an older uploader. These development notes are not a
-supported self-hosting installation recipe; that is [a proposal](../planned-features/).
+The marketing site, docs and cloud service are separate services built from the
+repository lockfile. The docs and site need public URL settings and a Node static
+server and no cloud secrets. The cloud service needs Postgres and the environment
+variables listed in its README. A supported self-hosting install is still
+[a proposal](../planned-features/).

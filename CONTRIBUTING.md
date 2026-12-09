@@ -1,146 +1,70 @@
 # Contributing
 
-## Working agreements
-
-- Branch, open one PR against `main`, and leave it for the owner. Never commit or push to `main`; never merge your own PR.
-- Conventional Commits; squash merge.
-- Run the checks below before handoff. Add focused tests for behavior changes.
-- Keep cross-workspace dependencies consistent with the allow-list in `scripts/workspace-boundary.mjs`.
+This file is for people changing plansplease. [README.md](README.md) covers installing and using the CLI. [AGENTS.md](AGENTS.md) holds the project rules and terms that every change follows.
 
 ## Setup
 
-Install mise and activate it in your shell. Run these commands from the repository root.
+Install [mise](https://mise.jdx.dev) and activate it in your shell. `mise.toml` pins Node and npm. From the repository root:
 
 ```sh
 mise install
 npm ci
 ```
 
-## Effect v4 and module boundaries
+## Checks
 
-- Keep shared local-document invariants and types in `@plansplease/core`; keep
-  app-specific authorization, routing, and cloud policy in their owning
-  workspace until a shared boundary is justified. The cloud bundle format and
-  MIME/path policy are pure shared Core modules used by app validation and CLI
-  prevalidation. App and CLI declare that Core dependency; neither imports the
-  other application. Core uses `node:crypto` for document ID randomness and
-  `node:os`/`node:path`, `process.platform`, `process.env`, and `homedir()` for
-  app-data path resolution. Keep these defaults injectable for deterministic
-  callers. Core performs no filesystem, network, or cloud I/O; adapters own
-  that work.
-- In workspaces that use Effect, translate thrown or rejected failures into
-  explicit error types where they enter orchestration, and compose fallible
-  async work as typed Effects.
-- In Effect-using operations, use scopes and resource combinators when an
-  operation owns resources that must be released on success, failure, or
-  interruption. Keep pure data transformations as ordinary functions.
-- Use `Context.Service` and `Layer` when a capability is shared across modules
-  or its implementation has a meaningful dependency graph or lifecycle. Do not
-  add a service for every helper: explicit constructor or function parameters
-  are appropriate when they make a small dependency set easier to follow.
-
-See Effect's [service](https://effect.website/docs/v4/requirements-management/services),
-[layer](https://effect.website/docs/v4/requirements-management/layers), and
-[resource management](https://effect.website/docs/v4/resource-management/introduction)
-guides for the v4 APIs and their intended roles.
-
-## Releases
-
-Changes to releasable code in the CLI or its bundled packages need a changeset.
-Run `npm run changeset`, select `@abijith-suresh/plansplease`, and choose the
-semver bump. Site-only and docs-only changes are exempt.
-
-**Dev builds.** A push to `main` or a manual Publish run on `main` builds and
-smoke-tests `<pending version>-dev.<YYYYMMDD UTC>.<run_number>` when CLI
-changesets are pending. When `NPM_PUBLISH_DEV` is `true`, the workflow publishes
-under the `dev` tag. Install with `npm i -g @abijith-suresh/plansplease@dev`.
-
-**Stable releases.** Changesets opens or updates the Version Packages PR on
-`changeset-release/main`. Merging it publishes to `latest` with npm provenance
-and creates the git tag and GitHub Release.
-
-**One-time owner setup.** Follow [issue #167](https://github.com/abijith-suresh/plansplease/issues/167)
-for the first npm publish, the trusted publisher for `publish.yml`, and
-`RELEASE_TOKEN`. Enable `NPM_PUBLISH_DEV` after configuring the trusted publisher.
-
-## Workspace boundaries
-
-`apps/` contains deployable applications and the public CLI. `packages/` contains
-reusable implementation with explicit package boundaries. The static docs workspace
-owns its Starlight content and server; it links to app/site origins without importing
-another application's implementation. Keep code with its
-application until another workspace needs it or a distinct build, test, or API
-boundary justifies a package. Declare cross-workspace dependencies by package
-name in the owning `package.json`; npm links configured workspaces during install.
-
-For composite TypeScript libraries, record dependency edges in `references` and
-add the project to the root solution `tsconfig.json`. Keep shared compiler
-settings in the root TypeScript base configs, and keep source includes and output
-paths in leaf configs.
-
-The boundary check reads workspace manifests and literal imports, exports, and
-module calls. It uses TypeScript for path aliases and Astro for component syntax.
-Review computed imports and custom module loaders when adding them.
-
-## Verification
-
-Before opening a change, run:
+Run these before you open a PR:
 
 ```sh
-npm ci
 npm run verify
 npm run changeset:status
 npm run pack:check
 ```
 
-Local `verify`, `check`, `test`, `pack:check`, `test:manager:browser`, and
-`test:upload:installed` share a per-user lock across worktrees. A second check
-prints a waiting message and starts when the first finishes. Local Node tests run
-at most four files at a time. Set `PLANSPLEASE_NO_TEST_LOCK=1` to bypass the lock.
-CI skips the lock and keeps Node's default concurrency.
+`verify` runs the format check, lint, typecheck, tests and builds for every workspace. Run `npm run format` to fix formatting with Biome.
 
-## CI
+### The check lock
 
-`gate` is the required CI check. It combines results from the jobs selected
-by the changed paths. The separate `pr-title / Validate title` check enforces
-Conventional Commit titles.
+`verify`, `check`, `test`, `pack:check` and `test:manager:browser` take a per-user lock shared by every worktree on the machine. A second run prints a waiting message and starts when the first one ends. Local Node tests also run at most four test files at a time. Together these stop several agents from running out of memory.
 
-## Installed manager browser checks
+Set `PLANSPLEASE_NO_TEST_LOCK=1` to skip the lock. CI skips it and uses Node's default test concurrency.
 
-The local manager is built with the CLI's `build:manager` step. It uses stable
-Solid and Vite to produce static assets under `apps/cli/dist/manager`; no dev
-server is part of the installed runtime. UI TypeScript is checked separately
-with `apps/cli/ui/tsconfig.json`.
+## Testing
 
-Install the test browser once, then run the installed-package browser exercise:
+Add focused tests next to the code you change. Each workspace keeps its tests in `test/` and runs them with Node's test runner. To run one workspace:
+
+```sh
+npm test --workspace @abijith-suresh/plansplease
+npm test --workspace @plansplease/docs
+```
+
+The cloud service tests need Postgres. The [cloud README](apps/cloud/README.md) shows how to start it with Docker and run the service locally.
+
+The installed manager browser test packs the CLI, installs it into a temporary prefix and drives the real UI in Chromium. Install the browser once, then run it:
 
 ```sh
 npx playwright install chromium
 npm run test:manager:browser
 ```
 
-The script packs and installs into an isolated prefix with lifecycle scripts
-disabled, uses an unrelated cwd, and tests the actual compiled UI in Chromium.
-It covers independent sessions, Host/Origin isolation from a hostile preview,
-list and open/copy/delete, logout/reconnection and shutdown of both listeners.
-Set `PLANSPLEASE_BROWSER_ARTIFACT_DIR` to save desktop/mobile screenshots; with
-that option it also checks mobile horizontal overflow. CI passes its already built
-`TARBALL` to the same script to reuse packaging verification. The existing
-Windows/macOS packed smoke covers assets, native session exchange, list/delete,
-process reuse and two-listener shutdown. Actual corporate-laptop browser policies
-remain a separate manual check.
+Set `PLANSPLEASE_BROWSER_ARTIFACT_DIR` to keep desktop and mobile screenshots. Don't run `scripts/cross-platform-smoke.mjs` at the same time as other tests, because it deletes build output to test a clean package build.
 
-Do not run `cross-platform-smoke.mjs` concurrently with source tests: it clears
-build outputs to verify a clean package build. Browser checks use no cloud token,
-external document endpoint or hosted service.
+## Code boundaries
 
+- `apps/` holds the CLI, the cloud service, the marketing site and the docs site. `packages/` holds code shared across workspaces.
+- Declare a cross-workspace dependency by package name in the owning `package.json`. `scripts/workspace-boundary.mjs` lists the allowed edges and the check fails on any other.
+- `@plansplease/core` is pure. Keep filesystem, network and cloud I/O in the adapters.
+- In Effect code, turn thrown errors into typed errors where they enter orchestration. Use scopes for resources that must be released. Add a `Context.Service` only when a capability is shared or has a real lifecycle.
 
-The installed offline-retention exercise runs with `node scripts/offline-retention-smoke.mjs`
-after building the CLI. `TARBALL` reuses an already verified package. It seeds an
-temporary data directory through storage APIs while the daemon is stopped, closes that
-fixture owner, then exercises only the installed CLI/HTTP operations. The fixture
-fills the real 1 GiB quota with matching sparse files and an expired snapshot,
-checks expired-snapshot cleanup, quota refusal for publication, restart, explicit
-delete, concurrent mutations and exact bundle bytes. The same exercise runs in
-native Windows/macOS packed smoke and Linux packaging CI. It changes no runtime
-quota, retention clock or shared settings.
+## CI
+
+Every PR runs one required check, `gate`. It passes when every job picked by the changed paths passes and the skipped ones were skipped on purpose. CLI changes run quality checks on Linux, packed-install smoke tests on macOS and Windows, the browser test, and an install check on the minimum runtime (Node 24.19.0, npm 11). A separate check enforces Conventional Commit PR titles.
+
+## Releases
+
+Changes to releasable code in `apps/cli` or the packages it bundles need a changeset. Run `npm run changeset`, select `@abijith-suresh/plansplease` and choose patch, minor or major. Write the summary for users. Changes that only touch Markdown, the site, the docs or the cloud service don't need one.
+
+`.github/workflows/publish.yml` handles both release channels:
+
+- **Dev builds.** Each push to `main` with pending changesets builds and smoke-tests `<next version>-dev.<YYYYMMDD>.<run>`. It publishes under the `dev` tag only when the `NPM_PUBLISH_DEV` repository variable is `true`.
+- **Stable releases.** The same workflow opens or updates the Version Packages PR. Merging it publishes to `latest` with npm provenance and creates the git tag and GitHub release.

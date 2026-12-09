@@ -54,8 +54,8 @@ plansplease upload ./artifact/
 ```
 
 `upload` returns the document's workspace preview link. The preview requires the
-owning account to be signed in; it is not an anonymous share link. CLI credentials
-permit uploads only. `get` reads local snapshots, not cloud documents. To list or
+owning account to be signed in; it is not an anonymous share link. The CLI uses its
+saved credential only to upload and to log out. `get` reads local snapshots, not cloud documents. To list or
 read cloud documents, use hosted MCP or the workspace. `plansplease logout` revokes the
 credential and requires a connection.
 

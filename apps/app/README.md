@@ -1,10 +1,13 @@
 # plansplease app
 
+This is the previous cloud app. The cloud service in [`apps/cloud`](../cloud/README.md)
+replaces it, and this workspace will be removed. The notes below describe this
+workspace's own code only.
+
 The SolidStart app owns account authentication, cloud document routes, and hosted
 MCP. Convex stores account and document metadata; UploadThing stores hosted file
-bytes. The [local development guide](../docs/src/content/docs/reference/development.mdx#full-local-workspace)
-uses filesystem storage and needs no hosted provider accounts. Hosted service
-availability is tracked in the [features reference](../docs/src/content/docs/reference/planned-features.md).
+bytes. `npm run local` runs this app with filesystem storage and needs no hosted
+provider accounts.
 
 ## Local development
 
@@ -118,10 +121,7 @@ second provider upload. Commit, failure fencing, quota and cleanup use the
 existing transactions and ownership checks. A pending receipt or unavailable
 backend means an unknown outcome; it does not authorize replay.
 
-See the [upload operation protocol](../docs/src/content/docs/reference/upload-operations.md)
-for statuses, fingerprints, crash recovery limits, retained receipt metadata and
-compatible rollout/rollback requirements. The explicit CLI `share LOCAL_ID` command opts in; legacy upload has no automatic
-retry. Legacy unkeyed uploads remain compatible.
+The CLI no longer sends keyed uploads. Legacy unkeyed uploads remain compatible.
 
 Local protocol fixtures use the production HTTP handlers, proof verification,
 mutation functions and filesystem adapter with a transaction retry/rollback

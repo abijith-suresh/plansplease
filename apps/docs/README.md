@@ -33,8 +33,8 @@ override them:
 | `PUBLIC_SITE_URL` | Marketing links in docs |
 
 The production server reads `PORT` (4322 by default), serves built files, and
-exposes `/health`. Deployments need public URL settings and Node, not cloud-app
-secrets. Hosted service availability is tracked in the
+exposes `/health`. Deployments need public URL settings and Node, not cloud
+secrets. Cloud status is tracked in the
 [features reference](src/content/docs/reference/planned-features.md).
 
 ## Content routes
