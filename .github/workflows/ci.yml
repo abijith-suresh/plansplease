@@ -102,35 +102,15 @@ jobs:
       contents: read
     uses: abijith-suresh/workflows/.github/workflows/dependency-review.yml@c299f85c6c0c73fff9b2a1e420484f5bdb482ff1 # v0.9.0
 
-  changeset-policy:
-    name: Changeset policy
-    if: github.event_name == 'pull_request'
+  changeset:
+    name: changeset
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - name: Checkout the complete pull request history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - &mise
-        name: Set up Node and npm with mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-      - &install
-        name: Install dependencies without lifecycle scripts
-        run: npm ci --ignore-scripts
-      - name: Check Changeset policy
-        if: >-
-          !(
-            github.event.pull_request.head.repo.full_name == github.repository &&
-            github.event.pull_request.head.ref == 'changeset-release/main'
-          )
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: npm run changeset:check
+      - name: Require a changeset for changed versioned packages
+        uses: abijith-suresh/workflows/.github/actions/changeset@17bb343baf493ec40eebfa542a83e929affd5d1d # v0.10.0
 
   workflow-lint:
     name: GitHub Actions workflow lint
@@ -159,8 +139,12 @@ jobs:
       contents: read
     steps:
       - *checkout
-      - *mise
-      - *install
+      - &mise
+        name: Set up Node and npm with mise
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - &install
+        name: Install dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
       - name: Format and lint CLI, packages and shared tooling
         run: |
           npm exec -- biome format apps/cli packages scripts package.json tsconfig*.json biome.json
@@ -484,7 +468,7 @@ jobs:
   policy:
     name: policy
     if: ${{ !cancelled() }}
-    needs: [changes, changeset-policy, dependency-review, workflow-lint]
+    needs: [changes, changeset, dependency-review, workflow-lint]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -497,9 +481,9 @@ jobs:
         run: *require-result
       - name: Require the expected pull request policy results
         env:
-          EXPECTED_CHANGESET: ${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}
+          EXPECTED_CHANGESET: success
           EXPECTED_DEPENDENCY: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && 'success' || 'skipped' }}
-          CHANGESET: ${{ needs.changeset-policy.result }}
+          CHANGESET: ${{ needs.changeset.result }}
           DEPENDENCY: ${{ needs.dependency-review.result }}
         run: |
           echo "changeset=$CHANGESET expected=$EXPECTED_CHANGESET dependency=$DEPENDENCY expected=$EXPECTED_DEPENDENCY"
