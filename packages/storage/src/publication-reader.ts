@@ -21,7 +21,7 @@ export class DocumentPublicationReadError extends Data.TaggedError("DocumentPubl
   readonly message: string;
 }> {}
 
-export type MetadataGatedDocumentReaderOptions = Readonly<{
+type MetadataGatedDocumentReaderOptions = Readonly<{
   readonly documentFileStore: DocumentFileStore;
   readonly metadataStore: MetadataStore;
 }>;

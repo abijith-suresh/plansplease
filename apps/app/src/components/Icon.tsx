@@ -1,6 +1,6 @@
 import { Match, Switch } from "solid-js";
 
-export type IconName =
+type IconName =
   | "menu"
   | "more"
   | "book"

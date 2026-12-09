@@ -9,7 +9,7 @@ export type DocumentMetadata = {
   readonly name?: string;
 };
 
-export type DocumentAggregate = {
+type DocumentAggregate = {
   readonly count: number;
   readonly size: number;
 };

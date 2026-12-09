@@ -14,7 +14,7 @@ export class DocumentReadAdmissionError extends Error {
   }
 }
 
-export type DocumentReadAdmissionOptions = Readonly<{
+type DocumentReadAdmissionOptions = Readonly<{
   readonly maxActiveReads: number;
   readonly maxQueuedReads: number;
   readonly queueTimeoutMs: number;

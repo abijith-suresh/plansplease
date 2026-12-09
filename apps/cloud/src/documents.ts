@@ -8,7 +8,7 @@ export const ACCOUNT_QUOTA_BYTES = 500_000_000;
 export const DOCUMENT_MAX_FILES = V1_MAX_BUNDLE_FILES;
 export const DOCUMENT_MAX_TITLE_LENGTH = cloudDocumentTitleMaxLength;
 
-export type DocumentKind = "file" | "folder";
+type DocumentKind = "file" | "folder";
 
 export interface DocumentSummary {
   readonly id: string;
@@ -20,12 +20,12 @@ export interface DocumentSummary {
   readonly createdAt: Date;
 }
 
-export interface DocumentFileInput {
+interface DocumentFileInput {
   readonly relativePath: string;
   readonly bytes: Uint8Array;
 }
 
-export interface DocumentFileRecord {
+interface DocumentFileRecord {
   readonly documentId: string;
   readonly relativePath: string;
   readonly contentType: string;
@@ -40,7 +40,7 @@ export interface CreateDocumentInput {
   readonly mcpBundleSizeBytes?: number;
 }
 
-export interface DocumentListResult {
+interface DocumentListResult {
   readonly documents: readonly DocumentSummary[];
   readonly usedBytes: number;
 }
@@ -111,7 +111,7 @@ function hasControlChars(value: string): boolean {
   return false;
 }
 
-export function validateRelativePath(path: string, maxBytes = V1_MAX_BUNDLE_PATH_BYTES): string {
+function validateRelativePath(path: string, maxBytes = V1_MAX_BUNDLE_PATH_BYTES): string {
   if (!path || Buffer.byteLength(path, "utf8") > maxBytes) {
     throw new DocumentValidationError("File path is missing or too long.");
   }
@@ -141,7 +141,7 @@ function formatContentTypeHeader(contentType: string): string {
   return UTF8_TEXT_TYPES.has(contentType) ? `${contentType}; charset=utf-8` : contentType;
 }
 
-export function normalizeDocumentTitle(rawTitle: string, fallback: string): string {
+function normalizeDocumentTitle(rawTitle: string, fallback: string): string {
   const candidate = (rawTitle.trim() || fallback.trim()).slice(0, DOCUMENT_MAX_TITLE_LENGTH).trim();
   if (!candidate || hasControlChars(candidate)) {
     throw new DocumentValidationError("Use a non-empty title without control characters.");
@@ -204,7 +204,7 @@ export async function listDocuments(sql: Sql, userId: string): Promise<DocumentL
   return { documents, usedBytes };
 }
 
-export interface DocumentPageCursor {
+interface DocumentPageCursor {
   readonly createdAt: string;
   readonly id: string;
 }

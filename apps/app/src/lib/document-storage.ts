@@ -4,8 +4,8 @@ import { createUploadThingStorage } from "./document-storage-uploadthing.ts";
 
 export { createUploadThingStorageAdapter } from "./document-storage-uploadthing.ts";
 
-export const documentStorageProviders = ["uploadthing", "filesystem"] as const;
-export type DocumentStorageProvider = (typeof documentStorageProviders)[number];
+const documentStorageProviders = ["uploadthing", "filesystem"] as const;
+type DocumentStorageProvider = (typeof documentStorageProviders)[number];
 
 export type StoredDocument = {
   storageProvider: DocumentStorageProvider;

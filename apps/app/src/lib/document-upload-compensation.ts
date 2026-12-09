@@ -1,4 +1,4 @@
-export type DocumentUploadCompensationFailure = {
+type DocumentUploadCompensationFailure = {
   objectKey: string;
   metadataCause: unknown;
   cleanupCause: unknown;

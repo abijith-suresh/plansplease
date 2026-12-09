@@ -14,7 +14,7 @@ export type DocumentId = string & {
 
 export type DocumentIdRandomBytes = (size: number) => Uint8Array;
 
-export type DocumentIdGenerationOptions = {
+type DocumentIdGenerationOptions = {
   readonly randomBytes?: DocumentIdRandomBytes;
 };
 

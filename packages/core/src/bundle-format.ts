@@ -5,7 +5,7 @@ import {
 } from "./policy.js";
 
 export const BUNDLE_HEADER_BYTES = 12;
-export const BUNDLE_MAGIC_BYTES = Uint8Array.from([0x50, 0x4c, 0x56, 0x57, 0x42, 0x4e, 0x44, 0x31]);
+const BUNDLE_MAGIC_BYTES = Uint8Array.from([0x50, 0x4c, 0x56, 0x57, 0x42, 0x4e, 0x44, 0x31]);
 
 export type BundleManifestEntry = Readonly<{
   readonly path: string;

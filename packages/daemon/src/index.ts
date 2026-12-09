@@ -40,7 +40,6 @@ import { Data, Effect, Exit, Scope } from "effect";
 import { createDocumentReadAdmission } from "./document-read-admission.js";
 import {
   DAEMON_DESCRIPTOR_NAME,
-  DAEMON_HOST,
   DAEMON_LOCK_NAME,
   DAEMON_PORT,
   DaemonPathError,
@@ -53,10 +52,7 @@ import {
   TEST_ADOPTION_PAUSE_ENV,
   TEST_CLEANUP_PAUSE_ENV,
   type DaemonConfig,
-  type DaemonConfigOptions,
-  type DaemonPathOptions,
   type DaemonPaths,
-  type DaemonTestConfigOptions,
 } from "./configuration.js";
 import { createDaemonHttpServer, type DaemonHttpServer } from "./http-server.js";
 import {
@@ -89,53 +85,28 @@ import { createDaemonApplication } from "./application.js";
 import { openManager, type ManagerServer, type ManagerLaunch } from "./manager.js";
 import { createOperationGate } from "./operation-gate.js";
 
-export {
-  DAEMON_CLEAN_PATH,
-  DAEMON_INVENTORY_PATH,
-  DAEMON_USAGE_PATH,
-  DAEMON_DELETE_PATH,
-  DAEMON_MANAGER_PATH,
-  DAEMON_DOCUMENT_READ_IDLE_TIMEOUT_MS,
-  DAEMON_DOCUMENT_READ_MAX_DURATION_MS,
-  DAEMON_DOCUMENT_READ_QUEUE_TIMEOUT_MS,
-  DAEMON_MAX_ACTIVE_DOCUMENT_READS,
-  DAEMON_MAX_QUEUED_DOCUMENT_READS,
-  DAEMON_PUBLISH_PATH,
-  DAEMON_READY_PATH,
-  DAEMON_SECRET_HEADER,
-  DAEMON_SHUTDOWN_PATH,
-  DAEMON_STATUS_PATH,
-};
-export type { DaemonStatusPayload };
+export { DAEMON_CLEAN_PATH, DAEMON_SECRET_HEADER, DAEMON_STATUS_PATH };
 export { resolveAppDataDirectory } from "./configuration.js";
 
 export {
   DAEMON_DESCRIPTOR_NAME,
-  DAEMON_HOST,
   DAEMON_LOCK_NAME,
   DAEMON_PORT,
-  DaemonPathError,
   resolveDaemonConfig,
   resolveDaemonConfigForTest,
   resolveDaemonEnvironment,
   resolveDaemonPaths,
 };
-export type {
-  DaemonConfig,
-  DaemonConfigOptions,
-  DaemonPathOptions,
-  DaemonPaths,
-  DaemonTestConfigOptions,
-};
+export type { DaemonConfig };
 
 export const DAEMON_PORT_FALLBACK_ATTEMPTS = 50;
 export const DAEMON_STARTUP_LEASE_MS = 30_000;
 export const DAEMON_STARTUP_GRACE_MS = 5_000;
 export const DAEMON_SHUTDOWN_TIMEOUT_MS = 5_000;
 /** In-flight mutations get a short drain window before shutdown cancellation. */
-export const DAEMON_SHUTDOWN_OPERATION_GRACE_MS = 4_000;
+const DAEMON_SHUTDOWN_OPERATION_GRACE_MS = 4_000;
 export const DAEMON_DESCRIPTOR_VERSION = 1;
-export const DAEMON_CLEANUP_INTERVAL_MS = V1_CLEANUP_INTERVAL_HOURS * 60 * 60 * 1_000;
+const DAEMON_CLEANUP_INTERVAL_MS = V1_CLEANUP_INTERVAL_HOURS * 60 * 60 * 1_000;
 const DAEMON_LOCK_VERSION = 1;
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const PRIVATE_FILE_MODE = 0o600;
@@ -145,8 +116,8 @@ const DELETE_REQUEST_TIMEOUT_MS = 60_000;
 // the immutable file and metadata row have both committed. Give the largest
 // allowed source a bounded timeout based on a conservative copy rate rather
 // than letting the general lifecycle timeout make the result ambiguous.
-export const DAEMON_PUBLISH_TIMEOUT_MIN_MS = 5_000;
-export const DAEMON_PUBLISH_TIMEOUT_MAX_MS = 60_000;
+const DAEMON_PUBLISH_TIMEOUT_MIN_MS = 5_000;
+const DAEMON_PUBLISH_TIMEOUT_MAX_MS = 60_000;
 const PUBLISH_COPY_RATE_BYTES_PER_SECOND = 1024 * 1024;
 const STARTUP_TIMEOUT_MS = 60_000;
 // A shutdown deadline is enforced by the daemon process. This margin lets a
@@ -166,7 +137,7 @@ const isTestProcess = () => {
   return NODE_ENV === "test";
 };
 
-export type RuntimeDescriptor = Readonly<{
+type RuntimeDescriptor = Readonly<{
   readonly version: typeof DAEMON_DESCRIPTOR_VERSION;
   readonly packageVersion?: string;
   readonly pid: number;
@@ -195,7 +166,7 @@ type LockObservation = Readonly<{
   readonly protected: boolean;
 }>;
 
-export class DaemonStartupBusyError extends Data.TaggedError("DaemonStartupBusyError")<{
+class DaemonStartupBusyError extends Data.TaggedError("DaemonStartupBusyError")<{
   readonly path: string;
   readonly message: string;
 }> {}
@@ -206,12 +177,12 @@ export class DaemonPortInUseError extends Data.TaggedError("DaemonPortInUseError
   readonly message: string;
 }> {}
 
-export class DaemonDescriptorError extends Data.TaggedError("DaemonDescriptorError")<{
+class DaemonDescriptorError extends Data.TaggedError("DaemonDescriptorError")<{
   readonly path: string;
   readonly message: string;
 }> {}
 
-export class DaemonDescriptorEndpointMismatchError extends Data.TaggedError(
+class DaemonDescriptorEndpointMismatchError extends Data.TaggedError(
   "DaemonDescriptorEndpointMismatchError"
 )<{
   readonly path: string;
@@ -237,7 +208,7 @@ export type DaemonError =
   | DaemonRequestError
   | StorageSchemaError;
 
-export type DaemonState =
+type DaemonState =
   | Readonly<{ readonly state: "stopped" }>
   | Readonly<{
       readonly state: "running";
@@ -245,19 +216,13 @@ export type DaemonState =
       readonly status: DaemonStatusPayload;
     }>;
 
-export type PublishedDaemonDocument = Readonly<{
-  readonly id: import("@plansplease/core").DocumentId;
-  readonly descriptor: RuntimeDescriptor;
-  readonly reused: boolean;
-}>;
-
-export type CleanedDaemonDocuments = Readonly<{
+type CleanedDaemonDocuments = Readonly<{
   readonly descriptor: RuntimeDescriptor;
   readonly reused: boolean;
   readonly result: DocumentCleanupResult;
 }>;
 
-export type RetrieveDaemonOptions = Readonly<{
+type RetrieveDaemonOptions = Readonly<{
   readonly daemonScriptPath: string;
   readonly documentId: import("@plansplease/core").DocumentId;
   readonly onChunk: (chunk: Uint8Array) => void | Promise<void>;
@@ -549,7 +514,7 @@ const readDescriptorObservation = async (paths: DaemonPaths) => {
   }
 };
 
-export const readDaemonDescriptor = async (paths: DaemonPaths) => {
+const readDaemonDescriptor = async (paths: DaemonPaths) => {
   const observation = await readDescriptorObservation(paths);
   if (observation === undefined) {
     return undefined;
@@ -1730,7 +1695,7 @@ const waitForReady = async (
   });
 };
 
-export type StartDaemonOptions = Readonly<{
+type StartDaemonOptions = Readonly<{
   readonly daemonScriptPath: string;
 }>;
 
@@ -1798,7 +1763,7 @@ const startDetachedDaemonPromise = async (
   }
 };
 
-export type PublishDaemonOptions = Readonly<{
+type PublishDaemonOptions = Readonly<{
   readonly daemonScriptPath: string;
   readonly sourcePath: string;
   /** The validated source size lets the client budget for the bounded copy. */

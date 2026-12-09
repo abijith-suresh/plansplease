@@ -7,7 +7,7 @@ import { cloudDocumentMaxBytes } from "@plansplease/core/cloud-policy";
 import { isFilesystemKey, isLocalDevelopment } from "../../convex/localMode.ts";
 import type { DocumentStorageAdapter } from "./document-storage.ts";
 
-export function localStorageConfiguration() {
+function localStorageConfiguration() {
   if (!isLocalDevelopment(process.env))
     throw new Error("Local storage requires local development mode");
   const root = process.env["PLANSPLEASE_LOCAL_STORAGE_DIR"];

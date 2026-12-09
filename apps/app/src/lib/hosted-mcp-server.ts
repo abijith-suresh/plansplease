@@ -9,7 +9,7 @@ import { presentMcpUpload } from "./mcp-document-links.ts";
 
 type McpBundleFile = { path: string; content: string };
 
-export type HostedMcpDocuments = {
+type HostedMcpDocuments = {
   list: (cursor: string | null, limit: number) => Promise<unknown>;
   read: (id: string, offset?: number, maxCharacters?: number, path?: string) => Promise<unknown>;
   upload: (title: string, html: string) => Promise<{ id: string }>;
@@ -25,7 +25,7 @@ export type HostedMcpDocuments = {
 // object members: 2 top-level fields, 512 array entries, and 2 fields per file.
 // The remaining budget leaves room for ordinary nested metadata while bounding
 // adversarial input before schema validation walks it.
-export const MCP_MAX_TOOL_INPUT_ELEMENTS = 2048;
+const MCP_MAX_TOOL_INPUT_ELEMENTS = 2048;
 
 const result = (value: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value) }],

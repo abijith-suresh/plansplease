@@ -31,7 +31,7 @@ import { Data, Effect } from "effect";
 import { preparePublishSource } from "./publish-source.js";
 import { parseDocumentReferenceDetails } from "./reference.js";
 
-export type LocalOperation =
+type LocalOperation =
   | "publish"
   | "get"
   | "start"
@@ -51,26 +51,26 @@ export class LocalApplicationError extends Data.TaggedError("LocalApplicationErr
   readonly message: string;
 }> {}
 
-export type LocalApplicationFailure = LocalApplicationError | DaemonError;
+type LocalApplicationFailure = LocalApplicationError | DaemonError;
 
-export type LocalApplicationOptions = Readonly<{
+type LocalApplicationOptions = Readonly<{
   readonly daemonScriptPath: string;
   readonly config?: DaemonConfig;
 }>;
 
-export type LocalPublishedDocument = Readonly<{
+type LocalPublishedDocument = Readonly<{
   readonly id: DocumentId;
   /** Stored display name; null when the daemon did not record one. */
   readonly name: string | null;
   readonly url: string;
 }>;
 
-export type LocalPublishOptions = Readonly<{
+type LocalPublishOptions = Readonly<{
   /** Overrides the name derived from the file or folder. */
   readonly name?: string;
 }>;
 
-export type LocalDaemonRunningStatus = Readonly<{
+type LocalDaemonRunningStatus = Readonly<{
   readonly state: "running";
   readonly packageVersion?: string;
   readonly pid: number;
@@ -81,12 +81,12 @@ export type LocalDaemonRunningStatus = Readonly<{
 
 export type LocalDaemonStatus = Readonly<{ readonly state: "stopped" }> | LocalDaemonRunningStatus;
 
-export type LocalDaemonStartResult = Readonly<{
+type LocalDaemonStartResult = Readonly<{
   readonly status: LocalDaemonRunningStatus;
   readonly reused: boolean;
 }>;
 
-export type LocalGetOptions = Readonly<{
+type LocalGetOptions = Readonly<{
   readonly reference: string;
   readonly onChunk: (chunk: Uint8Array) => void | Promise<void>;
 }>;
@@ -329,18 +329,7 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
   };
 };
 
-export { normalizeMacosSystemPath, resolveAppDataPaths } from "@plansplease/core";
+export { resolveAppDataPaths } from "@plansplease/core";
 export { resolveAppDataDirectory } from "@plansplease/daemon";
-export {
-  parseDocumentReference,
-  parseDocumentReferenceDetails,
-} from "./reference.js";
+export { parseDocumentReference } from "./reference.js";
 export { preparePublishSource };
-
-export type {
-  SnapshotListOptions,
-  SnapshotInventory,
-  SnapshotInventoryRow,
-  SnapshotUsage,
-  SnapshotDeleteResult,
-} from "@plansplease/storage";

@@ -76,7 +76,7 @@ const uploadCleanupWorker = makeFunctionReference<
 >("documentDeletion:processAbandonedUpload");
 const deletionLeaseMs = 11 * 60_000;
 
-export const deletionRetryDelay = (attempts: number) =>
+const deletionRetryDelay = (attempts: number) =>
   Math.min(60 * 60_000, 30_000 * 2 ** Math.min(attempts - 1, 7));
 
 const requireMutationSecret = () => {

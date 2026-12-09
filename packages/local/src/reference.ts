@@ -1,6 +1,6 @@
 import { isValidDocumentId, type DocumentId } from "@plansplease/core";
 
-export type ParsedDocumentReference = Readonly<{
+type ParsedDocumentReference = Readonly<{
   readonly documentId: DocumentId;
   readonly port?: number;
 }>;

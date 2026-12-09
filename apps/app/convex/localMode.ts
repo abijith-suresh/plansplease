@@ -1,6 +1,6 @@
 // Shared by Convex and the app. Local accounts and storage must never activate
 // from a browser-supplied flag or against a hosted Convex deployment.
-export function isLoopbackOrigin(value: string | undefined): boolean {
+function isLoopbackOrigin(value: string | undefined): boolean {
   if (!value) return false;
   try {
     const url = new URL(value);

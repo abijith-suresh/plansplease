@@ -12,8 +12,8 @@ export const STORAGE_SETTINGS_MAX_FILE_BYTES = 4 * 1024;
 export const SUGGESTED_STORAGE_CAP_BYTES = 1024 ** 3;
 export const SUGGESTED_EXPIRY_DAYS = 30;
 
-export const MIN_STORAGE_CAP_BYTES = 1;
-export const MAX_STORAGE_CAP_BYTES = Number.MAX_SAFE_INTEGER;
+const MIN_STORAGE_CAP_BYTES = 1;
+const MAX_STORAGE_CAP_BYTES = Number.MAX_SAFE_INTEGER;
 export const MIN_EXPIRY_DAYS = 1;
 export const MAX_EXPIRY_DAYS = 3650;
 
@@ -43,7 +43,7 @@ export class InvalidStorageSettingsError extends Error {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
-export const validateStorageCapBytes = (value: unknown): number => {
+const validateStorageCapBytes = (value: unknown): number => {
   if (
     typeof value !== "number" ||
     !Number.isSafeInteger(value) ||
@@ -55,7 +55,7 @@ export const validateStorageCapBytes = (value: unknown): number => {
   return value;
 };
 
-export const validateExpiryDays = (value: unknown): number => {
+const validateExpiryDays = (value: unknown): number => {
   if (
     typeof value !== "number" ||
     !Number.isSafeInteger(value) ||
@@ -75,7 +75,7 @@ const SETTINGS_KEYS = ["capBytes", "expiryDays"] as const;
  * Validates a decoded settings object. A missing key means that limit is off;
  * unknown keys and null values are refused so a typo never silently disables a limit.
  */
-export const validateStorageSettings = (value: unknown): StorageSettings => {
+const validateStorageSettings = (value: unknown): StorageSettings => {
   if (!isRecord(value)) {
     throw new InvalidStorageSettingsError("Settings must be a JSON object.");
   }

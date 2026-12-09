@@ -6,9 +6,9 @@ import { authClient } from "~/lib/auth";
 import { createDocumentPages } from "~/lib/document-pages";
 import type { DocumentRecord } from "~/lib/documents";
 
-export type DocumentsStatus = "idle" | "connecting" | "ready" | "error";
+type DocumentsStatus = "idle" | "connecting" | "ready" | "error";
 
-export type DocumentsState = {
+type DocumentsState = {
   status: DocumentsStatus;
   documents: DocumentRecord[];
   error: string;

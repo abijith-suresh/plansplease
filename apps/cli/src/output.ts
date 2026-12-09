@@ -31,7 +31,7 @@ export class UnknownCommandError extends Data.TaggedError("UnknownCommandError")
   readonly message: string;
 }> {}
 
-export class UnexpectedArgumentsError extends Data.TaggedError("UnexpectedArgumentsError")<{
+class UnexpectedArgumentsError extends Data.TaggedError("UnexpectedArgumentsError")<{
   readonly arguments: readonly string[];
   readonly message: string;
 }> {}
@@ -48,7 +48,7 @@ export class PublishCommandError extends Data.TaggedError("PublishCommandError")
   readonly message: string;
 }> {}
 
-export class OpenBrowserCommandError extends Data.TaggedError("OpenBrowserCommandError")<{
+class OpenBrowserCommandError extends Data.TaggedError("OpenBrowserCommandError")<{
   readonly sourcePath: string;
   readonly url: string;
   readonly cause: unknown;

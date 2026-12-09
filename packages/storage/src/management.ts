@@ -17,13 +17,13 @@ export type SnapshotRetention = Readonly<{
   /** When cleanup may remove the snapshot, or null when expiry is off. */
   expiresAt: number | null;
 }>;
-export const snapshotRetention = (
+const snapshotRetention = (
   row: Pick<DocumentMetadata, "lastAccessedAt">,
   expiryDays: number | null
 ): SnapshotRetention => ({
   expiresAt: expiryDays === null ? null : row.lastAccessedAt + expiryDays * DAY_MILLISECONDS,
 });
-export type SnapshotInventoryRow = Readonly<
+type SnapshotInventoryRow = Readonly<
   Omit<DocumentMetadata, "name"> &
     SnapshotRetention & {
       /** Display name, or null for a snapshot published before names existed. */
@@ -45,7 +45,7 @@ export type SnapshotDeleteResult = Readonly<{
   recovery: "none" | "retry_selection" | "clean" | "inspect";
   message?: string;
 }>;
-export class SnapshotManagementError extends Data.TaggedError("SnapshotManagementError")<{
+class SnapshotManagementError extends Data.TaggedError("SnapshotManagementError")<{
   readonly cause: unknown;
   readonly message: string;
 }> {}

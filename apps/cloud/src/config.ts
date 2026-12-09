@@ -1,4 +1,4 @@
-export interface GitHubOAuthConfig {
+interface GitHubOAuthConfig {
   readonly clientId: string;
   readonly clientSecret: string;
 }
@@ -12,7 +12,7 @@ export interface CloudAppConfig {
   readonly mcpAllowLegacyClients?: boolean;
 }
 
-export interface CloudConfig extends CloudAppConfig {
+interface CloudConfig extends CloudAppConfig {
   readonly databaseUrl: string;
   readonly port: number;
 }

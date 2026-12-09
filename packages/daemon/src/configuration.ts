@@ -42,7 +42,7 @@ const TEST_DAEMON_ENVIRONMENT_KEYS = [
   TEST_CLEANUP_PAUSE_ENV,
 ] as const;
 
-export type DaemonPathOptions = Readonly<{
+type DaemonPathOptions = Readonly<{
   readonly appDataDir?: string;
   readonly runtimeDir?: string;
 }>;
@@ -63,13 +63,13 @@ export type DaemonConfig = Readonly<{
   readonly testOnly: boolean;
 }>;
 
-export type DaemonConfigOptions = DaemonPathOptions &
+type DaemonConfigOptions = DaemonPathOptions &
   Readonly<{
     readonly strictPort?: boolean;
   }>;
 
 /** @internal Test-only configuration; the public daemon port remains fixed. */
-export type DaemonTestConfigOptions = DaemonPathOptions &
+type DaemonTestConfigOptions = DaemonPathOptions &
   Readonly<{
     readonly port: number;
     readonly strictPort?: boolean;

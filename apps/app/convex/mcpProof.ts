@@ -2,7 +2,7 @@ import { type SignedProof, signProof, verifyProof } from "./signedProof.ts";
 
 export type McpDocumentAction = "list" | "get" | "create" | "delete" | "reserve" | "abandon";
 
-export type McpDocumentProof = SignedProof;
+type McpDocumentProof = SignedProof;
 
 export type McpDocumentProofInput = Readonly<{
   action: McpDocumentAction;

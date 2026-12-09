@@ -20,7 +20,7 @@ import {
 
 const CLI_MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
-export async function checkUploadQuota(sql: Sql, userId: string, bytes: number) {
+async function checkUploadQuota(sql: Sql, userId: string, bytes: number) {
   if ((await getOwnerUsedBytes(sql, userId)) + bytes > ACCOUNT_QUOTA_BYTES) {
     throw new DocumentQuotaExceededError();
   }
@@ -73,7 +73,7 @@ function prepareBundleUpload(
   };
 }
 
-export async function readUploadForm(request: Request, length: number): Promise<FormData> {
+async function readUploadForm(request: Request, length: number): Promise<FormData> {
   const contentType = request.headers.get("content-type");
   if (!contentType || !/^multipart\/form-data\s*;/i.test(contentType)) {
     throw new DocumentValidationError("Use the document upload form to choose files.");

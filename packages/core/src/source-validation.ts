@@ -2,7 +2,7 @@ import { V1_MAX_HTML_SIZE_BYTES } from "./policy.js";
 
 export const SUPPORTED_SOURCE_EXTENSIONS = Object.freeze([".html", ".htm"] as const);
 
-export type SupportedSourceExtension = (typeof SUPPORTED_SOURCE_EXTENSIONS)[number];
+type SupportedSourceExtension = (typeof SUPPORTED_SOURCE_EXTENSIONS)[number];
 
 export class UnsupportedSourceExtensionError extends Error {
   readonly _tag = "UnsupportedSourceExtensionError" as const;
@@ -82,10 +82,4 @@ export const validateSourceFileSize = (sizeBytes: unknown) => {
   }
 
   return sizeBytes;
-};
-
-export const validateSourceFile = (path: unknown, sizeBytes: unknown) => {
-  const extension = validateSourceFileExtension(path);
-  validateSourceFileSize(sizeBytes);
-  return extension;
 };
