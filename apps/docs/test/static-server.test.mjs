@@ -8,18 +8,21 @@ import { createStaticDocsServer } from "../server/static-server.mjs";
 
 const rawRequest = (port, path, method = "GET", headers = {}) =>
   new Promise((resolve, reject) => {
-    const req = request({ hostname: "127.0.0.1", port, path, method, headers }, (res) => {
-      const chunks = [];
-      res.on("data", (chunk) => chunks.push(chunk));
-      res.on("error", reject);
-      res.on("end", () =>
-        resolve({
-          status: res.statusCode,
-          headers: res.headers,
-          body: Buffer.concat(chunks).toString(),
-        })
-      );
-    });
+    const req = request(
+      { hostname: "127.0.0.1", port, path, method, headers, agent: false },
+      (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("error", reject);
+        res.on("end", () =>
+          resolve({
+            status: res.statusCode,
+            headers: res.headers,
+            body: Buffer.concat(chunks).toString(),
+          })
+        );
+      }
+    );
     req.on("error", reject);
     req.end();
   });

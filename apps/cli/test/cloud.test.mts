@@ -4,7 +4,6 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   type Stats,
@@ -13,13 +12,13 @@ import {
 } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { cloudDocumentTitleMaxLength } from "@plansplease/core/cloud-policy";
 import { resolveAppDataPaths } from "@plansplease/local";
 import { loginToCloud, removeCloudCredentials, uploadCloudDocument } from "../dist/cloud.js";
 import { MAX_HTML_SIZE_BYTES, readBoundedCloudFile } from "../dist/cloud-file.js";
+import { waitForTestEvent, withTempDirectory } from "./support/helpers.mts";
 
 const collectRequest = async (request: IncomingMessage) => {
   const chunks: Buffer[] = [];
@@ -49,32 +48,17 @@ const close = async (server: ReturnType<typeof createServer>) =>
     server.close((error) => (error ? reject(error) : resolve()));
   });
 
-const waitForTestEvent = async (event: Promise<void>, description: string) => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([
-      event,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error(`Did not observe ${description}.`)), 5_000);
-      }),
-    ]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
-};
-
-const withIsolatedAppData = async (run: (root: string) => Promise<void>) => {
-  const root = mkdtempSync(join(tmpdir(), "plansplease-cloud-test-"));
-  const previous = process.env["PLANSPLEASE_APP_DATA_DIR"];
-  process.env["PLANSPLEASE_APP_DATA_DIR"] = join(root, "data");
-  try {
-    await run(root);
-  } finally {
-    if (previous === undefined) delete process.env["PLANSPLEASE_APP_DATA_DIR"];
-    else process.env["PLANSPLEASE_APP_DATA_DIR"] = previous;
-    rmSync(root, { recursive: true, force: true });
-  }
-};
+const withIsolatedAppData = (run: (root: string) => Promise<void>) =>
+  withTempDirectory("plansplease-cloud-test-", async (root) => {
+    const previous = process.env["PLANSPLEASE_APP_DATA_DIR"];
+    process.env["PLANSPLEASE_APP_DATA_DIR"] = join(root, "data");
+    try {
+      await run(root);
+    } finally {
+      if (previous === undefined) delete process.env["PLANSPLEASE_APP_DATA_DIR"];
+      else process.env["PLANSPLEASE_APP_DATA_DIR"] = previous;
+    }
+  });
 
 const fakeReader = (options: {
   initialSize: number;
@@ -720,39 +704,40 @@ test("cloud upload packs an artifact folder and rejects unsupported entries befo
   });
 });
 
-test("cloud credentials use the original default app-data directory when overrides are unset", async () => {
-  const root = mkdtempSync(join(tmpdir(), "plansplease-cloud-default-path-"));
-  const home = join(root, "home");
-  mkdirSync(home, { recursive: true, mode: 0o700 });
-  const envKeys = [
-    "HOME",
-    "USERPROFILE",
-    "XDG_DATA_HOME",
-    "LOCALAPPDATA",
-    "PLANSPLEASE_APP_DATA_DIR",
-    "PLANSPLEASE_DATA_DIR",
-    "PLANSPLEASE_PROFILE",
-  ] as const;
-  const saved = new Map<string, string | undefined>(envKeys.map((key) => [key, process.env[key]]));
-  process.env["HOME"] = home;
-  process.env["USERPROFILE"] = home;
-  process.env["XDG_DATA_HOME"] = join(root, "xdg");
-  process.env["LOCALAPPDATA"] = join(root, "local");
-  delete process.env["PLANSPLEASE_APP_DATA_DIR"];
-  delete process.env["PLANSPLEASE_DATA_DIR"];
-  process.env["PLANSPLEASE_PROFILE"] = "ignored-profile";
+test("cloud credentials use the original default app-data directory when overrides are unset", () =>
+  withTempDirectory("plansplease-cloud-default-path-", async (root) => {
+    const home = join(root, "home");
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    const envKeys = [
+      "HOME",
+      "USERPROFILE",
+      "XDG_DATA_HOME",
+      "LOCALAPPDATA",
+      "PLANSPLEASE_APP_DATA_DIR",
+      "PLANSPLEASE_DATA_DIR",
+      "PLANSPLEASE_PROFILE",
+    ] as const;
+    const saved = new Map<string, string | undefined>(
+      envKeys.map((key) => [key, process.env[key]])
+    );
+    process.env["HOME"] = home;
+    process.env["USERPROFILE"] = home;
+    process.env["XDG_DATA_HOME"] = join(root, "xdg");
+    process.env["LOCALAPPDATA"] = join(root, "local");
+    delete process.env["PLANSPLEASE_APP_DATA_DIR"];
+    delete process.env["PLANSPLEASE_DATA_DIR"];
+    process.env["PLANSPLEASE_PROFILE"] = "ignored-profile";
 
-  try {
-    await saveTestCredentials("https://cloud.example.test", "continuity-token");
-    const expectedPath = join(resolveAppDataPaths().appDataDir, "cloud-credentials.json");
-    assert.equal(existsSync(expectedPath), true);
-    assert.match(readFileSync(expectedPath, "utf8"), /plansplease_cli_continuity-token/);
-  } finally {
-    for (const key of envKeys) {
-      const value = saved.get(key);
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
+    try {
+      await saveTestCredentials("https://cloud.example.test", "continuity-token");
+      const expectedPath = join(resolveAppDataPaths().appDataDir, "cloud-credentials.json");
+      assert.equal(existsSync(expectedPath), true);
+      assert.match(readFileSync(expectedPath, "utf8"), /plansplease_cli_continuity-token/);
+    } finally {
+      for (const key of envKeys) {
+        const value = saved.get(key);
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));

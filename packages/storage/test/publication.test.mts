@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { DocumentId } from "@plansplease/core";
 const CAP_BYTES = 1024 ** 3;
-import { Effect } from "effect";
 import type {
   DocumentFileStore,
   DocumentMetadata,
@@ -25,13 +24,13 @@ import {
   StorageQuotaExceededError,
 } from "../dist/index.js";
 import {
+  documentId as id,
+  runEffect,
   type StorageTestEnvironment,
   type StorageTestStoreOptions,
   withStorageTestEnvironment,
 } from "./support/storage-environment.mts";
 
-const id = (character: string): DocumentId => character.repeat(21) as DocumentId;
-const runEffect = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect);
 const firstId = id("a");
 const secondId = id("b");
 const thirdId = id("c");

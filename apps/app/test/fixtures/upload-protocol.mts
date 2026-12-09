@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { tempDirectory } from "./helpers.mts";
 import { memoryDatabase } from "./memory-database.mts";
 import {
   createDocumentUploadHandler,
@@ -36,9 +34,8 @@ export async function fixture(t: { after(fn: () => Promise<void>): void }) {
   // Use the repository's explicit local-development mode, never hosted credentials.
   delete process.env["CONVEX_CLOUD_URL"];
   delete process.env["NODE_ENV"];
-  const root = await mkdtemp(join(tmpdir(), "receipt fixture ü "));
+  const root = await tempDirectory(t, "receipt fixture ü ");
   t.after(async () => {
-    await rm(root, { recursive: true, force: true });
     for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];
     Object.assign(process.env, previous);
   });

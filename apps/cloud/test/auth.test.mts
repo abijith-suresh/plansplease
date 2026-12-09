@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, describe, it, type TestContext } from "node:test";
 import { getMigrations } from "better-auth/db/migration";
-import postgres, { type Sql } from "postgres";
+import type { Sql } from "postgres";
 import { createCloudAuth } from "../src/auth.ts";
 import { type CloudAppConfig, loadCloudAppConfig, loadCloudConfig } from "../src/config.ts";
 import { migrate } from "../src/migrate.ts";
 import { createApp, startCloud } from "../src/server.ts";
+import { createAdminClient, createTestSchema, testDatabaseUrl } from "./fixtures/helpers.mts";
 
 const PROD_SECRET = "0123456789abcdef0123456789abcdef";
 const BASE_PROD_ENV = {
@@ -99,36 +99,19 @@ describe("cloud auth configuration", () => {
   });
 });
 
-const { TEST_DATABASE_URL, DATABASE_URL } = process.env;
-const databaseUrl = TEST_DATABASE_URL || DATABASE_URL;
-
-if (!databaseUrl) {
+if (!testDatabaseUrl) {
   it("cloud auth integration tests", {
     skip: "Set TEST_DATABASE_URL or DATABASE_URL to run them",
   }, () => {});
 } else {
-  const testDatabaseUrl = databaseUrl;
+  const databaseUrl = testDatabaseUrl;
   describe("cloud auth routes with PostgreSQL", () => {
-    const admin = postgres(testDatabaseUrl, { connect_timeout: 5, onnotice: () => {} });
+    const admin = createAdminClient(databaseUrl);
     after(() => admin.end());
 
     async function createSchema(test: TestContext) {
-      const schema = `cloud_auth_${randomUUID().replaceAll("-", "")}`;
-      await admin`create schema ${admin(schema)}`;
-      const clients: Sql[] = [];
-      test.after(async () => {
-        await Promise.all(clients.map((client) => client.end({ timeout: 1 })));
-        await admin`drop schema ${admin(schema)} cascade`;
-      });
-      return () => {
-        const client = postgres(testDatabaseUrl, {
-          connect_timeout: 5,
-          connection: { search_path: schema },
-          onnotice: () => {},
-        });
-        clients.push(client);
-        return client;
-      };
+      const { connect } = await createTestSchema(test, admin, databaseUrl, "cloud_auth");
+      return connect;
     }
 
     async function bootWithConfig(
@@ -146,7 +129,13 @@ if (!databaseUrl) {
       boundServer.removeAllListeners("request");
       const { getRequestListener } = await import("@hono/node-server");
       boundServer.on("request", getRequestListener(activeApp.fetch));
-      test.after(() => new Promise<void>((resolve) => boundServer.close(() => resolve())));
+      test.after(
+        () =>
+          new Promise<void>((resolve) => {
+            boundServer.close(() => resolve());
+            boundServer.closeAllConnections();
+          })
+      );
 
       return { baseUrl, config };
     }

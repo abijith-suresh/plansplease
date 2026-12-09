@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createLocalApplication } from "@plansplease/local";
 import { Effect } from "effect";
 import { runManagerCommand } from "../dist/commands/local.js";
+import { runEffect } from "./support/helpers.mts";
 
 test("ui opens a browser only with --open and help does not request a session", async () => {
   let launches = 0;
@@ -26,23 +27,14 @@ test("ui opens a browser only with --open and help does not request a session", 
   const open = async (url: string) => {
     opened.push(url);
   };
-  assert.equal(
-    await Effect.runPromise(runManagerCommand(application, ["--help"], stdout, open)),
-    0
-  );
+  assert.equal(await runEffect(runManagerCommand(application, ["--help"], stdout, open)), 0);
   assert.equal(launches, 0);
   output.length = 0;
-  assert.equal(
-    await Effect.runPromise(runManagerCommand(application, ["--json"], stdout, open)),
-    0
-  );
+  assert.equal(await runEffect(runManagerCommand(application, ["--json"], stdout, open)), 0);
   assert.deepEqual(JSON.parse(output.join("")), launch);
   assert.equal(launches, 1);
   assert.deepEqual(opened, []);
-  assert.equal(
-    await Effect.runPromise(runManagerCommand(application, ["--open"], stdout, open)),
-    0
-  );
+  assert.equal(await runEffect(runManagerCommand(application, ["--open"], stdout, open)), 0);
   assert.equal(launches, 2);
   assert.deepEqual(opened, [launch.url]);
 });

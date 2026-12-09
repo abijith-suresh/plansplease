@@ -16,11 +16,11 @@ import {
   type MetadataStore,
 } from "../dist/index.js";
 import {
+  runEffect as run,
   withStorageTestEnvironment,
   type StorageTestEnvironment,
 } from "./support/storage-environment.mts";
 
-const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 const fixture = <T,>(fn: (env: StorageTestEnvironment) => Promise<T>, options = {}) =>
   withStorageTestEnvironment("plansplease-management-", fn, options);
 const publish = async (

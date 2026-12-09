@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { buildNodeTestArgs } from "./node-test.mjs";
+import { tempDirSync, waitUntil } from "./test-helpers.mjs";
 
 const script = fileURLToPath(new URL("./check-lock.mjs", import.meta.url));
 
 function fixture(t) {
-  const temp = mkdtempSync(join(tmpdir(), "plansplease-lock-test-"));
+  const temp = tempDirSync(t, "plansplease-lock-test-");
   const user = process.getuid?.() ?? userInfo().username.replace(/[^a-zA-Z0-9._-]/g, "_");
   const lockDir = join(temp, `plansplease-check-lock-${user}`);
   const env = {
@@ -26,7 +27,6 @@ function fixture(t) {
   for (const key of ["CI", "PLANSPLEASE_NO_TEST_LOCK", "PLANSPLEASE_CHECK_LOCK_HELD"]) {
     delete env[key];
   }
-  t.after(() => rmSync(temp, { force: true, recursive: true }));
   return { lockDir, env };
 }
 
@@ -49,15 +49,6 @@ function spawnLocked(t, env, args) {
     await exited;
   });
   return { child, exited, stderr: () => stderr };
-}
-
-async function waitUntil(predicate, message) {
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline) {
-    if (predicate()) return;
-    await setTimeout(25);
-  }
-  assert.fail(message);
 }
 
 const checkOwner = `

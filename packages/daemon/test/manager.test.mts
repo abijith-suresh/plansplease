@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { request } from "node:http";
-import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
@@ -17,6 +16,7 @@ import {
 import { createDaemonApplication } from "../dist/application.js";
 import { openManager, MANAGER_CODE_TTL_MS, MANAGER_SESSION_TTL_MS } from "../dist/manager.js";
 import { createOperationGate } from "../dist/operation-gate.js";
+import { withTempDirectory } from "./support/helpers.mts";
 
 const fixture = async (
   run: (env: {
@@ -29,91 +29,90 @@ const fixture = async (
     publication: ReturnType<typeof createDocumentPublicationCoordinator>;
     clock: (delta: number) => void;
   }) => Promise<void>
-) => {
-  const directory = await mkdtemp(join(tmpdir(), "plansplease-manager-test-"));
-  await mkdir(join(directory, "assets"));
-  await writeFile(
-    join(directory, "index.html"),
-    '<!doctype html><script src="/assets/app.js"></script>'
-  );
-  await writeFile(join(directory, "assets", "app.js"), "document.body.dataset.shell='true'");
-  await writeFile(join(directory, "assets", "font.woff2"), "wOF2");
-  const metadata = Effect.runSync(openStorage(join(directory, "metadata.sqlite")));
-  const files = Effect.runSync(
-    openDocumentFileStore({
-      documentsDir: join(directory, "documents"),
-      stagingDir: join(directory, "staging"),
-    })
-  );
-  const publication = createDocumentPublicationCoordinator({
-    metadataStore: metadata,
-    documentFileStore: files,
+) =>
+  withTempDirectory("plansplease-manager-test-", async (directory) => {
+    await mkdir(join(directory, "assets"));
+    await writeFile(
+      join(directory, "index.html"),
+      '<!doctype html><script src="/assets/app.js"></script>'
+    );
+    await writeFile(join(directory, "assets", "app.js"), "document.body.dataset.shell='true'");
+    await writeFile(join(directory, "assets", "font.woff2"), "wOF2");
+    const metadata = Effect.runSync(openStorage(join(directory, "metadata.sqlite")));
+    const files = Effect.runSync(
+      openDocumentFileStore({
+        documentsDir: join(directory, "documents"),
+        stagingDir: join(directory, "staging"),
+      })
+    );
+    const publication = createDocumentPublicationCoordinator({
+      metadataStore: metadata,
+      documentFileStore: files,
+    });
+    const gate = createOperationGate();
+    let time = Date.now();
+    const manager = await openManager({
+      application: createDaemonApplication({
+        publication,
+        snapshots: createSnapshotManagement({ metadataStore: metadata, documentFileStore: files }),
+        operationGate: gate,
+        cleanExpired: async () => {},
+        settings: {
+          read: () => readStorageSettings(directory),
+          update: (change) => updateStorageSettings(directory, change),
+        },
+      }),
+      appDataDir: directory,
+      previewOrigin: "http://127.0.0.1:4777",
+      requestShutdown: () => {},
+      isShuttingDown: () => false,
+      assetsRoot: pathToFileURL(directory + sep),
+      now: () => time,
+    });
+    const launch = manager.launch();
+    const origin = launch.origin;
+    const exchange = (code = new URL(launch.url).hash.slice(1)) =>
+      fetch(`${origin}/api/session`, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+    const session = await exchange();
+    assert.equal(session.status, 200);
+    const { token } = (await session.json()) as { token: string };
+    const api = (path: string, payload: unknown = {}, bearer = token) =>
+      fetch(`${origin}/api/${path}`, {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          Authorization: `Bearer ${bearer}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+    try {
+      await run({
+        directory,
+        manager,
+        origin,
+        token,
+        exchange,
+        api,
+        publication,
+        clock: (delta) => {
+          time += delta;
+        },
+      });
+    } finally {
+      gate.close();
+      manager.revoke();
+      manager.stopAccepting();
+      manager.forceClose();
+      await manager.close();
+      await files.close();
+      metadata.close();
+    }
   });
-  const gate = createOperationGate();
-  let time = Date.now();
-  const manager = await openManager({
-    application: createDaemonApplication({
-      publication,
-      snapshots: createSnapshotManagement({ metadataStore: metadata, documentFileStore: files }),
-      operationGate: gate,
-      cleanExpired: async () => {},
-      settings: {
-        read: () => readStorageSettings(directory),
-        update: (change) => updateStorageSettings(directory, change),
-      },
-    }),
-    appDataDir: directory,
-    previewOrigin: "http://127.0.0.1:4777",
-    requestShutdown: () => {},
-    isShuttingDown: () => false,
-    assetsRoot: pathToFileURL(directory + sep),
-    now: () => time,
-  });
-  const launch = manager.launch();
-  const origin = launch.origin;
-  const exchange = (code = new URL(launch.url).hash.slice(1)) =>
-    fetch(`${origin}/api/session`, {
-      method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/json" },
-      body: JSON.stringify({ code }),
-    });
-  const session = await exchange();
-  assert.equal(session.status, 200);
-  const { token } = (await session.json()) as { token: string };
-  const api = (path: string, payload: unknown = {}, bearer = token) =>
-    fetch(`${origin}/api/${path}`, {
-      method: "POST",
-      headers: {
-        Origin: origin,
-        Authorization: `Bearer ${bearer}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-  try {
-    await run({
-      directory,
-      manager,
-      origin,
-      token,
-      exchange,
-      api,
-      publication,
-      clock: (delta) => {
-        time += delta;
-      },
-    });
-  } finally {
-    gate.close();
-    manager.revoke();
-    manager.stopAccepting();
-    manager.forceClose();
-    await manager.close();
-    await files.close();
-    metadata.close();
-    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  }
-};
 
 test("manager shell is public but data requires an independent one-use session with expiry and revocation", () =>
   fixture(async ({ directory, manager, origin, token, exchange, api, clock }) => {

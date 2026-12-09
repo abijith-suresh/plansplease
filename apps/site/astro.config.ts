@@ -1,11 +1,6 @@
 import { defineConfig } from "astro/config";
 import { loadEnv } from "vite";
-import { readSiteOrigin } from "./src/lib/public-site-url";
-
-const normalizeBasePath = (value: string | undefined) => {
-  const withoutOuterSlashes = value?.replace(/^\/+|\/+$/g, "") ?? "";
-  return withoutOuterSlashes ? `/${withoutOuterSlashes}` : "";
-};
+import { normalizeBasePath, readSiteOrigin } from "./src/lib/public-site-url";
 
 // biome-ignore lint/complexity/useLiteralKeys: Astro's environment type uses an index signature.
 const base = normalizeBasePath(process.env["BASE_PATH"]);

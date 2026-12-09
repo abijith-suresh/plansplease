@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "astro build",
+    "build": "node ../../scripts/build-once.mjs site --outputs dist/index.html --base-args 2 -- astro build",
     "start": "node server.mjs",
+    "pretest": "npm run build",
     "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mjs\"",
     "typecheck": "astro check"
   },

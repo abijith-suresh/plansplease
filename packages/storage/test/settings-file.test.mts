@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -10,15 +9,10 @@ import {
   updateStorageSettings,
   writeStorageSettings,
 } from "../dist/index.js";
+import { withTempDirectory } from "./support/storage-environment.mts";
 
-const withDirectory = async (callback: (directory: string) => Promise<void>) => {
-  const directory = await mkdtemp(join(tmpdir(), "plansplease-settings-"));
-  try {
-    await callback(join(directory, "data"));
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-};
+const withDirectory = (callback: (directory: string) => Promise<void>) =>
+  withTempDirectory("plansplease-settings-", (directory) => callback(join(directory, "data")));
 
 test("a missing settings file means both limits are off", () =>
   withDirectory(async (directory) => {

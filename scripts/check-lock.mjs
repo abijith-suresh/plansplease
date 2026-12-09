@@ -4,6 +4,7 @@ import { tmpdir, userInfo } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { resolveCommand } from "./npm-command.mjs";
 
 const POLL_MS = 1000;
 const MISSING_PID_GRACE_MS = 2000;
@@ -134,22 +135,6 @@ function signalExitCode(signal) {
   if (signal === "SIGINT") return 130;
   if (signal === "SIGTERM") return 143;
   return 1;
-}
-
-function resolveCommand(command, args) {
-  if (command === "node") return [process.execPath, args];
-  if (command === "npm") {
-    const entry = process.env.npm_execpath;
-    if (entry && isAbsolute(entry) && /\.(?:c?js|mjs)$/i.test(entry)) {
-      return [process.execPath, [entry, ...args]];
-    }
-    if (process.platform === "win32") {
-      throw new Error(
-        "Run this check through npm so npm_execpath identifies its JavaScript entry point."
-      );
-    }
-  }
-  return [command, args];
 }
 
 function runChild(executable, args, env, locked = false) {

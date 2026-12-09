@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { createServer } from "node:http";
 import { it } from "node:test";
 import { getRequestListener } from "@hono/node-server";
 import {
@@ -14,14 +12,17 @@ import {
   UnauthorizedError,
 } from "@modelcontextprotocol/client";
 import { packCloudBundle } from "@plansplease/core/cloud-bundle";
-import postgres from "postgres";
 import { issueCliCredential } from "../src/cli-credentials.ts";
 import { loadCloudAppConfig } from "../src/config.ts";
 import { migrate } from "../src/migrate.ts";
 import { createApp } from "../src/server.ts";
+import {
+  createAdminClient,
+  createTestSchema,
+  listenTestServer,
+  testDatabaseUrl,
+} from "./fixtures/helpers.mts";
 
-const { TEST_DATABASE_URL, DATABASE_URL } = process.env;
-const databaseUrl = TEST_DATABASE_URL || DATABASE_URL;
 const callbackUrl = "http://127.0.0.1:19283/callback";
 const password = "a-local-example-password";
 
@@ -139,31 +140,17 @@ async function call(client: Client, name: string, args: Record<string, unknown> 
 }
 
 it("authenticates MCP clients and scopes all six tools to their account", {
-  skip: !databaseUrl && "Set TEST_DATABASE_URL or DATABASE_URL to run the MCP integration test",
+  skip: !testDatabaseUrl && "Set TEST_DATABASE_URL or DATABASE_URL to run the MCP integration test",
 }, async (test) => {
-  assert.ok(databaseUrl);
-  const admin = postgres(databaseUrl, { connect_timeout: 5, onnotice: () => {} });
-  const schema = `cloud_mcp_${randomUUID().replaceAll("-", "")}`;
-  await admin`create schema ${admin(schema)}`;
-  const sql = postgres(databaseUrl, {
-    connect_timeout: 5,
-    connection: { search_path: schema },
-    onnotice: () => {},
+  assert.ok(testDatabaseUrl);
+  const { server, origin } = await listenTestServer(test);
+  const admin = createAdminClient(testDatabaseUrl);
+  const { connect } = await createTestSchema(test, admin, testDatabaseUrl, "cloud_mcp", {
+    closeAdmin: true,
   });
-  const server = createServer();
-  test.after(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    await sql.end({ timeout: 1 });
-    await admin`drop schema ${admin(schema)} cascade`;
-    await admin.end();
-  });
+  const sql = connect();
 
   await migrate(sql);
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const bound = server.address();
-  assert.ok(bound && typeof bound !== "string");
-  const origin = `http://127.0.0.1:${bound.port}`;
   const app = createApp(
     sql,
     loadCloudAppConfig({

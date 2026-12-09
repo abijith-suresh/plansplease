@@ -5,7 +5,6 @@ import { renameSync, symlinkSync } from "node:fs";
 import {
   appendFile,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   rm,
@@ -42,6 +41,11 @@ import {
   openDocumentFileStore,
   openDocumentFileStoreScoped,
 } from "../dist/index.js";
+import {
+  documentId,
+  runEffect,
+  withTempDirectory as withStorageTempDirectory,
+} from "./support/storage-environment.mts";
 
 const V1_MAX_HTML_SIZE_BYTES = 10 * 1024 * 1024;
 const execFileAsync = promisify(execFile);
@@ -71,19 +75,11 @@ const errorCode = (error: unknown): string | undefined => {
   return error.code;
 };
 
-const withTempDirectory = async <T,>(
-  callback: (directory: string) => T | PromiseLike<T>
-): Promise<T> => {
-  const directory = await mkdtemp(join(tmpdir(), "plansplease-document-files-"));
-  try {
-    return await callback(directory);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-};
+const withTempDirectory = <T,>(callback: (directory: string) => T | PromiseLike<T>): Promise<T> =>
+  withStorageTempDirectory("plansplease-document-files-", callback);
 
-const validId = "a".repeat(21) as DocumentId;
-const otherId = "b".repeat(21) as DocumentId;
+const validId = documentId("a");
+const otherId = documentId("b");
 
 const withStore = <T,>(callback: (environment: StoreEnvironment) => T | PromiseLike<T>) =>
   withTempDirectory(async (directory) => {
@@ -348,33 +344,33 @@ test("out-of-model hostile external staged-path replacement is retained during c
 
 test("rejects symlinked or replaced storage parents before using them", async () => {
   await withTempDirectory(async (directory) => {
-    const outside = await mkdtemp(join(tmpdir(), "plansplease-outside-"));
-    const linkedParent = join(directory, "linked-parent");
-    await symlink(outside, linkedParent);
-    assert.throws(
-      () =>
-        Effect.runSync(
-          openDocumentFileStore({
-            documentsDir: join(linkedParent, "documents"),
-            stagingDir: join(directory, "staging"),
-          })
-        ),
-      (error) => error instanceof DocumentFileStorePathError
-    );
-    await rm(outside, { recursive: true, force: true });
+    await withStorageTempDirectory("plansplease-outside-", async (outside) => {
+      const linkedParent = join(directory, "linked-parent");
+      await symlink(outside, linkedParent);
+      assert.throws(
+        () =>
+          Effect.runSync(
+            openDocumentFileStore({
+              documentsDir: join(linkedParent, "documents"),
+              stagingDir: join(directory, "staging"),
+            })
+          ),
+        (error) => error instanceof DocumentFileStorePathError
+      );
+    });
   });
 
   await withStore(async ({ directory, store }) => {
     const documents = join(directory, "documents");
-    const outside = await mkdtemp(join(tmpdir(), "plansplease-replaced-"));
-    await rm(documents, { recursive: true, force: true });
-    await symlink(outside, documents);
-    await assert.rejects(
-      store.readDocument(validId),
-      (error) => error instanceof DocumentFileStorePathError
-    );
-    await rm(documents, { force: true });
-    await rm(outside, { recursive: true, force: true });
+    await withStorageTempDirectory("plansplease-replaced-", async (outside) => {
+      await rm(documents, { recursive: true, force: true });
+      await symlink(outside, documents);
+      await assert.rejects(
+        store.readDocument(validId),
+        (error) => error instanceof DocumentFileStorePathError
+      );
+      await rm(documents, { force: true });
+    });
   });
 });
 
@@ -434,7 +430,7 @@ test("a document store scope waits for active operations before finalizing", () 
     await copyStarted;
 
     let scopeClosed = false;
-    const closing = Effect.runPromise(Scope.close(scope, Exit.void)).then(() => {
+    const closing = runEffect(Scope.close(scope, Exit.void)).then(() => {
       scopeClosed = true;
     });
     try {

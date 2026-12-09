@@ -13,14 +13,14 @@ import {
   V1_ORPHAN_RECONCILIATION_GRACE_MILLISECONDS,
 } from "../dist/index.js";
 import {
+  documentId as id,
+  runEffect,
   type StorageTestEnvironment,
   type StorageTestStoreOptions,
   withStorageTestEnvironment,
 } from "./support/storage-environment.mts";
 
 const DAY = 24 * 60 * 60 * 1000;
-const id = (character: string): DocumentId => character.repeat(21) as DocumentId;
-const runEffect = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect);
 
 const withEnvironment = <T,>(
   callback: (environment: StorageTestEnvironment) => T | PromiseLike<T>,
