@@ -13,39 +13,38 @@ marketing or docs URL:
 
 <Code code={`${appUrl}mcp`} lang="text" />
 
-The default server requires OAuth with CIMD support. An older client may need an
-operator-configured legacy mode and pre-registered native client. Repeatedly
-copying API tokens will not fix an unsupported authorization flow.
+The server requires OAuth with Client ID Metadata Document (CIMD) support by
+default. An older client that only supports dynamic registration needs the
+operator to set `MCP_ALLOW_LEGACY_CLIENTS=true` on the cloud service. Copying API
+tokens will not fix an unsupported authorization flow.
 
 ## OAuth returns to the wrong page
 
 Reconnect the MCP client after an app hostname change. For CLI uploads, run login
-again with the current app origin. Operators should check that the app and Convex
-share `SITE_URL`, and that the GitHub OAuth callback is
+again with the current app origin. Operators should check that `BETTER_AUTH_URL`
+is the service's public origin and that the GitHub OAuth callback is
 `<app-origin>/api/auth/callback/github`.
 
 ## CLI says the cloud credential was rejected
 
 <Code code={`plansplease login --cloud-url ${appUrl.replace(/\/$/, '')}`} lang="sh" />
 
-The saved credential is specific to the account and cloud origin. It permits
-uploads only. Browser sign-in does not repair or revoke a separate CLI credential.
-Logout contacts the app to revoke the saved credential before deleting it, so it
-needs a connection. Hosted services are currently offline; use the
-[local workspace](../development/#full-local-workspace) or check
-[hosted availability](../planned-features/).
+The saved credential is specific to the account and cloud origin. Browser
+sign-in does not repair or revoke a separate CLI credential. Logout contacts the
+app to revoke the saved credential before deleting it, so it needs a connection.
+The cloud workspace has no public address yet; run the
+[cloud service locally](../development/#full-local-workspace) or check
+[cloud status](../planned-features/).
 
 ## An upload is rejected
 
 Check the UTF-8 byte size, not just character count: cloud HTML is limited to
-8 MiB. Cloud uploads accept standalone HTML and artifact folders. A quota-enabled
-backend can reject an account that lacks available capacity, including pending
-cleanup bytes. Hosted service availability is in the
-[features reference](../planned-features/).
+8 MiB. Cloud uploads accept standalone HTML and artifact folders. Each account
+has a 500 MB quota, and an upload that would go past it is refused with
+`STORAGE_QUOTA_EXCEEDED`. Delete documents you no longer need to free space.
 
-A temporary provider failure may leave charged capacity until reconciliation.
-Do not retry repeatedly with a large document without checking the workspace
-and the error result.
+An upload is one database transaction. A failed upload stores nothing and uses
+no quota, so check the error before retrying.
 
 ## A local URL fails
 

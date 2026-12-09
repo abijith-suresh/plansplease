@@ -6,9 +6,10 @@ description: Give an agent the right tool and preserve earlier work while refini
 
 Use the local CLI when the agent is working in your repository and you want a
 preview on this computer. Use hosted MCP when you want to save, read, or refine
-pages in your cloud account. Hosted services are currently offline; use the
-[full local workspace](../../reference/development/#full-local-workspace) to test
-cloud account flows on your computer. See [hosted availability](../../reference/planned-features/).
+pages in your cloud account. The cloud workspace is in alpha and has no public
+address yet. To test account flows on your computer, run the
+[cloud service locally](../../reference/development/#full-local-workspace). See
+[cloud status](../../reference/planned-features/).
 
 A localhost link does not work on another person's computer. A cloud workspace
 link requires the owning account to sign in. Anonymous sharing is not available.

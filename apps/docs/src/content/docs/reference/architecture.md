@@ -1,18 +1,19 @@
 ---
 title: Architecture
-description: The boundaries between applications, local packages, authentication, metadata, and file storage.
+description: The boundaries between applications, local packages, authentication, and cloud storage.
 ---
 ## Applications
 
 | Workspace | Responsibility |
 | --- | --- |
-| `apps/app` | SolidStart account workspace, auth proxy, cloud upload/preview routes, hosted MCP |
+| `apps/cli` | The `plansplease` command and bundled local runtime |
+| `apps/cloud` | Hono service on Postgres: account workspace, CLI login and upload, previews, hosted MCP |
 | `apps/site` | Static Astro marketing pages |
 | `apps/docs` | Static Astro + Starlight guides and search |
-| `apps/cli` | The `plansplease` command and bundled local runtime |
 
-Site and docs have independent builds and deployments. They link to the app's
-public origin. The app owns its sessions and server implementation.
+Site, docs and cloud have independent builds and deployments. Site and docs link
+to the cloud service's public origin. The cloud service owns its sessions and
+server implementation.
 
 ## Local packages
 
@@ -25,6 +26,7 @@ lifecycle through typed Effect operations.
 | `@plansplease/local` | Local application API and preparing file/folder snapshots |
 | `@plansplease/daemon` | Detached loopback process, authenticated lifecycle management, HTTP delivery |
 | `@plansplease/storage` | SQLite metadata, immutable files, publication staging/finalization |
+| `@plansplease/design` | Shared design tokens and fonts for the web interfaces |
 
 Storage does not own URLs or HTTP behavior. Core performs no filesystem or cloud
 I/O; its narrow defaults read platform paths and generate IDs. The public CLI
@@ -32,52 +34,34 @@ bundles private packages so installation does not require publishing them.
 
 ## Cloud data and auth
 
-Better Auth runs through the Convex component. The app proxies auth endpoints
-and obtains a Convex token for session-authenticated requests. Convex owns
-account/document metadata, owner checks, OAuth state, upload credentials,
-quota reservations, durable upload operation receipts, and cleanup jobs. UploadThing owns the file bytes.
+Better Auth runs inside the cloud service on Postgres. It handles GitHub
+sign-in, browser sessions, CLI authorization and MCP OAuth. Postgres holds
+accounts, document metadata and document bytes. The service applies numbered
+SQL migrations when it starts.
 
-Convex has separate API and HTTP action origins. `CONVEX_URL` selects the API
-backend; `CONVEX_SITE_URL` selects HTTP/auth actions. Local CLI-generated aliases
-are `VITE_CONVEX_URL` and `VITE_CONVEX_SITE_URL`. `SITE_URL` means the **app** public
-origin, even though its name might suggest the marketing service.
+Browser sessions, CLI credentials, and MCP OAuth tokens are different
+credentials. MCP validates its resource audience and `cloud:documents` scope and
+binds every operation to the authorized account.
 
-Browser sessions, upload-only CLI credentials, and MCP OAuth tokens are different
-credentials. A CLI token is accepted only by the upload flow. MCP validates its
-resource audience and `cloud:documents` scope and binds backend operations to
-the authorized account.
+## Upload lifecycle
 
-## Upload lifecycle on main
+1. Check the request size against the 8 MiB limit before reading the body.
+2. Validate the HTML or bundle and its title.
+3. In one transaction, check the account quota and store the document and its files.
 
-1. Validate the HTML bytes and metadata.
-2. Reserve the encoded size against the account quota in a backend transaction.
-3. Upload to the provider with an absolute deadline.
-4. Commit document metadata using short-lived server proofs.
-5. Reconcile failure or queue provider cleanup without prematurely releasing quota.
+A failed upload stores nothing. There are no background cleanup jobs. Previews
+are served by the service from Postgres with a sandbox CSP, `no-store` and
+`noindex`.
 
-Uncertain provider outcomes stay charged until reconciled. Storage metadata uses
-a provider name and logical locator; an owner-bound UploadThing custom ID supports
-cleanup even when a provider response is lost. Server proofs do not go to browsers.
-
-Optional [keyed upload operations](../upload-operations/) bind the authenticated
-account and configured app origin to exact server-hashed bytes and metadata.
-Receipt admission, document commit and failure fencing use the existing backend
-transactions; repeated requests return a durable outcome without replaying bytes.
-Legacy uploads remain unkeyed.
-
-The provider adapter owns uploads, read URLs, and deletion. Standalone HTML
-previews download from storage in the browser after the app checks ownership.
-Hosted deployment status is in the [features reference](../planned-features/).
-
+## Local snapshot management
 
 Local snapshot inventory and usage pass through `LocalApplication` to the
 existing authenticated daemon. The daemon alone opens snapshot metadata.
 Deletion by ID checks current metadata, target identity, and active-read
 leases, with the same mutation gate as publication and cleanup. If metadata
 removal succeeds but file removal fails, the snapshot becomes invisible and
-cleanup reconciles the remaining file. The cloud app and hosted MCP
+cleanup reconciles the remaining file. The cloud service and hosted MCP
 remain independent of these local operations.
-
 
 The optional local browser manager is a compiled Solid client served on a second
 loopback port in the same daemon process. Its HTTP adapter calls the same daemon

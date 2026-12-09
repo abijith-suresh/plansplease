@@ -1,46 +1,41 @@
 ---
-title: Hosted availability and proposals
-description: Current hosted service availability, repository capabilities, and proposals.
+title: Cloud status and proposals
+description: What the cloud workspace does today, where it runs, and what is only proposed.
 ---
 <span id="current-staging-workflows"></span>
 
-## Hosted availability
+## Cloud status
 
-Status checked **23 October 2026**. Railway hosting is paused and offline: all
-three staging services are stopped, two production services are placeholders that
-were never deployed, and automatic deployments are disabled. Hosted app, docs,
-and marketing workflows are unavailable. Do not treat configured URLs or merged
-code as evidence that a hosted workflow can be used. For a working walkthrough,
-use the [full local workspace](../development/#full-local-workspace).
+The cloud workspace is in alpha. It is moving to a new service on Railway and
+has no public address yet. Until it does, run the
+[cloud service locally](../development/#full-local-workspace) to try it. The
+local CLI, previews and manager don't depend on the cloud.
 
 <span id="merged-changes"></span>
 
-## Implemented in this repository
+## What the cloud service does
 
-The following behavior is implemented in the current source and can be exercised
-locally with `npm run local`:
+The service in `apps/cloud` is one Node service with a Postgres database. It
+provides:
 
-- Account sign-in, standalone HTML uploads, account-owned previews, and OAuth MCP.
-- CLI folder uploads and MCP bundle tools, including relative asset previews.
-- Cloud account quotas and provider-backed storage with deferred cleanup.
-- Optional [account/origin-scoped upload operation receipts](../upload-operations/)
-  with exact-byte fingerprints and server-side replay protection.
+- GitHub sign-in, and email sign-in for local development.
+- CLI login and uploads of HTML files and artifact folders.
+- Private, sandboxed previews served by the service itself.
+- Listing and deleting documents in the browser workspace.
+- A hosted MCP endpoint that lists, reads, uploads and deletes documents.
+- A 500 MB quota per account and an 8 MiB limit per upload.
 
-Hosted use of these features requires running compatible app and Convex releases.
-Bundle previews pass through the app with a bounded cache and consume app
-bandwidth; UploadThing alpha objects have public URLs. The quota and provider
-changes require a coordinated deployment order documented in the app workspace
-README for operators.
+Uploads come from the CLI or MCP. The browser workspace does not upload.
 
 <span id="open-implementations"></span>
 <span id="proposals-only"></span>
 
-## Proposals and open work
+## Proposals
 
-- [Unlisted sharing, #130](https://github.com/abijith-suresh/plansplease/pull/130): optional bearer links with rotation, revocation, and noindex. It is not available.
-- [Revisions, #123](https://github.com/abijith-suresh/plansplease/pull/123): define stable document identity, version URLs, and agent behavior before changing uploads.
-- [Self-hosting, #129](https://github.com/abijith-suresh/plansplease/pull/129): define supported installation, authentication, storage, persistence, and upgrade contracts.
-- [Naming and environments, #122](https://github.com/abijith-suresh/plansplease/pull/122): resolve repository/product naming and environment plans.
+None of these exist today:
 
-There is no supported home-server installation, private-storage migration,
-paid storage tier, anonymous share link, or automatic revision behavior.
+- Unlisted sharing: optional links that work without signing in, with rotation and revocation.
+- Revisions: a stable document identity with versioned URLs.
+- Self-hosting: a supported install with backups and upgrades.
+
+There is no anonymous share link, paid storage tier, or automatic revision behavior.

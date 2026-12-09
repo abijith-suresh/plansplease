@@ -182,29 +182,28 @@ The cloud app, hosted MCP, cloud uploads and cloud deletions remain separate.
 
 `upload PATH` is an explicit cloud-only operation. Publish never uploads or syncs.
 Local and cloud deletion are independent. Local 10 MiB snapshots can exceed the
-cloud 8 MiB limit; local 30-day/1 GiB policy does not promise permanent offline retention.
+cloud 8 MiB limit.
 
-
-Hosted services are currently offline; see the
-[features reference](../docs/src/content/docs/reference/planned-features.md).
-For testing, start the [local workspace](../docs/src/content/docs/reference/development.mdx#full-local-workspace),
+The cloud workspace is in alpha and has no public address yet; see
+[cloud status](../docs/src/content/docs/reference/planned-features.md).
+For testing, run the [cloud service locally](../docs/src/content/docs/reference/development.mdx#full-local-workspace),
 then run:
 
 ```sh
-plansplease login --cloud-url http://127.0.0.1:3000
+plansplease login --cloud-url http://localhost:3001
 plansplease upload --open ./report.html
 plansplease upload --json ./artifact/
 plansplease logout
 ```
 
-Login opens a browser for account sign-in and CLI authorization. The local
-workspace uses a test account; the hosted configuration uses GitHub. Pass
+Login opens a browser for account sign-in and CLI authorization. A local
+service uses an email test account; the hosted service uses GitHub. Pass
 `--cloud-url <origin>` to login or set `PLANSPLEASE_CLOUD_URL` to select another
 app. Upload and logout use the destination saved at login.
 
-The credential permits uploads only and stays valid until revoked. Logout
-revokes it before removing the local file, so it requires a connection. Use MCP
-or the workspace to list and read cloud documents.
+The CLI uses the saved credential only to upload, and it stays valid until
+revoked. Logout revokes it before removing the local file, so it requires a
+connection. Use MCP or the workspace to list and read cloud documents.
 
 Upload accepts one standalone `.html` file or an artifact folder with root
 `index.html`. A bundle can contain up to 512 files and must fit within 8 MiB,
@@ -214,10 +213,9 @@ digits, dots, underscores, hyphens, and `/` folders. The complete encoded object
 counts against the account quota.
 
 The returned workspace URL requires the owning account to sign in. Relative
-stylesheets, scripts, and module imports resolve within the artifact. Bundle
-previews issue a five-minute read capability; reopen the workspace URL when it
-expires. UploadThing object URLs are public during alpha. Use non-sensitive
-content.
+stylesheets, scripts, and module imports resolve within the artifact. Opening it
+issues a signed preview link that works for one hour; reopen the workspace URL
+when it expires. Use non-sensitive content during the alpha.
 
 ## Local storage
 
