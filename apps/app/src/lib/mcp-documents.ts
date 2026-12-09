@@ -27,7 +27,7 @@ const maxReadCharacters = 32_768;
 // bounded document in this process. Access is still checked by Convex first.
 const documentReadCache = createDocumentReadCache();
 
-export type McpDocument = {
+type McpDocument = {
   id: string;
   title: string;
   sizeBytes: number;

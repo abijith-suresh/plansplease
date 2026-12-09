@@ -8,7 +8,7 @@ import type { MetadataGatedDocumentReader } from "./publication-reader.js";
 
 export type DocumentPublicationResourceState = "retained" | "unknown";
 
-export type DocumentPublicationResource = Readonly<{
+type DocumentPublicationResource = Readonly<{
   readonly id?: string;
   readonly handle?: string;
   readonly state: DocumentPublicationResourceState;
@@ -42,7 +42,7 @@ export type DocumentPublicationOrphanState = Readonly<{
   readonly resources: DocumentPublicationRecovery;
 }>;
 
-export type DocumentPublicationResult = Readonly<{
+type DocumentPublicationResult = Readonly<{
   readonly id: DocumentId;
   readonly metadata: Readonly<DocumentMetadata>;
 }>;

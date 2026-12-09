@@ -83,7 +83,7 @@ export function createUploadThingStorageAdapter(
   };
 }
 
-export function createUploadDeadlineSignal(deadlineAt: number): AbortSignal {
+function createUploadDeadlineSignal(deadlineAt: number): AbortSignal {
   return AbortSignal.timeout(remainingUploadTime(deadlineAt));
 }
 

@@ -1,7 +1,7 @@
 import type { CloudSession } from "./auth.ts";
 import { ACCOUNT_QUOTA_BYTES, type DocumentSummary } from "./documents.ts";
 
-export interface SignInPageOptions {
+interface SignInPageOptions {
   readonly githubEnabled: boolean;
   readonly emailAndPasswordEnabled: boolean;
   readonly error?: string | undefined;
@@ -9,13 +9,13 @@ export interface SignInPageOptions {
   readonly oauthQuery?: string | undefined;
 }
 
-export interface WorkspacePageOptions {
+interface WorkspacePageOptions {
   readonly documents: readonly DocumentSummary[];
   readonly usedBytes: number;
   readonly error?: string | undefined;
 }
 
-export interface ErrorPageOptions {
+interface ErrorPageOptions {
   readonly status: number;
   readonly title: string;
   readonly message: string;
@@ -55,7 +55,7 @@ const TERMINAL_ICON = icon(
 );
 const ALERT_ICON = icon('<circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 10.75v.01"/>');
 
-export function escapeHtml(value: string): string {
+function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

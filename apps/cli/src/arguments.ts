@@ -13,7 +13,7 @@ export class InvalidOptionValueError extends Data.TaggedError("InvalidOptionValu
   readonly message: string;
 }> {}
 
-export type ArgumentParsingError = UnknownOptionError | InvalidOptionValueError;
+type ArgumentParsingError = UnknownOptionError | InvalidOptionValueError;
 
 type ParsedArguments = Readonly<{
   readonly help: boolean;

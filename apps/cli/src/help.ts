@@ -232,7 +232,5 @@ Show help for the whole CLI or for one command.
 `,
 };
 
-export const HELP = ROOT_HELP;
-
 export const formatHelp = (topic?: HelpTopic) =>
   topic === undefined ? ROOT_HELP : COMMAND_HELP[topic];

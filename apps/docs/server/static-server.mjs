@@ -37,7 +37,7 @@ function matchesIfNoneMatch(value, etag) {
   return [...value.matchAll(entityTags)].some(([tag]) => tag.replace(/^W\//, "") === opaqueTag);
 }
 
-export function validateBasePath(basePath) {
+function validateBasePath(basePath) {
   if (typeof basePath !== "string" || !/^\/(?:[A-Za-z0-9_-]+\/)*$/.test(basePath))
     throw new Error("Invalid documentation build base path");
   return basePath;

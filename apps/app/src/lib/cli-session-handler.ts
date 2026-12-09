@@ -1,7 +1,7 @@
 import { cliCredentialFromRequest } from "./cli-credential.ts";
 import { isConvexConfigurationError } from "./convex-configuration-error.ts";
 
-export type CliSessionHandlerDependencies<Client> = {
+type CliSessionHandlerDependencies<Client> = {
   getAuthedClient(request: Request): Promise<{
     client: Client;
     token: string | null | undefined;

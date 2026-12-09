@@ -61,7 +61,7 @@ export function createBundleAssetHandler(dependencies: {
   };
 }
 
-export function bundleAssetResponse(bundle: CloudBundle, path: string, request: Request) {
+function bundleAssetResponse(bundle: CloudBundle, path: string, request: Request) {
   const { bytes, contentType } = cloudBundleEntry(bundle, path);
   const local = new URL(request.url);
   const localSources =

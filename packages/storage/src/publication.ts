@@ -46,11 +46,6 @@ export {
   DocumentPublicationRetryLimitError,
   type DocumentPublicationCoordinator,
   type DocumentPublicationCoordinatorOptions,
-  type DocumentPublicationOrphanState,
-  type DocumentPublicationRecovery,
-  type DocumentPublicationResource,
-  type DocumentPublicationResourceState,
-  type DocumentPublicationResult,
   type DocumentPublishOptions,
 } from "./publication-contracts.js";
 
@@ -58,8 +53,6 @@ export {
   createMetadataGatedDocumentReader,
   DocumentPublicationNotFoundError,
   DocumentPublicationReadError,
-  type MetadataGatedDocumentReader,
-  type MetadataGatedDocumentReaderOptions,
 } from "./publication-reader.js";
 
 const DEFAULT_MAX_ATTEMPTS = 8;
@@ -960,5 +953,3 @@ export const createDocumentPublicationCoordinator = (
     readPublishedDocumentEntryLease: reader.readPublishedDocumentEntryLease,
   };
 };
-
-export { defaultIsMetadataUniquenessCollision };

@@ -4,7 +4,7 @@ import { SUPPORTED_SOURCE_EXTENSIONS } from "./source-validation.js";
 /** Local names share the cloud title bound so one name fits both destinations. */
 export const SNAPSHOT_NAME_MAX_LENGTH = cloudDocumentTitleMaxLength;
 
-export type SnapshotSourceKind = "file" | "folder";
+type SnapshotSourceKind = "file" | "folder";
 
 export class InvalidSnapshotNameError extends Error {
   readonly _tag = "InvalidSnapshotNameError" as const;
@@ -80,7 +80,7 @@ const stripSourceExtension = (fileName: string) => {
  * and only the first letter is capitalized, so version tokens such as "v6" keep
  * their case. `typescript-v6-vs-v7-comparison` becomes "Typescript v6 vs v7 comparison".
  */
-export const prettifySnapshotName = (stem: string): string | undefined => {
+const prettifySnapshotName = (stem: string): string | undefined => {
   const spaced = stem
     .replace(HIDDEN_CHARACTERS, " ")
     .replace(/[-_\s]+/gu, " ")

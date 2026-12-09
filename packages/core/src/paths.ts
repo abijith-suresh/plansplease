@@ -3,17 +3,10 @@ import { posix as posixPath, win32 as win32Path } from "node:path";
 
 export type AppDataPlatform = NodeJS.Platform;
 
-export type AppDataPathDependencies = {
+type AppDataPathDependencies = {
   readonly platform: AppDataPlatform;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly homeDir: string;
-};
-
-export type AppDataPaths = {
-  readonly appDataDir: string;
-  readonly databasePath: string;
-  readonly documentsDir: string;
-  readonly stagingDir: string;
 };
 
 const APP_DIRECTORY = "plansplease";

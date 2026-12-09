@@ -15,7 +15,7 @@ export function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function formatDocumentDate(timestamp: number) {
+function formatDocumentDate(timestamp: number) {
   return new Intl.DateTimeFormat("en-US", {
     day: "numeric",
     month: "short",

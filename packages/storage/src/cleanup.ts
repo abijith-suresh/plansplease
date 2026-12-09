@@ -31,7 +31,7 @@ export type DocumentCleanupResult = Readonly<{
   readonly failures: readonly DocumentCleanupFailure[];
 }>;
 
-export type DocumentCleanupCoordinatorOptions = Readonly<{
+type DocumentCleanupCoordinatorOptions = Readonly<{
   readonly documentFileStore: DocumentFileStore;
   readonly metadataStore: MetadataStore;
   readonly now?: () => number;
@@ -41,12 +41,12 @@ export type DocumentCleanupCoordinatorOptions = Readonly<{
   readonly beforeDocumentCleanup?: (id: string, signal?: AbortSignal) => Promise<void>;
 }>;
 
-export type DocumentCleanupPassOptions = Readonly<{
+type DocumentCleanupPassOptions = Readonly<{
   /** Expiry for this pass. Null keeps every snapshot and only reconciles storage. */
   readonly retentionDays?: number | null;
 }>;
 
-export interface DocumentCleanupCoordinator {
+interface DocumentCleanupCoordinator {
   /** Concurrent calls share the pass already running, including its expiry choice. */
   readonly clean: (
     signal?: AbortSignal,
@@ -54,7 +54,7 @@ export interface DocumentCleanupCoordinator {
   ) => Effect.Effect<DocumentCleanupResult, DocumentCleanupError>;
 }
 
-export class DocumentCleanupError extends Data.TaggedError("DocumentCleanupError")<{
+class DocumentCleanupError extends Data.TaggedError("DocumentCleanupError")<{
   readonly cause: unknown;
   readonly message: string;
 }> {}

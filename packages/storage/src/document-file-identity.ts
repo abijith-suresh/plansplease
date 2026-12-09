@@ -2,7 +2,7 @@ import type { Stats } from "node:fs";
 
 export type FileIdentity = Pick<Stats, "dev" | "ino" | "birthtimeMs">;
 
-export const usableBirthtime = (value: number) => Number.isFinite(value) && value > 0;
+const usableBirthtime = (value: number) => Number.isFinite(value) && value > 0;
 
 export const sameFileIdentity = (left: FileIdentity, right: FileIdentity) => {
   if (left.dev !== right.dev || left.ino !== right.ino) {

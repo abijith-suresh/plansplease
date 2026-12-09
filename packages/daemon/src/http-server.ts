@@ -8,7 +8,7 @@ export type DaemonHttpRequestHandler = (
   isAccepting: () => boolean
 ) => Promise<void>;
 
-export type DaemonHttpErrorHandler = (response: ServerResponse, cause: unknown) => void;
+type DaemonHttpErrorHandler = (response: ServerResponse, cause: unknown) => void;
 
 export type DaemonHttpServer = Readonly<{
   readonly server: Server;

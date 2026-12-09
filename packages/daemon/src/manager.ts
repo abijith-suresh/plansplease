@@ -95,7 +95,7 @@ const loadAssets = async (root: URL) => {
   return assets;
 };
 
-export type ManagerOptions = {
+type ManagerOptions = {
   application: DaemonApplication;
   appDataDir: string;
   previewOrigin: string;

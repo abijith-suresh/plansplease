@@ -23,7 +23,7 @@ type SourceEntry = Readonly<{
   readonly snapshot: Awaited<ReturnType<typeof lstat>>;
 }>;
 
-export type PreparedPublishSource = Readonly<{
+type PreparedPublishSource = Readonly<{
   readonly sourcePath: string;
   readonly sourceSizeBytes: number;
   /** Readable name derived from the input file or folder, when it has one. */

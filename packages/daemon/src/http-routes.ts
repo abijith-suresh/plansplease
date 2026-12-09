@@ -65,7 +65,7 @@ type DocumentReadAdmission = Readonly<{
   readonly acquire: (signal?: AbortSignal) => Promise<DocumentReadPermit>;
 }>;
 
-export type DaemonHttpRouteOptions = Readonly<{
+type DaemonHttpRouteOptions = Readonly<{
   readonly descriptor: DaemonRouteDescriptor;
   readonly requestShutdown: () => void;
   readonly publicationCoordinator: DocumentPublicationCoordinator;
@@ -173,10 +173,6 @@ const PRIVATE_MANAGEMENT_PATHS = new Set([
   DAEMON_USAGE_PATH,
   DAEMON_DELETE_PATH,
   DAEMON_MANAGER_PATH,
-  "/internal/clean",
-  "/internal/ready",
-  "/internal/status",
-  "/internal/shutdown",
 ]);
 
 type PublishedDocumentRoute = Readonly<{
@@ -414,7 +410,7 @@ const handleRequest = async (
     return;
   }
 
-  if (!isAccepting() && url !== DAEMON_SHUTDOWN_PATH && url !== "/internal/shutdown") {
+  if (!isAccepting() && url !== DAEMON_SHUTDOWN_PATH) {
     response(res, 503, JSON.stringify({ error: "shutting_down" }));
     return;
   }
@@ -554,7 +550,7 @@ const handleRequest = async (
     return;
   }
 
-  if ((url === DAEMON_READY_PATH || url === "/internal/ready") && request.method === "GET") {
+  if (url === DAEMON_READY_PATH && request.method === "GET") {
     if (!isReady()) {
       response(res, 503, JSON.stringify({ ready: false, ...statusPayload(descriptor) }));
       return;
@@ -567,15 +563,15 @@ const handleRequest = async (
     acknowledgeStartup();
     return;
   }
-  if ((url === DAEMON_STATUS_PATH || url === "/internal/status") && request.method === "GET") {
+  if (url === DAEMON_STATUS_PATH && request.method === "GET") {
     response(res, 200, JSON.stringify(statusPayload(descriptor)));
     return;
   }
-  if (!isReady() && !(url === DAEMON_SHUTDOWN_PATH || url === "/internal/shutdown")) {
+  if (!isReady() && url !== DAEMON_SHUTDOWN_PATH) {
     response(res, 503, JSON.stringify({ error: "not_ready" }));
     return;
   }
-  if ((url === DAEMON_SHUTDOWN_PATH || url === "/internal/shutdown") && request.method === "POST") {
+  if (url === DAEMON_SHUTDOWN_PATH && request.method === "POST") {
     response(res, 202, JSON.stringify({ shuttingDown: true }));
     requestShutdown();
     return;
@@ -639,7 +635,7 @@ const handleRequest = async (
     response(res, 200, JSON.stringify(result));
     return;
   }
-  if ((url === DAEMON_CLEAN_PATH || url === "/internal/clean") && request.method === "POST") {
+  if (url === DAEMON_CLEAN_PATH && request.method === "POST") {
     try {
       const result = await runCleanup(requestSignal);
       response(

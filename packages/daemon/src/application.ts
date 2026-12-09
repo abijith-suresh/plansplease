@@ -7,7 +7,7 @@ import type {
 import { Effect } from "effect";
 import type { OperationGate } from "./operation-gate.js";
 
-export type StorageSettingsAccess = Readonly<{
+type StorageSettingsAccess = Readonly<{
   /** Reads the current settings file; throws when it is invalid. */
   read: () => Promise<StorageSettings>;
   /** Applies a partial change atomically. A key set to null turns that limit off. */

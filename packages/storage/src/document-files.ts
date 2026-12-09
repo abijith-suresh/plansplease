@@ -77,7 +77,29 @@ import {
   type StagedDocumentFileHandle,
 } from "./document-file-types.js";
 
-export * from "./document-file-types.js";
+export {
+  DocumentFileAlreadyExistsError,
+  DocumentFileCloneError,
+  DocumentFileDeleteError,
+  DocumentFileDiscardError,
+  DocumentFileFinalizeError,
+  type DocumentFileFormat,
+  DocumentFileNotBundleError,
+  DocumentFileNotRegularError,
+  type DocumentFileReadLease,
+  type DocumentFileResourceState,
+  DocumentFileSourceError,
+  type DocumentFileStore,
+  DocumentFileStoreClosedError,
+  DocumentFileStoreOpenError,
+  type DocumentFileStoreOptions,
+  DocumentFileStorePathError,
+  DocumentFileTargetBusyError,
+  type DocumentFileTargetCapability,
+  type DocumentFileTargetRecoveryPolicy,
+  InvalidStagedDocumentFileHandleError,
+  type StagedDocumentFileHandle,
+} from "./document-file-types.js";
 
 const MAX_STAGED_HANDLE_BYTES = 32;
 const MAX_STAGED_ALLOCATION_ATTEMPTS = 128;
@@ -2578,5 +2600,3 @@ export const openDocumentFileStoreScoped = (options: DocumentFileStoreOptions) =
   Effect.acquireRelease(openDocumentFileStore(options), (store) =>
     Effect.promise(() => store.close())
   );
-
-export { isValidStagedHandle };

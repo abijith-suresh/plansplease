@@ -3,7 +3,7 @@ import { defineSchema } from "convex/server";
 import { tables as latestTables } from "./generatedSchema";
 import { tables as legacyTables } from "./legacySchema";
 
-export const tables = {
+const tables = {
   ...legacyTables,
   ...latestTables,
   // Existing users may have optional fields from the bundled component's schema.

@@ -3,11 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  createLocalApplication,
-  type LocalApplication,
-  parseDocumentReference,
-} from "@plansplease/local";
+import { createLocalApplication, type LocalApplication } from "@plansplease/local";
 import { Effect } from "effect";
 import packageJson from "../package.json" with { type: "json" };
 import {
@@ -45,20 +41,8 @@ import {
   type StdoutWriter,
 } from "./output.js";
 
-export { formatHelp, HELP } from "./help.js";
+export { formatHelp } from "./help.js";
 export { InvalidOptionValueError, UnknownOptionError } from "./arguments.js";
-export {
-  CloudCommandError,
-  ConfigCommandError,
-  DaemonCommandError,
-  GetCommandError,
-  OpenBrowserCommandError,
-  OutputCommandError,
-  PublishCommandError,
-  UnknownCommandError,
-  UnexpectedArgumentsError,
-  type CliError,
-} from "./output.js";
 
 const SEMVER_PATTERN =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
@@ -70,9 +54,9 @@ if (packageJson.name !== "@abijith-suresh/plansplease" || !SEMVER_PATTERN.test(p
   );
 }
 
-export const VERSION = packageVersion;
+const VERSION = packageVersion;
 
-export const formatVersion = () => `plansplease ${VERSION}\n`;
+const formatVersion = () => `plansplease ${VERSION}\n`;
 
 const daemonScriptPath = () => fileURLToPath(new URL("./daemon.js", import.meta.url));
 
@@ -121,9 +105,6 @@ export const openUrl = (url: string, spawnProcess: typeof spawn = spawn) =>
     child.once("error", onError);
     child.once("spawn", onSpawn);
   });
-
-export const parseGetReference = (reference: string, port?: number) =>
-  String(parseDocumentReference(reference, port));
 
 const writeHelp = (stdout: StdoutWriter, topic?: HelpTopic) =>
   writeOutput(stdout, formatHelp(topic)).pipe(Effect.as(0));
