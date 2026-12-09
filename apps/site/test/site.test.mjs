@@ -65,8 +65,8 @@ const assertSiteBasics = (html) => {
 
 const assertCloudStorageCopy = (html) => {
   assert.ok(
-    html.includes("Cloud files have public URLs during alpha"),
-    "the site should disclose public direct cloud file access"
+    html.includes("preview links work for one hour"),
+    "the site should disclose how long cloud preview links work"
   );
   assert.doesNotMatch(
     html,
