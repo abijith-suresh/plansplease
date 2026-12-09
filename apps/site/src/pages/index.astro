@@ -163,9 +163,6 @@ const steps = [
       {
         steps.map((step, index) => (
           <li class="step" data-reveal style={`--reveal-order: ${index}`}>
-            <span class="step-node" aria-hidden="true">
-              {String(index + 1).padStart(2, "0")}
-            </span>
             <h3>{step.title}</h3>
             <p>{step.body}</p>
             {step.command ? (
@@ -739,31 +736,6 @@ const steps = [
     display: flex;
     flex-direction: column;
     padding: var(--pp-space-6);
-  }
-
-  .step-node {
-    display: inline-grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    margin-bottom: var(--pp-space-6);
-    border: 1px solid var(--pp-border);
-    border-radius: var(--site-radius-inner);
-    background-color: var(--pp-surface-raised);
-    color: var(--pp-accent);
-    font-family: var(--pp-font-mono);
-    font-size: var(--pp-font-size-13);
-    font-weight: var(--pp-weight-medium);
-    transition:
-      background-color var(--pp-duration-normal) var(--pp-ease-standard),
-      color var(--pp-duration-normal) var(--pp-ease-standard),
-      border-color var(--pp-duration-normal) var(--pp-ease-standard);
-  }
-
-  .step:hover .step-node {
-    border-color: var(--pp-accent);
-    background-color: var(--pp-accent);
-    color: var(--pp-on-accent);
   }
 
   .step h3,
