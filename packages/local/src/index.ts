@@ -1,4 +1,4 @@
-import { type DocumentId, normalizeSnapshotName } from "@plansplease/core";
+import { type DocumentId, normalizeSnapshotName, type StorageSettings } from "@plansplease/core";
 import {
   launchDaemonManager,
   type ManagerLaunch,
@@ -17,12 +17,15 @@ import {
   startDetachedDaemon,
   stopDaemon,
 } from "@plansplease/daemon";
-import type {
-  SnapshotListOptions,
-  SnapshotInventory,
-  SnapshotUsage,
-  SnapshotDeleteResult,
-  DocumentCleanupResult,
+import {
+  readStorageSettings,
+  storageSettingsPath,
+  updateStorageSettings,
+  type SnapshotListOptions,
+  type SnapshotInventory,
+  type SnapshotUsage,
+  type SnapshotDeleteResult,
+  type DocumentCleanupResult,
 } from "@plansplease/storage";
 import { Data, Effect } from "effect";
 import { preparePublishSource } from "./publish-source.js";
@@ -39,7 +42,8 @@ export type LocalOperation =
   | "ui"
   | "list"
   | "usage"
-  | "delete";
+  | "delete"
+  | "config";
 
 export class LocalApplicationError extends Data.TaggedError("LocalApplicationError")<{
   readonly operation: LocalOperation;
@@ -87,7 +91,22 @@ export type LocalGetOptions = Readonly<{
   readonly onChunk: (chunk: Uint8Array) => void | Promise<void>;
 }>;
 
+export type LocalSettings = StorageSettings &
+  Readonly<{
+    /** The settings file. It need not exist; a missing file means both limits are off. */
+    readonly path: string;
+  }>;
+
 export type LocalApplication = Readonly<{
+  /** Reads the settings file directly; no daemon is started. */
+  readonly readSettings: () => Effect.Effect<LocalSettings, LocalApplicationFailure>;
+  /**
+   * Writes the settings file directly. The running daemon reads it for each
+   * publication and cleanup pass, so no restart is needed.
+   */
+  readonly updateSettings: (
+    change: Partial<StorageSettings>
+  ) => Effect.Effect<LocalSettings, LocalApplicationFailure>;
   readonly manager: () => Effect.Effect<ManagerLaunch, LocalApplicationFailure>;
   readonly list: (
     options?: SnapshotListOptions
@@ -279,7 +298,23 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
     );
   const manager = () =>
     withConfig("ui", resolveConfig, (config) => launchDaemonManager(config, daemonOptions));
+  const settingsEffect = (run: (appDataDir: string) => Promise<StorageSettings>) =>
+    withConfig("config", resolveConfig, (config) =>
+      Effect.tryPromise({
+        try: async (): Promise<LocalSettings> => ({
+          ...(await run(config.appDataDir)),
+          path: storageSettingsPath(config.appDataDir),
+        }),
+        catch: (cause) =>
+          new LocalApplicationError({ operation: "config", cause, message: describe(cause) }),
+      })
+    );
+  const readSettings = () => settingsEffect(readStorageSettings);
+  const updateSettings = (change: Partial<StorageSettings>) =>
+    settingsEffect((appDataDir) => updateStorageSettings(appDataDir, change));
   return {
+    readSettings,
+    updateSettings,
     manager,
     publish,
     get,

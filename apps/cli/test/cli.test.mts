@@ -985,6 +985,13 @@ test("clean uses the authenticated daemon policy and startup reconciliation", as
     database.close();
     database = undefined;
 
+    // Nothing expires by default, however long ago it was opened.
+    const untouched = executeInFixture("clean");
+    assert.equal(untouched.status, 0, untouched.stderr);
+    assert.match(untouched.stdout, /found no expired or inconsistent snapshots/);
+    const enabled = executeInFixture("config", "set", "expiry-days", "30");
+    assert.equal(enabled.status, 0, enabled.stderr);
+
     assert.equal(executeInFixture("stop").status, 0);
     const restartedForStartupCleanup = executeInFixture("start");
     assert.equal(restartedForStartupCleanup.status, 0, restartedForStartupCleanup.stderr);
@@ -1136,7 +1143,7 @@ test("inventory CLI validates input before starting and deletes by id", async ()
   }
 });
 
-test("publish removes expired snapshots and refuses past 1 GiB with used space and delete guidance", async () => {
+test("a fresh install has no cap; a configured cap refuses after expiry, and unset restores the default", async () => {
   const { runtimeRoot, appDataDir, executeInFixture, cleanup } =
     await createLocalFixture("plain-cap-cli");
   const firstSource = join(runtimeRoot, "first.html");
@@ -1144,31 +1151,56 @@ test("publish removes expired snapshots and refuses past 1 GiB with used space a
   writeFileSync(firstSource, "first");
   writeFileSync(secondSource, "second");
   let database: DatabaseSync | undefined;
+  const setStored = (id: string, columns: string, values: Record<string, number>) => {
+    database = new DatabaseSync(join(appDataDir, "metadata.sqlite"), { timeout: 5000 });
+    database
+      .prepare(`UPDATE documents SET ${columns} WHERE id = :id`)
+      .run({ ...values, ":id": id });
+    database.close();
+    database = undefined;
+  };
   try {
     const first = executeInFixture("publish", firstSource, "--json");
     assert.equal(first.status, 0, first.stderr);
     const firstId = JSON.parse(first.stdout).id;
-    const quotaBytes = 1024 ** 3;
-    truncateSync(join(appDataDir, "documents", `${firstId}.html`), quotaBytes);
-    database = new DatabaseSync(join(appDataDir, "metadata.sqlite"), { timeout: 5000 });
-    database
-      .prepare("UPDATE documents SET size = :size WHERE id = :id")
-      .run({ ":size": quotaBytes, ":id": firstId });
-    database.close();
-    database = undefined;
+    // Account the first snapshot as a full GiB with a sparse file.
+    const gib = 1024 ** 3;
+    truncateSync(join(appDataDir, "documents", `${firstId}.html`), gib);
+    setStored(firstId, "size = :size", { ":size": gib });
 
+    // No cap by default: publishing goes past 1 GiB.
+    const beyond = executeInFixture("publish", secondSource, "--json");
+    assert.equal(beyond.status, 0, beyond.stderr);
+    const beyondId = JSON.parse(beyond.stdout).id;
+    const unlimited = JSON.parse(executeInFixture("usage", "--json").stdout);
+    assert.deepEqual(unlimited, {
+      bytes: gib + Buffer.byteLength("second"),
+      documentCount: 2,
+      capBytes: null,
+      expiryDays: null,
+    });
+    assert.equal(executeInFixture("delete", beyondId).status, 0);
+
+    // Turning the cap on applies to the running daemon.
+    const capped = executeInFixture("config", "set", "storage-cap", "1GiB");
+    assert.equal(capped.status, 0, capped.stderr);
+    assert.match(capped.stdout, /Size cap set to 1 GiB/);
     const refused = executeInFixture("publish", secondSource);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /1 GiB of 1 GiB is used/);
     assert.match(refused.stderr, /plansplease delete <id>/);
+    assert.match(refused.stderr, /plansplease config set storage-cap/);
+    const usageText = executeInFixture("usage");
+    assert.equal(usageText.status, 0, usageText.stderr);
+    assert.match(
+      usageText.stdout,
+      /^1 snapshot, 1 GiB\.\nSize cap: 1 GiB \(0 bytes free\)\.\nExpiry: off\.\n$/
+    );
 
-    database = new DatabaseSync(join(appDataDir, "metadata.sqlite"), { timeout: 5000 });
-    database
-      .prepare("UPDATE documents SET createdAt = 1, lastAccessedAt = 1 WHERE id = :id")
-      .run({ ":id": firstId });
-    database.close();
-    database = undefined;
-
+    // With expiry on, publication removes expired snapshots before the cap check.
+    setStored(firstId, "createdAt = 1, lastAccessedAt = 1", {});
+    assert.equal(executeInFixture("publish", secondSource).status, 1, "expiry is still off");
+    assert.equal(executeInFixture("config", "set", "expiry-days", "30").status, 0);
     const publishedAfterExpiry = executeInFixture("publish", secondSource, "--json");
     assert.equal(publishedAfterExpiry.status, 0, publishedAfterExpiry.stderr);
     assert.equal(executeInFixture("get", firstId).status, 1);
@@ -1176,8 +1208,69 @@ test("publish removes expired snapshots and refuses past 1 GiB with used space a
       JSON.parse(executeInFixture("usage", "--json").stdout).bytes,
       Buffer.byteLength("second")
     );
+
+    // A tiny cap refuses at once; unsetting both limits restores the default.
+    assert.equal(executeInFixture("config", "set", "storage-cap", "8").status, 0);
+    assert.equal(executeInFixture("publish", firstSource).status, 1);
+    assert.equal(executeInFixture("config", "unset", "storage-cap").status, 0);
+    assert.equal(executeInFixture("config", "unset", "expiry-days").status, 0);
+    assert.equal(executeInFixture("publish", firstSource).status, 0);
+    const restored = JSON.parse(executeInFixture("config", "--json").stdout);
+    assert.equal(restored.capBytes, null);
+    assert.equal(restored.expiryDays, null);
+    const rows = JSON.parse(executeInFixture("list", "--json").stdout).snapshots;
+    assert.ok(rows.every((row: { expiresAt: unknown }) => row.expiresAt === null));
   } finally {
     database?.close();
+    await cleanup();
+  }
+});
+
+test("config reads and writes the settings file without starting the daemon", async () => {
+  const { appDataDir, runtimeDir, executeInFixture, cleanup } = await createLocalFixture("config");
+  try {
+    const shown = executeInFixture("config");
+    assert.equal(shown.status, 0, shown.stderr);
+    assert.equal(shown.stdout, "storage-cap  off\nexpiry-days  off\n");
+    assert.deepEqual(JSON.parse(executeInFixture("config", "get", "--json").stdout), {
+      capBytes: null,
+      expiryDays: null,
+      path: join(appDataDir, "settings.json"),
+    });
+    assert.equal(executeInFixture("config", "set", "storage-cap", "500MiB").status, 0);
+    assert.equal(executeInFixture("config", "set", "expiry-days", "14").status, 0);
+    assert.equal(executeInFixture("config", "get", "storage-cap").stdout, "500 MiB\n");
+    assert.equal(executeInFixture("config", "get", "expiry-days").stdout, "14 days\n");
+    assert.deepEqual(JSON.parse(readFileSync(join(appDataDir, "settings.json"), "utf8")), {
+      capBytes: 500 * 1024 ** 2,
+      expiryDays: 14,
+    });
+    for (const args of [
+      ["config", "set", "storage-cap", "2GB"],
+      ["config", "set", "storage-cap", "0"],
+      ["config", "set", "expiry-days", "0"],
+      ["config", "set", "expiry-days", "forever"],
+      ["config", "set", "color", "blue"],
+      ["config", "set", "storage-cap"],
+      ["config", "unset", "storage-cap", "extra"],
+      ["config", "get", "nope"],
+      ["config", "reset"],
+    ]) {
+      const result = executeInFixture(...args, "--json");
+      assert.equal(result.status, 1, args.join(" "));
+      assert.equal(result.stdout, "");
+      assert.ok(JSON.parse(result.stderr).error.message.length > 0);
+    }
+    // A refused value leaves the file as it was.
+    assert.equal(executeInFixture("config", "get", "storage-cap").stdout, "500 MiB\n");
+
+    writeFileSync(join(appDataDir, "settings.json"), '{"capBytes": 1, "typo": true}');
+    const invalid = executeInFixture("config");
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /Unknown setting: typo/);
+    assert.match(invalid.stderr, /delete it to turn both limits off/);
+    assert.equal(existsSync(join(runtimeDir, "daemon.json")), false);
+  } finally {
     await cleanup();
   }
 });

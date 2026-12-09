@@ -59,10 +59,35 @@ plansplease clean
 
 `status` does not start the daemon or create runtime state. `start` reuses an
 authenticated daemon it owns and never terminates an unknown process on the port.
-`clean` starts or reuses the daemon, removes snapshots last accessed more than
-30 days ago, and reconciles incomplete storage operations in one pass. Active
-reads keep their snapshots until the reads finish. Cleanup also runs at startup
-and every 24 hours.
+`clean` starts or reuses the daemon, reconciles incomplete storage operations
+and, when expiry is on, removes snapshots not opened for that many days, in one
+pass. Active reads keep their snapshots until the reads finish. Cleanup also
+runs at startup and every 24 hours.
+
+## Storage limits
+
+```sh
+plansplease config
+plansplease config set storage-cap 2GiB
+plansplease config set expiry-days 30
+plansplease config unset storage-cap
+plansplease usage
+```
+
+Local snapshots have no size cap and never expire by default; they stay until
+you delete them. `storage-cap` limits the total size of local snapshots (bytes,
+or KiB, MiB, GiB, TiB), and publishing fails with a clear message when a new
+snapshot would go past it. `expiry-days` deletes snapshots not opened for that
+many days (1 to 3650). With both on, publishing removes expired snapshots
+before checking the cap. `unset` turns a limit off.
+
+Settings live in `settings.json` in the data directory. `config` reads and
+writes it without starting the daemon, and a running daemon applies changes on
+its next publish or cleanup without a restart. `--json` prints `capBytes` and
+`expiryDays`, `null` when off. An invalid hand-edited file stops publishing and
+`usage` with a message naming the file; automatic cleanup deletes nothing until
+it is fixed or removed. The manager's **Settings** view shows usage and turns
+each limit on or off.
 
 
 ## Inventory and deletion
@@ -79,17 +104,16 @@ cleanup. After updating the installed CLI, restart the daemon
 to load its new operations. Inventory reads at most 100 metadata rows per page, ordered by ID.
 `nextAfter` is omitted on the final page. Pages reflect current metadata, so a
 concurrent publication before the cursor appears on a fresh traversal. Listing
-and usage never extend retention. Each row includes `createdAt`, `lastAccessedAt`,
-`size`, and `expiresAt`. Timestamps use epoch milliseconds and size is in bytes.
-Cleanup removes snapshots more than 30 days after last access. A successful
-document read can move expiry later.
+and usage never count as opening a snapshot. Each row includes `createdAt`, `lastAccessedAt`,
+`size`, and `expiresAt` (`null` while expiry is off). Timestamps use epoch
+milliseconds and size is in bytes. A successful document read can move expiry
+later.
 
-`usage` reports the plain sum of stored snapshot sizes (`bytes`), plus the 1 GiB
-quota and retention period.
+`usage --json` reports the plain sum of stored snapshot sizes (`bytes`),
+`documentCount`, `capBytes` and `expiryDays` (`null` when a limit is off).
 It does not measure physical disk use, SQLite allocation, staging, or orphan files.
-Publishing removes expired snapshots first. If the new snapshot would still
-exceed 1 GiB, the error reports how much space is in use and suggests
-`plansplease delete <id>`.
+With a cap on, a publication that would go past it fails with how much space is
+in use and suggests `plansplease delete <id>` or a larger cap.
 
 Deletion requires the snapshot ID. It never deletes cloud
 copies. An active read retains both the metadata and file; retry after the read
@@ -131,20 +155,20 @@ At most eight unused launch codes and eight browser sessions can exist per
 daemon. Wait for code expiry, sign out of another session, or restart the daemon
 if a limit is reached.
 
-Use the shelf to list snapshots, open them on their preview origin, copy links,
-delete a local snapshot by ID, and inspect quota/retention. Publish new snapshots
-with `plansplease publish` from your terminal.
+Use the Snapshots view to list snapshots, open them on their preview origin,
+copy links and delete a local snapshot by ID. The Settings view, in the sidebar,
+shows storage use and turns the optional size cap and expiry on or off. Publish
+new snapshots with `plansplease publish` from your terminal.
 
-Inventory is paged at 50 rows and does not extend retention. Preview reads can
-extend the fixed 30-day last-access period. The 1 GiB quota counts the plain sum
-of stored snapshot sizes; it is not a physical disk-usage
-measurement. Active readers may prevent deletion. Partial results
+Inventory does not count as opening a snapshot. Opening a preview resets its
+expiry clock when expiry is on. The size cap counts the plain sum of stored
+snapshot sizes; it is not a physical disk-usage measurement. Active readers may prevent deletion. Partial results
 retain their existing cleanup/inspection guidance, including orphan recovery
 grace.
 
 The manager remains available after the CLI exits. **Stop daemon & previews**,
 `plansplease stop`, or a daemon shutdown stops both listeners. Stored snapshots
-remain on disk under the existing retention policy. Starting again requires a
+remain on disk. Starting again requires a
 fresh launch link. After replacing an installation, restart its owned daemon
 to load the new code and assets.
 
@@ -197,9 +221,10 @@ content.
 
 ## Local storage
 
-The CLI uses one data directory for snapshots, daemon runtime state and saved
-cloud credentials. Daemon state lives in the `runtime` subdirectory. The saved
-cloud sign-in lives in `cloud-credentials.json`.
+The CLI uses one data directory for snapshots, daemon runtime state, optional
+storage settings and saved cloud credentials. Daemon state lives in the
+`runtime` subdirectory. Storage limits live in `settings.json`. The saved cloud
+sign-in lives in `cloud-credentials.json`.
 
 | Platform | Default data directory |
 | --- | --- |

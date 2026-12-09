@@ -11,6 +11,8 @@ import {
   openDocumentFileStore,
   createDocumentPublicationCoordinator,
   createSnapshotManagement,
+  readStorageSettings,
+  updateStorageSettings,
 } from "@plansplease/storage";
 import { createDaemonApplication } from "../dist/application.js";
 import { openManager, MANAGER_CODE_TTL_MS, MANAGER_SESSION_TTL_MS } from "../dist/manager.js";
@@ -55,6 +57,10 @@ const fixture = async (
       snapshots: createSnapshotManagement({ metadataStore: metadata, documentFileStore: files }),
       operationGate: gate,
       cleanExpired: async () => {},
+      settings: {
+        read: () => readStorageSettings(directory),
+        update: (change) => updateStorageSettings(directory, change),
+      },
     }),
     appDataDir: directory,
     previewOrigin: "http://127.0.0.1:4777",
@@ -266,6 +272,35 @@ test("manager lists and deletes published snapshots and rejects /api/import", ()
     const result = await api("delete", { id: selected.id });
     assert.equal(((await result.json()) as { status: string }).status, "deleted");
     assert.equal(((await (await api("usage")).json()) as { bytes: number }).bytes, 0);
+  }));
+
+test("manager reports and changes the optional storage limits", () =>
+  fixture(async ({ api, directory }) => {
+    const usage = (await (await api("usage")).json()) as Record<string, unknown>;
+    assert.deepEqual(usage, { bytes: 0, documentCount: 0, capBytes: null, expiryDays: null });
+    const saved = await api("settings", { capBytes: 2048 });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(await saved.json(), {
+      bytes: 0,
+      documentCount: 0,
+      capBytes: 2048,
+      expiryDays: null,
+    });
+    assert.equal((await api("settings", { expiryDays: 30 })).status, 200);
+    assert.deepEqual(await readStorageSettings(directory), { capBytes: 2048, expiryDays: 30 });
+    assert.equal((await api("settings", { capBytes: null })).status, 200);
+    assert.deepEqual(await readStorageSettings(directory), { capBytes: null, expiryDays: 30 });
+    for (const payload of [
+      { expiryDays: 0 },
+      { capBytes: "1GiB" },
+      { capBytes: 1.5 },
+      { unknown: 1 },
+    ]) {
+      const refused = await api("settings", payload);
+      assert.equal(refused.status, 400, JSON.stringify(payload));
+      assert.equal(typeof ((await refused.json()) as { message?: unknown }).message, "string");
+    }
+    assert.deepEqual(await readStorageSettings(directory), { capBytes: null, expiryDays: 30 });
   }));
 
 test("manager bounds launch/session counts and malformed requests", () =>

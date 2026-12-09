@@ -6,9 +6,9 @@ export {
   type DocumentCleanupCoordinator,
   DocumentCleanupError,
   type DocumentCleanupFailure,
+  type DocumentCleanupPassOptions,
   type DocumentCleanupResult,
   V1_ORPHAN_RECONCILIATION_GRACE_MILLISECONDS,
-  V1_RETENTION_MILLISECONDS,
 } from "./cleanup.js";
 export {
   DOCUMENT_FILE_RECOVERY_GRACE_MILLISECONDS,
@@ -69,3 +69,4 @@ export {
 } from "./sqlite-metadata-store.js";
 
 export * from "./management.js";
+export * from "./settings-file.js";

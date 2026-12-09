@@ -1,7 +1,8 @@
-import { isValidDocumentId } from "@plansplease/core";
+import { formatStorageSize, isValidDocumentId } from "@plansplease/core";
 import type { LocalApplication, LocalDaemonStatus } from "@plansplease/local";
 import { Effect } from "effect";
 import { parseNameOption, parseOptions } from "../arguments.js";
+import { formatCap, formatExpiry } from "./config.js";
 import { formatHelp, type Command, type HelpTopic } from "../help.js";
 import {
   DaemonCommandError,
@@ -20,7 +21,17 @@ import {
 
 type DaemonCommand = Exclude<
   Command,
-  "publish" | "upload" | "login" | "logout" | "get" | "help" | "list" | "usage" | "delete" | "ui"
+  | "publish"
+  | "upload"
+  | "login"
+  | "logout"
+  | "get"
+  | "help"
+  | "list"
+  | "usage"
+  | "delete"
+  | "ui"
+  | "config"
 >;
 
 type OpenUrl = (url: string) => Promise<void>;
@@ -273,7 +284,7 @@ export const runInventoryCommand = (
               page.snapshots
                 .map(
                   (row) =>
-                    `${row.id} ${row.size} bytes expiresAt=${row.expiresAt}${row.name === null ? "" : ` name=${JSON.stringify(row.name)}`}\n`
+                    `${row.id} ${row.size} bytes${row.expiresAt === null ? "" : ` expiresAt=${row.expiresAt}`}${row.name === null ? "" : ` name=${JSON.stringify(row.name)}`}\n`
                 )
                 .join("") +
               (page.nextAfter === undefined ? "" : `Continue with --after ${page.nextAfter}\n`)
@@ -287,7 +298,9 @@ export const runInventoryCommand = (
             format,
             result,
             (usage) =>
-              `${usage.documentCount} snapshot${usage.documentCount === 1 ? "" : "s"}, ${usage.bytes}/${usage.quotaBytes} bytes. Retention: ${usage.retentionMilliseconds / 86400000} days since last access.\n`
+              `${usage.documentCount} snapshot${usage.documentCount === 1 ? "" : "s"}, ${formatStorageSize(usage.bytes)}.\n` +
+              `Size cap: ${formatCap(usage.capBytes)}${usage.capBytes === null ? "" : ` (${formatStorageSize(Math.max(0, usage.capBytes - usage.bytes))} free)`}.\n` +
+              `Expiry: ${usage.expiryDays === null ? "off" : `after ${formatExpiry(usage.expiryDays)} unopened`}.\n`
           );
           return 0;
         }
@@ -306,7 +319,7 @@ export const runInventoryCommand = (
             new DaemonCommandError({
               command,
               cause,
-              message: `Could not ${command} local snapshots: ${describe(cause)}`,
+              message: `Could not ${command === "usage" ? "read usage of" : command} local snapshots: ${describe(cause)}`,
             })
         )
       );

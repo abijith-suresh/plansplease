@@ -19,6 +19,10 @@
     "./cloud-policy": {
       "types": "./dist/cloud-policy.d.ts",
       "import": "./dist/cloud-policy.js"
+    },
+    "./storage-settings": {
+      "types": "./dist/storage-settings.d.ts",
+      "import": "./dist/storage-settings.js"
     }
   },
   "scripts": {

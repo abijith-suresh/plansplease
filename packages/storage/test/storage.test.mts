@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
-import { V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
+const CAP_BYTES = 1024 ** 3;
 import { Effect, Exit } from "effect";
 import type { DocumentMetadata, MetadataStore } from "../dist/index.js";
 import {
@@ -151,21 +151,31 @@ const openWorker = (databasePath: string) => {
   return { worker, ready: waitForWorkerMessage(worker, "ready") };
 };
 
+test("admits snapshots past any size when no cap is set", () =>
+  withStorage(({ storage }) => {
+    storage.insertDocumentMetadata(metadata("full", 1, CAP_BYTES));
+    storage.insertDocumentMetadata(metadata("past", 2, CAP_BYTES));
+    assert.deepEqual(storage.getDocumentStorageUsage(), {
+      bytes: 2 * CAP_BYTES,
+      documentCount: 2,
+    });
+  }));
+
 test("accounts stored snapshot sizes before atomically admitting a publication", () =>
   withStorage(({ storage }) => {
-    storage.insertDocumentMetadata(metadata("full", 1, V1_STORAGE_QUOTA_BYTES));
+    storage.insertDocumentMetadata(metadata("full", 1, CAP_BYTES), { quotaBytes: CAP_BYTES });
     assert.deepEqual(storage.getDocumentStorageUsage(), {
-      bytes: V1_STORAGE_QUOTA_BYTES,
+      bytes: CAP_BYTES,
       documentCount: 1,
     });
 
     assert.throws(
-      () => storage.insertDocumentMetadata(metadata("next", 2, 1)),
+      () => storage.insertDocumentMetadata(metadata("next", 2, 1), { quotaBytes: CAP_BYTES }),
       (error) =>
         error instanceof StorageQuotaExceededError &&
-        error.currentBytes === V1_STORAGE_QUOTA_BYTES &&
+        error.currentBytes === CAP_BYTES &&
         error.requestedBytes === 1 &&
-        error.quotaBytes === V1_STORAGE_QUOTA_BYTES &&
+        error.quotaBytes === CAP_BYTES &&
         /1 GiB of 1 GiB is used/.test(error.message) &&
         /plansplease delete <id>/.test(error.message)
     );
@@ -195,7 +205,7 @@ test("serializes concurrent quota admission across storage instances", () =>
       assert.equal(results.filter((result) => result === "quota").length, 1);
       const storage = Effect.runSync(openStorage(databasePath));
       try {
-        assert.equal(storage.getDocumentStorageUsage().bytes, V1_STORAGE_QUOTA_BYTES);
+        assert.equal(storage.getDocumentStorageUsage().bytes, CAP_BYTES);
       } finally {
         storage.close();
       }
@@ -206,13 +216,13 @@ test("serializes concurrent quota admission across storage instances", () =>
 
 test("retention deletion releases stored snapshot size quota", () =>
   withStorage(({ storage }) => {
-    storage.insertDocumentMetadata(metadata("expired", 1, V1_STORAGE_QUOTA_BYTES));
+    storage.insertDocumentMetadata(metadata("expired", 1, CAP_BYTES));
     assert.throws(
-      () => storage.insertDocumentMetadata(metadata("blocked", 2, 1)),
+      () => storage.insertDocumentMetadata(metadata("blocked", 2, 1), { quotaBytes: CAP_BYTES }),
       StorageQuotaExceededError
     );
     assert.notEqual(storage.deleteDocumentIfLastAccessedBefore("expired", 2), undefined);
-    storage.insertDocumentMetadata(metadata("reclaimed", 3, 1));
+    storage.insertDocumentMetadata(metadata("reclaimed", 3, 1), { quotaBytes: CAP_BYTES });
     assert.equal(storage.getDocumentMetadata("reclaimed")?.size, 1);
   }));
 

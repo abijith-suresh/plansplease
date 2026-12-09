@@ -85,8 +85,12 @@ try {
       command(process.execPath, [installed, ...args, "--json"], { cwd: fixture, env: environment })
     );
   // Seed an expired snapshot while no daemon exists, then verify startup cleanup removes it.
+  // Expiry is off by default, so turn it on in the settings file first.
   const expiredId = "expired" + "0".repeat(14);
   mkdirSync(data, { recursive: true, mode: 0o700 });
+  const settingsPath = join(data, "settings.json");
+  const settings = () => JSON.parse(readFileSync(settingsPath, "utf8"));
+  writeFileSync(settingsPath, '{"expiryDays": 30}');
   const { openStorage, openDocumentFileStore, createDocumentPublicationCoordinator } = await import(
     pathToFileURL(join(root, "packages/storage/dist/index.js")).href
   );
@@ -166,6 +170,10 @@ try {
   assert.equal(await page.getByRole("heading", { name: "Import HTML" }).count(), 0);
   assert.equal(await page.getByText("Local manager").count(), 0);
   assert.ok(await page.getByRole("link", { name: "plansplease", exact: true }).isVisible());
+  // Storage limits live in Settings, not on the main screen.
+  assert.equal(await page.locator(".meter").count(), 0);
+  assert.equal(await page.getByText(/expire/i).count(), 0);
+  assert.equal(await page.getByText(/GiB|quota/).count(), 0);
   await page.getByRole("heading", { name: "No snapshots yet", exact: true }).waitFor();
   await page.getByText("plansplease publish ./report.html", { exact: true }).waitFor();
   assert.equal(
@@ -333,6 +341,86 @@ try {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.screenshot({ path: join(artifacts, "inventory-desktop-scrolled.png") });
   }
+  // Settings: usage and the two optional limits, reachable from the sidebar.
+  const shoot = async (name, scheme, width, height) => {
+    if (!artifacts) return;
+    // Let notices leave so screenshots show the page itself.
+    await page.waitForFunction(() => !document.querySelector(".toast"), null, { timeout: 15000 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      window.scrollTo(0, 0);
+      // Let colour transitions finish after the scheme change.
+      await Promise.all(document.getAnimations().map((animation) => animation.finished));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    await page.screenshot({ path: join(artifacts, `${name}-${scheme}-${width}.png`) });
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      `${name} must not overflow horizontally at ${width}px`
+    );
+  };
+  for (const scheme of ["light", "dark"])
+    for (const [width, height] of [
+      [1280, 800],
+      [390, 844],
+    ])
+      await shoot("snapshots", scheme, width, height);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Settings", exact: true }).getAttribute("aria-current"),
+    "page"
+  );
+  const capSwitch = page.getByRole("switch", { name: "Size cap" });
+  const expirySwitch = page.getByRole("switch", { name: "Delete unopened snapshots" });
+  await page.getByText("3 snapshots", { exact: true }).waitFor();
+  assert.equal(await capSwitch.getAttribute("aria-checked"), "false");
+  assert.equal(await expirySwitch.getAttribute("aria-checked"), "true");
+  assert.equal(await page.locator(".meter").count(), 0, "no meter without a cap");
+  await capSwitch.click();
+  await page.getByRole("status").filter({ hasText: "Size cap set to 1 GiB." }).waitFor();
+  assert.deepEqual(settings(), { capBytes: 1024 ** 3, expiryDays: 30 });
+  await page.getByText(/ of 1\sGiB$/).waitFor();
+  await page.getByRole("textbox", { name: "Size cap amount" }).fill("2");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Size cap set to 2 GiB." }).waitFor();
+  assert.deepEqual(settings(), { capBytes: 2 * 1024 ** 3, expiryDays: 30 });
+  await page.getByRole("button", { name: "Save", exact: true }).waitFor({ state: "detached" });
+  // The days field validates before saving.
+  await page.getByRole("textbox", { name: /After/ }).fill("0");
+  assert.equal(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), true);
+  await page.getByText("Enter 1 to 3650 days.", { exact: true }).waitFor();
+  await page.getByRole("textbox", { name: /After/ }).fill("14");
+  await page.keyboard.press("Enter");
+  await page.getByRole("status").filter({ hasText: "14 days" }).waitFor();
+  assert.deepEqual(settings(), { capBytes: 2 * 1024 ** 3, expiryDays: 14 });
+  for (const scheme of ["light", "dark"])
+    for (const [width, height] of [
+      [1280, 800],
+      [390, 844],
+    ])
+      await shoot("settings", scheme, width, height);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Switches work from the keyboard; turning both off restores the defaults.
+  await expirySwitch.focus();
+  await page.keyboard.press("Space");
+  await page.getByRole("status").filter({ hasText: "stay until you delete them" }).waitFor();
+  await capSwitch.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("status").filter({ hasText: "Size cap off." }).waitFor();
+  assert.deepEqual(settings(), {});
+  assert.equal(await page.locator(".meter").count(), 0);
+  assert.equal(execute("usage").capBytes, null);
+  assert.equal(execute("list").snapshots[0].expiresAt, null);
+  if (artifacts) await shoot("settings-off", "light", 1280, 800);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: /^Snapshots\b/ }).click();
+  await page.getByRole("link", { name: "Extra", exact: true }).waitFor();
   await page.getByRole("button", { name: "Delete Extra", exact: true }).click();
   await page.getByRole("dialog").waitFor();
   if (artifacts) {

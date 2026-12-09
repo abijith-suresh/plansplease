@@ -251,7 +251,8 @@ const runSmoke = async () => {
       0
     );
     assert.equal(usageResult.bytes, listedBytes);
-    assert.equal(usageResult.quotaBytes, 1024 ** 3);
+    assert.equal(usageResult.capBytes, null, "no size cap by default");
+    assert.equal(usageResult.expiryDays, null, "nothing expires by default");
     const selected = firstPage.snapshots[0];
     const deleted = execute(["delete", selected.id, "--json"]);
     assertSuccessful(deleted, "packed CLI delete by id");

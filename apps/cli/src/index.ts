@@ -25,6 +25,7 @@ import {
   runDaemonCommandFromArgs,
   runDocumentCommand,
 } from "./commands/local.js";
+import { runConfigCommand } from "./commands/config.js";
 import { formatHelp, type HelpTopic } from "./help.js";
 import {
   CloudCommandError,
@@ -48,6 +49,7 @@ export { formatHelp, HELP } from "./help.js";
 export { InvalidOptionValueError, UnknownOptionError } from "./arguments.js";
 export {
   CloudCommandError,
+  ConfigCommandError,
   DaemonCommandError,
   GetCommandError,
   OpenBrowserCommandError,
@@ -343,6 +345,8 @@ const command = (
 
   if (argument === "ui") return runManagerCommand(application, trailing, stdout, openUrl);
 
+  if (argument === "config") return runConfigCommand(application, trailing, stdout);
+
   if (argument === "publish" || argument === "get") {
     return runDocumentCommand(argument, application, trailing, stdout, openUrl);
   }
@@ -394,6 +398,7 @@ const boundary = (program: Effect.Effect<number, CliError>) =>
         "OpenBrowserCommandError",
         "GetCommandError",
         "CloudCommandError",
+        "ConfigCommandError",
         "OutputCommandError",
       ],
       () => Effect.succeed(1)

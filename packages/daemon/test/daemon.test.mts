@@ -1105,6 +1105,8 @@ test("shutdown waits for a manual cleanup before closing storage", async () => {
       });
       return ready.status === 200 ? true : undefined;
     });
+    // Expiry is off by default; turning it on applies to the running daemon.
+    writeFileSync(join(appDataDir, "settings.json"), '{"expiryDays": 30}');
     metadataStore = Effect.runSync(openStorage(join(appDataDir, "metadata.sqlite")));
     const currentMetadataStore = metadataStore;
     assert.ok(currentMetadataStore);
@@ -1389,12 +1391,25 @@ test("one manual cleanup removes every expired snapshot before it responds", asy
         size: 1,
       });
     }
-    const cleanResponse = await fetch(`http://127.0.0.1:${port}/__plansplease/clean`, {
-      method: "POST",
-      headers: { "x-plansplease-secret": descriptor.secret },
-    });
-    assert.equal(cleanResponse.status, 200);
-    const result = (await cleanResponse.json()) as { readonly removedDocuments: number };
+    const clean = async () => {
+      const cleanResponse = await fetch(`http://127.0.0.1:${port}/__plansplease/clean`, {
+        method: "POST",
+        headers: { "x-plansplease-secret": descriptor.secret },
+      });
+      assert.equal(cleanResponse.status, 200);
+      return (await cleanResponse.json()) as {
+        readonly removedDocuments: number;
+        readonly cutoff: number | null;
+      };
+    };
+    // Nothing expires by default, however old.
+    const kept = await clean();
+    assert.equal(kept.removedDocuments, 0);
+    assert.equal(kept.cutoff, null);
+    assert.equal(currentMetadataStore.getDocumentAggregate().count, documents);
+    // Turning expiry on takes effect without restarting the daemon.
+    writeFileSync(join(appDataDir, "settings.json"), '{"expiryDays": 30}');
+    const result = await clean();
     assert.equal(result.removedDocuments, documents);
     assert.equal(currentMetadataStore.getDocumentAggregate().count, 0);
     await runEffect(

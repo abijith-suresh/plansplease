@@ -247,6 +247,8 @@ export const createDocumentPublicationCoordinator = (
   ) => {
     signal?.throwIfAborted();
     const name = options.name === undefined ? undefined : normalizeSnapshotName(options.name);
+    const insertOptions =
+      options.quotaBytes === undefined ? {} : { quotaBytes: options.quotaBytes };
     // Track handles per call so concurrent publications cannot compensate
     // one another's resources.
     const ownedHandles = new Map<string, OwnedHandleState>();
@@ -745,7 +747,7 @@ export const createDocumentPublicationCoordinator = (
                 // metadata commit; cleanup can only observe the target as busy
                 // until this insertion has crossed its SQLite boundary.
                 signal?.throwIfAborted();
-                metadataStore.insertDocumentMetadata(candidate);
+                metadataStore.insertDocumentMetadata(candidate, insertOptions);
                 metadata = candidate;
               } catch (cause) {
                 targetCommitCause = cause;
@@ -860,7 +862,7 @@ export const createDocumentPublicationCoordinator = (
               ...(name === undefined ? {} : { name }),
             });
             signal?.throwIfAborted();
-            metadataStore.insertDocumentMetadata(candidate);
+            metadataStore.insertDocumentMetadata(candidate, insertOptions);
             metadata = candidate;
           } catch (cause) {
             await recoverMetadataCommitFailure({

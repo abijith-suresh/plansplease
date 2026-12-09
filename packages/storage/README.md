@@ -31,11 +31,13 @@ malicious same-user process racing filesystem paths; Node also cannot inspect
 Windows ACLs or classify all reparse points. Windows deployments must provision
 an account-owned app-data directory that other users cannot write.
 
-The fixed local quota is 1 GiB counted as the plain sum of stored snapshot sizes.
-It does not bound physical disk use, staging, or orphan files. Cleanup applies
-the fixed 30-day last-access retention policy in a single pass, keeps snapshots
-with active read leases, and removes stale staging files. The quota is not
-user-configurable.
+There is no size cap or expiry by default. A caller can pass an optional cap,
+counted as the plain sum of stored snapshot sizes, when admitting metadata; it
+does not bound physical disk use, staging, or orphan files. Cleanup reconciles
+storage in a single pass, removes expired snapshots only when a pass is given an
+expiry in days, keeps snapshots with active read leases, and removes stale
+staging files. `settings-file` reads and atomically replaces the user's
+`settings.json`; an invalid file is an error, never a silent default.
 
 
 ## Snapshot management

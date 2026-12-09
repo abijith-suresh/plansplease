@@ -4,7 +4,7 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { DocumentId } from "@plansplease/core";
-import { V1_STORAGE_QUOTA_BYTES } from "@plansplease/core";
+const CAP_BYTES = 1024 ** 3;
 import { Effect } from "effect";
 import type {
   DocumentFileStore,
@@ -69,14 +69,14 @@ const coordinator = (
 const publicationFile = (documentsDir: string, documentId: string): string =>
   join(documentsDir, `${documentId}.html`);
 
-test("rejects a publication at the fixed quota and compensates its finalized file", () =>
+test("rejects a publication at a configured cap and compensates its finalized file", () =>
   withEnvironment(
     async ({ directory, documentFileStore, metadataStore, documentsDir, stagingDir }) => {
       metadataStore.insertDocumentMetadata({
         id: firstId,
         createdAt: 1,
         lastAccessedAt: 1,
-        size: V1_STORAGE_QUOTA_BYTES,
+        size: CAP_BYTES,
       });
       const source = join(directory, "over-quota.html");
       await writeFile(source, "x");
@@ -84,7 +84,9 @@ test("rejects a publication at the fixed quota and compensates its finalized fil
       await assert.rejects(
         runEffect(
           coordinator(documentFileStore, metadataStore, { generateId: () => secondId }).publish(
-            source
+            source,
+            undefined,
+            { quotaBytes: CAP_BYTES }
           )
         ),
         (error) =>

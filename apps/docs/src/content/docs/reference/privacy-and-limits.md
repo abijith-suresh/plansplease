@@ -37,11 +37,11 @@ viewer's browser.
 | Cloud HTML or artifact bundle | 8 MiB of encoded bytes |
 | MCP document read | 32,768 characters per call |
 | MCP document list | 50 records per page maximum |
-| Local committed snapshots | 1 GiB quota (plain sum of stored snapshot sizes) |
+| Local committed snapshots | No cap by default; optional size cap (plain sum of stored snapshot sizes) |
 | Cloud account quota implementation | Configurable; defaults to 500,000,000 bytes |
 
-The local quota counts stored snapshot sizes. Physical disk use also includes
-SQLite, staging files, and orphan files. The cloud quota counts stored files,
+The optional local size cap counts stored snapshot sizes. Physical disk use also
+includes SQLite, staging files, and orphan files. The cloud quota counts stored files,
 reservations, pending deletion, and unresolved provider outcomes.
 It releases charged capacity only after cleanup is confirmed. The object limit
 uses binary MiB; the cloud account default uses decimal MB. See
@@ -52,10 +52,12 @@ complete encoded object, including its manifest, counts against the same quota.
 
 ## Local retention and deletion
 
-Local snapshots expire 30 days after last successful access. Use
-`plansplease delete <id>` to delete a snapshot manually.
-Cleanup runs at startup, every 24 hours, before publication when snapshots have
-expired, and when you run `plansplease clean`.
+Local snapshots never expire by default; they stay until you run
+`plansplease delete <id>` or delete them in the manager. If you turn on expiry
+with `plansplease config set expiry-days <days>` or the manager's Settings view,
+snapshots not opened for that many days are removed. That cleanup runs at
+startup, every 24 hours, before publication when snapshots have expired, and
+when you run `plansplease clean`. See [storage limits](../../guides/cli/#storage-limits).
 Local state is private to the user profile and the daemon binds to loopback.
 
 Cloud deletion hides the document and queues provider cleanup with retries.

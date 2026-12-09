@@ -11,6 +11,7 @@ export const COMMANDS = [
   "clean",
   "list",
   "usage",
+  "config",
   "delete",
   "ui",
   "help",
@@ -33,7 +34,8 @@ Commands:
   stop                   Gracefully stop the local daemon
   restart                Restart the local daemon
   list                   List local snapshots in bounded pages
-  usage                  Show snapshot storage usage and retention
+  usage                  Show snapshot count, size and storage limits
+  config [get|set|unset] Show or change the optional size cap and expiry
   delete <id>            Delete one local snapshot
   clean                  Remove expired snapshots and reconcile storage
   ui                     Start the local manager and print a one-use launch link
@@ -64,9 +66,9 @@ Publish one immutable HTML snapshot and print its localhost URL.
 The input may be an HTML file or a page folder containing index.html.
 The snapshot is named after its file (typescript-v6-vs-v7-comparison.html
 becomes "Typescript v6 vs v7 comparison"), or after the folder for a page
-folder. Publishing removes
-expired snapshots before checking the 1 GiB storage cap. Use plansplease
-delete <id> to free space if the cap would still be exceeded.
+folder. Local storage has no size cap and snapshots never expire unless you
+turn those limits on with plansplease config. With a cap on, publishing first
+removes expired snapshots, then fails if the cap would still be exceeded.
 
 Options:
   -h, --help             Show this help message
@@ -149,6 +151,7 @@ Options:
   clean: `Usage: plansplease clean [options]
 
 Remove expired snapshots and reconcile incomplete storage operations in one pass.
+Nothing expires unless expiry is on (plansplease config set expiry-days <days>).
 Active reads keep their snapshots until the reads finish.
 
 Options:
@@ -169,12 +172,33 @@ Options:
 `,
   usage: `Usage: plansplease usage [options]
 
-Show stored snapshot bytes, the 1 GiB quota, and 30-day last-access retention.
-Starts or reuses the local daemon, including startup cleanup.
+Show how many snapshots are stored, their total size, and whether the size cap
+and expiry are on. Starts or reuses the local daemon, including startup cleanup.
 
 Options:
   -h, --help             Show this help message
   --json                 Print usage as one JSON object
+`,
+  config: `Usage: plansplease config [options] [get [key] | set <key> <value> | unset <key>]
+
+Show or change the optional local storage limits. Both are off by default, so
+snapshots stay until you delete them. Changes apply right away, even to a
+running daemon.
+
+Keys:
+  storage-cap            Largest total size for local snapshots, such as 500MiB
+                         or 2GiB. Publishing fails when it would go past the cap.
+  expiry-days            Delete snapshots not opened for this many days (1..3650).
+
+Examples:
+  plansplease config
+  plansplease config set storage-cap 2GiB
+  plansplease config set expiry-days 30
+  plansplease config unset storage-cap
+
+Options:
+  -h, --help             Show this help message
+  --json                 Print capBytes and expiryDays (null when off) as one JSON object
 `,
   delete: `Usage: plansplease delete [options] <id>
 

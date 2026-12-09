@@ -607,7 +607,15 @@ const handleRequest = async (
     return;
   }
   if (url === DAEMON_USAGE_PATH && request.method === "GET") {
-    response(res, 200, JSON.stringify(await application.usage()));
+    let usage: Awaited<ReturnType<typeof application.usage>>;
+    try {
+      usage = await application.usage();
+    } catch (cause) {
+      // An invalid settings file is the expected failure; report it, not a bare 500.
+      response(res, 422, JSON.stringify({ error: "usage_failed", message: describe(cause) }));
+      return;
+    }
+    response(res, 200, JSON.stringify(usage));
     return;
   }
   if (url === DAEMON_DELETE_PATH && request.method === "POST") {

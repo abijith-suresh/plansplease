@@ -37,8 +37,10 @@ plansplease publish --json ./report.html
 use the browser to view a folder's `index.html` and asset paths.
 
 The daemon starts on demand. `start`, `status`, `stop`, `restart`, and `clean` manage
-it. `status` is read-only. Local snapshots expire 30 days after they are last
-opened. `clean` completes one pass and keeps snapshots with active reads.
+it. `status` is read-only. Local snapshots have no size cap and never expire
+unless the user turns those limits on with `plansplease config`. `clean` completes
+one pass and keeps snapshots with active reads. Change storage limits only when
+the user asks.
 
 ## Cloud upload from the CLI
 
@@ -103,8 +105,9 @@ a revised upload, and identify both documents clearly in your response.
 Local inventory is available with `plansplease list --limit 50 --json`; follow
 `nextAfter` with `--after` for the next bounded page. Listing does not extend
 retention. `plansplease usage --json` reports the plain sum of stored snapshot
-sizes and the 1 GiB quota, not physical disk use. Both commands start or reuse
-the local daemon.
+sizes and the optional limits (`capBytes`, `expiryDays`, `null` when off), not
+physical disk use. Both commands start or reuse the local daemon.
+`plansplease config --json` reads the limits without starting the daemon.
 For an explicitly requested local deletion, use `plansplease delete ID --json`.
 Active reads return `retained` until the read finishes. Partial
 outcomes report `recovery: "clean"`. Run `plansplease clean` to reconcile the

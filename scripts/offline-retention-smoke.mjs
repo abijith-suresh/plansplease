@@ -79,7 +79,8 @@ export async function testInstalledRetention({ root, installed, workspace }) {
       { path: "assets/note.txt", content: "immutable\r\n" },
     ])
   );
-  // Seed an expired snapshot first and verify startup cleanup removes it.
+  // Seed an old snapshot. Nothing expires by default; once expiry is on,
+  // startup cleanup removes it.
   {
     const metadata = Effect.runSync(openStorage(join(data, "metadata.sqlite")));
     const files = Effect.runSync(
@@ -103,11 +104,16 @@ export async function testInstalledRetention({ root, installed, workspace }) {
       metadata.close();
     }
     execute("start");
+    assert.equal(execute("usage").documentCount, 1, "nothing expires by default");
+    execute("stop");
+    assert.equal(execute("config", "set", "expiry-days", "30").expiryDays, 30);
+    execute("start");
     assert.equal(execute("usage").documentCount, 0, "expired snapshot cleaned on startup");
     execute("stop");
   }
-  // Seed an unexpired folder and enough matching sparse files to fill the
-  // actual 1 GiB quota, without changing runtime limits or clocks.
+  // Seed an unexpired folder and enough matching sparse files to fill a
+  // 1 GiB cap, without changing runtime clocks.
+  assert.equal(execute("config", "set", "storage-cap", "1GiB").capBytes, 1024 ** 3);
   const metadata = Effect.runSync(openStorage(join(data, "metadata.sqlite")));
   const files = Effect.runSync(
     openDocumentFileStore({
@@ -187,6 +193,12 @@ export async function testInstalledRetention({ root, installed, workspace }) {
     assert.match(refused.stderr, /1 GiB of 1 GiB is used/);
     assert.match(refused.stderr, /plansplease delete <id>/);
     assert.equal(execute("usage").bytes, 1024 ** 3);
+    // Without the cap, the same publication goes past 1 GiB.
+    execute("config", "unset", "storage-cap");
+    const uncapped = execute("publish", source);
+    assert.equal(execute("usage").bytes, 1024 ** 3 + 3);
+    assert.equal(execute("delete", uncapped.id).status, "deleted");
+    execute("config", "set", "storage-cap", "1GiB");
     execute("stop");
     await assert.rejects(fetch(manager.origin, { signal: AbortSignal.timeout(1000) }));
     execute("start");
@@ -232,6 +244,7 @@ export async function testInstalledRetention({ root, installed, workspace }) {
         sameDaemonForManager: true,
         restartSurvived: true,
         quotaRefusedPublish: true,
+        uncappedPublishBeyondQuota: true,
         expiredCleanedOnStartup: true,
         concurrentDeleteDidNotResurrect: true,
       }) + "\n"

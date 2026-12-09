@@ -39,10 +39,13 @@ or after its folder when the folder's entry is index.html; for example,
 .B typescript-v6-vs-v7-comparison.html
 becomes "Typescript v6 vs v7 comparison". Use
 .B \-\-name
-to choose another name. Publishing removes expired snapshots
-before checking the 1 GiB storage cap. Use
+to choose another name. Local storage has no size cap and nothing expires
+unless you turn those limits on with
+.BR config .
+With a cap on, publishing first removes expired snapshots, then fails if the
+cap would still be exceeded; use
 .B plansplease delete id
-to free space if the cap would still be exceeded.
+to free space.
 .TP
 .B login [options]
 Open the selected app's account sign-in in a browser and authorize this computer.
@@ -80,17 +83,31 @@ Gracefully stop the local daemon.
 Restart the local daemon.
 .TP
 .B clean [options]
-Remove expired snapshots and reconcile incomplete storage operations in one
-pass. Active reads keep their snapshots until the reads finish.
+Reconcile incomplete storage operations and, when expiry is on, remove
+snapshots not opened for that many days, in one pass. Active reads keep their
+snapshots until the reads finish.
 .TP
 .B list [--limit 1..100] [--after id] [--json]
 List an ID-ordered page of local snapshots with their names and expiry
-timestamps without extending retention. Snapshots published before names
+timestamps (null while expiry is off) without extending retention. Snapshots published before names
 existed report a null name and are identified by ID. Default limit is 50.
 .TP
 .B usage [--json]
-Show the plain sum of stored snapshot sizes, the 1 GiB quota, and 30-day
-last-access retention.
+Show how many snapshots are stored, the plain sum of their sizes, and whether
+the size cap and expiry are on.
+.TP
+.B config [get [key] | set key value | unset key] [--json]
+Show or change the optional local storage limits. Both are off by default.
+.B storage-cap
+limits the total size of local snapshots (bytes, or KiB, MiB, GiB, TiB);
+publishing fails when it would go past the cap.
+.B expiry-days
+deletes snapshots not opened for that many days (1 to 3650).
+.B unset
+turns a limit off. Settings are saved in
+.B settings.json
+in the data directory without starting the daemon; a running daemon applies
+them on its next publish or cleanup.
 .TP
 .B delete id [--json]
 Delete a local snapshot by ID. Active reads retain it until the read finishes.
@@ -104,7 +121,8 @@ Start an optional browser manager in the existing daemon and print a private,
 one-use launch link. Browser opening is explicit with --open. The manager has
 a distinct loopback origin and independent in-memory browser sessions. It lists
 snapshots by name (or ID when unnamed) in a table sortable by name or creation
-date, opens, copies and deletes them with confirmation, and shows storage/retention. Publish
+date, opens, copies and deletes them with confirmation. Its Settings view shows
+storage use and turns the size cap and expiry on or off. Publish
 new snapshots with plansplease publish. Launch codes expire after one minute; sessions last
 up to eight hours. Reloading needs a fresh link. Stop daemon & previews or
 plansplease stop shuts down both listeners. No cloud action occurs.
@@ -181,6 +199,8 @@ Print one newline-terminated JSON object for metadata commands. Supported by
 ,
 .B usage
 ,
+.B config
+,
 .B delete
 , and
 .B ui
@@ -215,7 +235,9 @@ Default application data directory on macOS.
 Default application data directory on Windows.
 .PP
 The data directory holds snapshots, daemon state under
-.B runtime
+.BR runtime ,
+optional storage limits in
+.B settings.json
 and the saved sign-in in
 .B cloud-credentials.json
 \&.
@@ -235,6 +257,9 @@ plansplease login --cloud-url http://127.0.0.1:3000
 plansplease upload ./report.html
 plansplease logout
 plansplease get http://localhost:4777/<id> > report.html
+plansplease config set storage-cap 2GiB
+plansplease config set expiry-days 30
+plansplease usage
 plansplease status --json
 plansplease publish --json ./report.html
 plansplease help publish
