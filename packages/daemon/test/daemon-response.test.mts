@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { RUNTIME_VERSION } from "@plansplease/core";
-import { Effect } from "effect";
 import {
   cleanDaemon,
   DAEMON_CLEAN_PATH,
@@ -14,6 +12,7 @@ import {
   DaemonRequestError,
   resolveDaemonConfigForTest,
 } from "../dist/index.js";
+import { runEffect, withTempDirectory } from "./support/helpers.mts";
 
 const cleanupResult = {
   now: 100,
@@ -37,60 +36,63 @@ const withCleanupClient = async (
   run: (
     clean: (payload: Record<string, unknown>) => ReturnType<typeof cleanDaemon>
   ) => Promise<void>
-) => {
-  const directory = await mkdtemp(join(tmpdir(), "plansplease-daemon-response-"));
-  const runtimeDir = join(directory, "runtime");
-  let cleanupPayload: Record<string, unknown> = cleanupResult;
-  const status = {
-    state: "running",
-    packageVersion: RUNTIME_VERSION,
-    pid: process.pid,
-    host: "127.0.0.1",
-    port: 0,
-    startedAt: Date.now(),
-  };
-  const server = createServer((request, response) => {
-    response.setHeader("Content-Type", "application/json");
-    if (request.url === DAEMON_STATUS_PATH) {
-      response.end(JSON.stringify(status));
-    } else if (request.url === DAEMON_CLEAN_PATH && request.method === "POST") {
-      response.end(JSON.stringify(cleanupPayload));
-    } else {
-      response.writeHead(404).end();
+) =>
+  withTempDirectory("plansplease-daemon-response-", async (directory) => {
+    const runtimeDir = join(directory, "runtime");
+    let cleanupPayload: Record<string, unknown> = cleanupResult;
+    const status = {
+      state: "running",
+      packageVersion: RUNTIME_VERSION,
+      pid: process.pid,
+      host: "127.0.0.1",
+      port: 0,
+      startedAt: Date.now(),
+    };
+    const server = createServer((request, response) => {
+      response.setHeader("Content-Type", "application/json");
+      if (request.url === DAEMON_STATUS_PATH) {
+        response.end(JSON.stringify(status));
+      } else if (request.url === DAEMON_CLEAN_PATH && request.method === "POST") {
+        response.end(JSON.stringify(cleanupPayload));
+      } else {
+        response.writeHead(404).end();
+      }
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", resolve);
+      });
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      status.port = address.port;
+      await mkdir(runtimeDir, { mode: 0o700 });
+      await writeFile(
+        join(runtimeDir, DAEMON_DESCRIPTOR_NAME),
+        JSON.stringify({
+          version: 1,
+          ...status,
+          secret: "private-response-test-secret-long-enough",
+        }),
+        { mode: 0o600 }
+      );
+      const config = resolveDaemonConfigForTest({
+        appDataDir: directory,
+        runtimeDir,
+        port: address.port,
+      });
+      await run((payload) => {
+        cleanupPayload = payload;
+        return cleanDaemon(config, { daemonScriptPath: "unused-for-running-daemon" });
+      });
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
-  try {
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    assert.ok(address && typeof address !== "string");
-    status.port = address.port;
-    await mkdir(runtimeDir, { mode: 0o700 });
-    await writeFile(
-      join(runtimeDir, DAEMON_DESCRIPTOR_NAME),
-      JSON.stringify({ version: 1, ...status, secret: "private-response-test-secret-long-enough" }),
-      { mode: 0o600 }
-    );
-    const config = resolveDaemonConfigForTest({
-      appDataDir: directory,
-      runtimeDir,
-      port: address.port,
-    });
-    await run((payload) => {
-      cleanupPayload = payload;
-      return cleanDaemon(config, { daemonScriptPath: "unused-for-running-daemon" });
-    });
-  } finally {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    await rm(directory, { recursive: true, force: true });
-  }
-};
 
 test("cleanup client preserves counts and all failure phases", () =>
   withCleanupClient(async (clean) => {
-    const response = await Effect.runPromise(clean({ ...cleanupResult, ignored: "extra field" }));
+    const response = await runEffect(clean({ ...cleanupResult, ignored: "extra field" }));
     assert.deepEqual(response.result, cleanupResult);
     assert.equal(response.reused, true);
     const firstFailure = response.result.failures[0];
@@ -111,7 +113,7 @@ test("cleanup client rejects malformed counts and failure records with the proto
       { ...cleanupResult, failures: [{ phase: "staging", id: 1, message: "failed" }] },
     ];
     for (const payload of malformed) {
-      await assert.rejects(Effect.runPromise(clean(payload)), (error) => {
+      await assert.rejects(runEffect(clean(payload)), (error) => {
         assert.ok(error instanceof DaemonRequestError);
         assert.equal(error.path, DAEMON_CLEAN_PATH);
         assert.equal(

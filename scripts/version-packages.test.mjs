@@ -3,24 +3,22 @@ import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { withTempDirectorySync } from "./test-helpers.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const publicPackageName = "@abijith-suresh/plansplease";
 
-const copyRepository = () => {
-  const root = mkdtempSync(join(tmpdir(), "plansplease-version-packages-"));
+const prepareRepositoryCopy = (root) => {
   const ignoredDirectories = new Set([".git", "node_modules", "dist"]);
 
   cpSync(repositoryRoot, root, {
@@ -48,18 +46,13 @@ const copyRepository = () => {
     join(changesetDirectory, "release.md"),
     `---\n"${publicPackageName}": major\n---\n\nVersion the scoped public package.\n`
   );
-
-  return root;
 };
 
-const withRepositoryCopy = (callback) => {
-  const root = copyRepository();
-  try {
+const withRepositoryCopy = (callback) =>
+  withTempDirectorySync("plansplease-version-packages-", (root) => {
+    prepareRepositoryCopy(root);
     return callback(root);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-};
+  });
 
 const expectedMajorVersion = (version) => {
   const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([^+]+))?(?:\+.+)?$/.exec(version);

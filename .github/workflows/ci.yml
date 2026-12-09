@@ -165,14 +165,8 @@ jobs:
         run: |
           npm exec -- biome format apps/cli packages scripts package.json tsconfig*.json biome.json
           npm exec -- biome lint apps/cli packages scripts package.json tsconfig*.json biome.json
-      - name: Typecheck CLI and packages
-        run: npm run typecheck --workspace @abijith-suresh/plansplease --workspace ./packages
-      - name: Test shared tooling
-        run: node scripts/node-test.mjs 'scripts/**/*.test.mjs'
-      - name: Test CLI and packages
-        run: npm test --workspace @abijith-suresh/plansplease --workspace ./packages
-      - name: Build CLI and check package contents
-        run: npm run pack:check
+      - name: Typecheck, test and pack-check CLI, packages and shared tooling
+        run: node scripts/verify.mjs ci-cli
 
   cli-smoke-macos:
     name: packed CLI smoke (macOS)
@@ -305,6 +299,8 @@ jobs:
         name: Check workspace boundaries and brand assets
         run: node scripts/node-test.mjs scripts/workspace-boundary.test.mjs scripts/brand-assets.test.mjs
       - name: Verify cloud app
+        env:
+          PLANSPLEASE_BUILD_SESSION: ${{ runner.temp }}/build-session
         run: |
           npm exec -- biome format apps/app
           npm exec -- biome lint apps/app
@@ -341,6 +337,7 @@ jobs:
       - name: Verify cloud service
         env:
           DATABASE_URL: postgres://plansplease:plansplease@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/plansplease_test
+          PLANSPLEASE_BUILD_SESSION: ${{ runner.temp }}/build-session
         run: |
           npm exec -- biome format apps/cloud
           npm exec -- biome lint apps/cloud
@@ -362,6 +359,8 @@ jobs:
       - *install
       - *workspace-tests
       - name: Verify marketing site
+        env:
+          PLANSPLEASE_BUILD_SESSION: ${{ runner.temp }}/build-session
         run: |
           npm exec -- biome format apps/site
           npm exec -- biome lint apps/site
@@ -383,6 +382,8 @@ jobs:
       - *install
       - *workspace-tests
       - name: Verify docs site
+        env:
+          PLANSPLEASE_BUILD_SESSION: ${{ runner.temp }}/build-session
         run: |
           npm exec -- biome format apps/docs
           npm exec -- biome lint apps/docs

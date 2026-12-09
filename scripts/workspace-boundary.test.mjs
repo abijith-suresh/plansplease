@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDirSync } from "./test-helpers.mjs";
 import { auditWorkspaceBoundaries } from "./workspace-boundary.mjs";
 
 const workspaces = [
@@ -19,8 +19,7 @@ const workspaces = [
   ["apps/docs", "@plansplease/docs"],
 ];
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), "plansplease-boundaries-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDirSync(t, "plansplease-boundaries-");
   const write = (path, contents) => {
     const file = join(root, path);
     mkdirSync(dirname(file), { recursive: true });

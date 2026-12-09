@@ -1,21 +1,22 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, describe, it, type TestContext } from "node:test";
 import { getRequestListener } from "@hono/node-server";
-import postgres from "postgres";
 import { loginToCloud, removeCloudCredentials, uploadCloudDocument } from "../../cli/dist/cloud.js";
 import { loadCloudAppConfig } from "../src/config.ts";
 import { ACCOUNT_QUOTA_BYTES, createDocument, DOCUMENT_MAX_BYTES } from "../src/documents.ts";
 import { migrate } from "../src/migrate.ts";
 import { createApp } from "../src/server.ts";
+import {
+  createAdminClient,
+  createTestSchema,
+  listenTestServer,
+  tempDirectory,
+  testDatabaseUrl,
+} from "./fixtures/helpers.mts";
 
-const { TEST_DATABASE_URL, DATABASE_URL } = process.env;
-const databaseUrl = TEST_DATABASE_URL || DATABASE_URL;
 const dataDirEnvKey = "PLANSPLEASE_APP_DATA_DIR";
 
 function redirectTarget(response: Response, status: number, base: string) {
@@ -118,46 +119,31 @@ async function runCliLogin(origin: string) {
   return sessionCookie;
 }
 
-if (!databaseUrl) {
+if (!testDatabaseUrl) {
   it("CLI integration tests", {
     skip: "Set TEST_DATABASE_URL or DATABASE_URL to run them",
   }, () => {});
 } else {
-  const testDatabaseUrl = databaseUrl;
+  const databaseUrl = testDatabaseUrl;
   describe("cloud CLI with PostgreSQL", () => {
-    const admin = postgres(testDatabaseUrl, { connect_timeout: 5, onnotice: () => {} });
+    const admin = createAdminClient(databaseUrl);
     after(() => admin.end());
 
     async function setup(test: TestContext) {
-      const schema = `cloud_cli_${randomUUID().replaceAll("-", "")}`;
-      await admin`create schema ${admin(schema)}`;
-      const sql = postgres(testDatabaseUrl, {
-        connect_timeout: 5,
-        connection: { search_path: schema },
-        onnotice: () => {},
-      });
-      test.after(async () => {
-        await sql.end({ timeout: 1 });
-        await admin`drop schema ${admin(schema)} cascade`;
-      });
+      const { connect } = await createTestSchema(test, admin, databaseUrl, "cloud_cli");
+      const sql = connect();
       await migrate(sql);
 
-      const root = await mkdtemp(join(tmpdir(), "plansplease-cloud-cli-"));
+      const root = await tempDirectory(test, "plansplease-cloud-cli-");
       const dataDir = join(root, "data");
       const previous = process.env[dataDirEnvKey];
       process.env[dataDirEnvKey] = dataDir;
-      test.after(async () => {
+      test.after(() => {
         if (previous === undefined) delete process.env[dataDirEnvKey];
         else process.env[dataDirEnvKey] = previous;
-        await rm(root, { recursive: true, force: true });
       });
 
-      const server = createServer().listen(0, "127.0.0.1");
-      test.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
-      await once(server, "listening");
-      const address = server.address();
-      assert.ok(address && typeof address !== "string");
-      const origin = `http://127.0.0.1:${address.port}`;
+      const { server, origin } = await listenTestServer(test);
       const app = createApp(
         sql,
         loadCloudAppConfig({

@@ -3,6 +3,7 @@ import "@plansplease/design/index.css";
 import "../styles/site.css";
 // biome-ignore lint/correctness/noUnusedImports: Astro uses the layout helper below.
 import { appSignInUrl } from "../lib/app-url";
+import { resolveSitePaths } from "../lib/public-site-url";
 
 interface Props {
   title: string;
@@ -13,9 +14,8 @@ interface Props {
 
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses these props in the document template below.
 const { title, description, activePath = "", canonical } = Astro.props;
-const baseUrl = import.meta.env.BASE_URL;
-// biome-ignore lint/correctness/noUnusedVariables: Astro uses this value in the document template below.
-const assetBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses these values in the document template below.
+const { assetBase, homeHref, pageHref } = resolveSitePaths(import.meta.env.BASE_URL);
 if (!Astro.site) throw new Error("The site origin must be configured before building");
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses metadata below.
 const pageUrl = canonical ?? new URL(Astro.url.pathname, Astro.site).href;
@@ -23,9 +23,6 @@ const pageUrl = canonical ?? new URL(Astro.url.pathname, Astro.site).href;
 const socialImage = new URL(`${assetBase}social-preview.png?v=2`, Astro.site).href;
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses metadata below.
 const socialImageAlt = "plansplease. Links that last for the HTML your coding agent writes.";
-const homeHref = baseUrl === "/" ? "/" : baseUrl.replace(/\/$/, "");
-// biome-ignore lint/correctness/noUnusedVariables: Astro uses this helper in the document template below.
-const pageHref = (path: string) => `${homeHref === "/" ? "" : homeHref}/${path}/`;
 
 // biome-ignore lint/correctness/noUnusedVariables: Astro maps this array in the template below.
 const navItems = [

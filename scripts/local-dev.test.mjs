@@ -35,14 +35,13 @@ test("reset requires an explicit confirmation before touching local data", async
 });
 
 test("source mirroring handles additions, nested directories, renames and deletions", async () => {
-  const { mkdtemp, mkdir, readFile, rename, rm, writeFile } = await import("node:fs/promises");
+  const { mkdir, readFile, rename, rm, writeFile } = await import("node:fs/promises");
   const { join } = await import("node:path");
-  const { tmpdir } = await import("node:os");
   const { mirrorSourceFile, syncGeneratedBindings } = await import("./local-dev.mjs");
-  const directory = await mkdtemp(join(tmpdir(), "plansplease-mirror-"));
-  const source = join(directory, "source");
-  const destination = join(directory, "backend");
-  try {
+  const { withTempDirectory } = await import("./test-helpers.mjs");
+  await withTempDirectory("plansplease-mirror-", async (directory) => {
+    const source = join(directory, "source");
+    const destination = join(directory, "backend");
     await mkdir(join(source, "nested"), { recursive: true });
     await writeFile(join(source, "nested/query.ts"), "export const query = 1;");
     await mirrorSourceFile(source, destination, "nested");
@@ -70,7 +69,5 @@ test("source mirroring handles additions, nested directories, renames and deleti
       "export type NewQuery = string;"
     );
     await assert.rejects(readFile(join(source, "deployment.env")), { code: "ENOENT" });
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  });
 });

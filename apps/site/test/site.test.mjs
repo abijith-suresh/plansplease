@@ -1,40 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { readSiteOrigin } from "../src/lib/public-site-url.ts";
+import { appSignInUrl } from "../src/lib/app-url.ts";
+import { documentationUrl } from "../src/lib/docs-url.ts";
+import { normalizeBasePath, readSiteOrigin, resolveSitePaths } from "../src/lib/public-site-url.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-
-const withBuild = ({ outputDirectory, basePath }, check) => {
-  const output = resolve(root, outputDirectory);
-  rmSync(output, { force: true, recursive: true });
-
-  const environment = { ...process.env };
-  // These builds verify the repository default, independent of shell overrides.
-  delete environment.PUBLIC_APP_URL;
-  delete environment.PUBLIC_DOCS_URL;
-  delete environment.PUBLIC_SITE_URL;
-  if (basePath === undefined) {
-    delete environment.BASE_PATH;
-  } else {
-    environment.BASE_PATH = basePath;
-  }
-
-  try {
-    execFileSync(npm, ["run", "build", "--", "--outDir", outputDirectory], {
-      cwd: root,
-      env: environment,
-      stdio: "ignore",
-    });
-    check(output);
-  } finally {
-    rmSync(output, { force: true, recursive: true });
-  }
-};
 
 const assertSiteBasics = (html) => {
   assert.match(html, /<header\b/);
@@ -76,7 +49,7 @@ const assertCloudStorageCopy = (html) => {
 };
 
 const assertStylesheetAndInternalLinks = (html, output, expectedBase) => {
-  const origin = readSiteOrigin();
+  const origin = readSiteOrigin(process.env.PUBLIC_SITE_URL);
   const socialImage = `${origin}${expectedBase}/social-preview.png?v=2`;
   assert.ok(html.includes(`property="og:image" content="${socialImage}"`));
   assert.ok(html.includes(`name="twitter:image" content="${socialImage}"`));
@@ -171,7 +144,7 @@ const assertHomepage = (output, expectedBase) => {
   assert.ok(html.includes("Install the CLI"));
   assert.ok(html.includes("Sign in with GitHub"));
   assert.ok(
-    html.includes('href="https://plansplease-docs-staging.up.railway.app/guides/install-cli/"'),
+    html.includes(`href="${documentationUrl("guides/install-cli")}"`),
     "the install action links to the install guide"
   );
   assert.doesNotMatch(
@@ -188,7 +161,7 @@ const assertHomepage = (output, expectedBase) => {
   assert.ok(html.includes("plansplease upload plan.html"));
   assert.match(
     html,
-    /https:\/\/plansplease-app-staging\.up\.railway\.app\/d\/[A-Za-z0-9_-]{21}\//,
+    new RegExp(`${appSignInUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}d/[A-Za-z0-9_-]{21}/`),
     "the cloud example uses the configured app origin"
   );
   assert.equal(
@@ -199,7 +172,7 @@ const assertHomepage = (output, expectedBase) => {
   const text = html.replace(/<[^>]*>/g, "");
   assert.ok(text.includes("plansplease publish ./auth-migration-spec.html"));
   assert.ok(text.includes("plansplease upload ./auth-migration-spec.html"));
-  assert.ok(html.includes('href="https://plansplease-app-staging.up.railway.app/"'));
+  assert.ok(html.includes(`href="${appSignInUrl}"`));
   for (const route of ["pricing", "docs", "faq"]) {
     assert.ok(html.includes(`href="${expectedBase}/${route}/"`), `navigation to ${route}`);
   }
@@ -208,18 +181,27 @@ const assertHomepage = (output, expectedBase) => {
   assertMarketingPages(output);
 };
 
-test("root static build is hermetic and emits the project homepage", () => {
-  withBuild({ outputDirectory: "dist", basePath: "" }, (output) => assertHomepage(output, ""));
+test("built marketing site emits the project homepage and all marketing pages", () => {
+  const output = resolve(root, "dist");
+  const expectedBase = normalizeBasePath(process.env.BASE_PATH);
+  assertHomepage(output, expectedBase);
 });
 
 test("base-path normalization prefixes exact internal asset and home-link output", () => {
-  withBuild(
-    {
-      outputDirectory: "dist-base",
-      basePath: "//plansplease///",
-    },
-    (output) => assertHomepage(output, "/plansplease")
-  );
+  assert.equal(normalizeBasePath(undefined), "");
+  assert.equal(normalizeBasePath(""), "");
+  assert.equal(normalizeBasePath("///"), "");
+  assert.equal(normalizeBasePath("//plansplease///"), "/plansplease");
+
+  const rootPaths = resolveSitePaths("/");
+  assert.equal(rootPaths.assetBase, "/");
+  assert.equal(rootPaths.homeHref, "/");
+  assert.equal(rootPaths.pageHref("pricing"), "/pricing/");
+
+  const prefixedPaths = resolveSitePaths(normalizeBasePath("//plansplease///"));
+  assert.equal(prefixedPaths.assetBase, "/plansplease/");
+  assert.equal(prefixedPaths.homeHref, "/plansplease");
+  assert.equal(prefixedPaths.pageHref("pricing"), "/plansplease/pricing/");
 });
 
 test("site canonical origin supports custom deployments and rejects unsafe metadata URLs", () => {

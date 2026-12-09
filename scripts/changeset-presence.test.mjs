@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDirSync } from "./test-helpers.mjs";
 
 const script = fileURLToPath(new URL("./changeset-presence.mjs", import.meta.url));
 const packageName = "@abijith-suresh/plansplease";
 const changeset = (bump, name = packageName) => `---\n"${name}": ${bump}\n---\n\nA CLI change.\n`;
 
 function repository(t, baseline = {}) {
-  const root = mkdtempSync(join(tmpdir(), "plansplease-changeset-presence-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDirSync(t, "plansplease-changeset-presence-");
 
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   const write = (path, content) => {

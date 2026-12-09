@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { after, describe, it, type TestContext } from "node:test";
-import postgres, { type Sql } from "postgres";
+import type { Sql } from "postgres";
 import { loadCloudAppConfig } from "../src/config.ts";
 import {
   ACCOUNT_QUOTA_BYTES,
@@ -14,9 +14,8 @@ import {
 } from "../src/documents.ts";
 import { migrate } from "../src/migrate.ts";
 import { createApp, startCloud } from "../src/server.ts";
+import { createAdminClient, createTestSchema, testDatabaseUrl } from "./fixtures/helpers.mts";
 
-const { TEST_DATABASE_URL, DATABASE_URL } = process.env;
-const databaseUrl = TEST_DATABASE_URL || DATABASE_URL;
 const origin = "http://localhost:3001";
 const config = loadCloudAppConfig({ ALLOW_EMAIL_PASSWORD: "true", BETTER_AUTH_URL: origin });
 const html = "<h1>Private notes</h1>";
@@ -42,28 +41,19 @@ async function previewLocation(app: ReturnType<typeof createApp>, cookie: string
   return location;
 }
 
-if (!databaseUrl) {
+if (!testDatabaseUrl) {
   it("cloud document integration tests", {
     skip: "Set TEST_DATABASE_URL or DATABASE_URL to run them",
   }, () => {});
 } else {
-  const testDatabaseUrl = databaseUrl;
+  const databaseUrl = testDatabaseUrl;
   describe("browser documents with PostgreSQL", () => {
-    const admin = postgres(testDatabaseUrl, { connect_timeout: 5, onnotice: () => {} });
+    const admin = createAdminClient(databaseUrl);
     after(() => admin.end());
 
     async function setup(test: TestContext) {
-      const schema = `cloud_docs_${randomUUID().replaceAll("-", "")}`;
-      await admin`create schema ${admin(schema)}`;
-      const sql = postgres(testDatabaseUrl, {
-        connect_timeout: 5,
-        connection: { search_path: schema },
-        onnotice: () => {},
-      });
-      test.after(async () => {
-        await sql.end({ timeout: 1 });
-        await admin`drop schema ${admin(schema)} cascade`;
-      });
+      const { connect } = await createTestSchema(test, admin, databaseUrl, "cloud_docs");
+      const sql = connect();
       await migrate(sql);
       const app = createApp(sql, config);
 

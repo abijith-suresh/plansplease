@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { installLoopbackBackendSpawn, loopbackBackendArguments } from "./local-convex-loopback.mjs";
 import { localConvexArguments } from "./local-dev.mjs";
+import { withTempDirectory } from "./test-helpers.mjs";
 
 const native = join(
   tmpdir(),
@@ -117,15 +118,17 @@ test("bootstrap, environment configuration, and normal dev use the same explicit
   }
 });
 
-test("the actual preload binds both fake-native listeners to loopback through ESM spawn and CJS spawnSync", {
-  skip: process.platform === "win32",
-}, async () => {
-  const directory = await mkdtemp(join(tmpdir(), "plansplease-convex-bind-"));
-  try {
-    const executable = join(directory, "convex-local-backend");
-    await writeFile(
-      executable,
-      `#!${process.execPath}
+test(
+  "the actual preload binds both fake-native listeners to loopback through ESM spawn and CJS spawnSync",
+  {
+    skip: process.platform === "win32",
+  },
+  () =>
+    withTempDirectory("plansplease-convex-bind-", async (directory) => {
+      const executable = join(directory, "convex-local-backend");
+      await writeFile(
+        executable,
+        `#!${process.execPath}
 const net = require('node:net');
 const args = process.argv.slice(2);
 const interfaceIndex = args.indexOf('--interface');
@@ -134,9 +137,9 @@ const servers = [net.createServer(), net.createServer()];
 Promise.all(servers.map(server => new Promise(resolve => server.listen(0, host, () => resolve(server.address())))))
   .then(addresses => { console.log(JSON.stringify(addresses)); servers.forEach(server => server.close()); });
 `,
-      { mode: 0o700 }
-    );
-    const expression = `
+        { mode: 0o700 }
+      );
+      const expression = `
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 const { spawnSync } = createRequire(import.meta.url)('node:child_process');
@@ -150,24 +153,22 @@ child.stdout.on('data', chunk => output += chunk);
 await new Promise((resolve, reject) => { child.on('error', reject); child.on('exit', code => code === 0 ? resolve() : reject(new Error('fake native failed'))); });
 console.log(JSON.stringify([JSON.parse(sync.stdout), JSON.parse(output)]));
 `;
-    const preload = fileURLToPath(new URL("./local-convex-preload.mjs", import.meta.url));
-    const result = spawnSync(
-      process.execPath,
-      ["--import", preload, "--input-type=module", "--eval", expression, executable],
-      { encoding: "utf8", timeout: 10_000 }
-    );
-    assert.equal(result.status, 0, result.stderr);
-    const groups = JSON.parse(result.stdout);
-    assert.equal(groups.length, 2);
-    for (const addresses of groups) {
-      assert.equal(addresses.length, 2);
-      for (const address of addresses) {
-        assert.equal(address.address, "127.0.0.1");
-        assert.equal(address.family, "IPv4");
-        assert.ok(address.port > 0);
+      const preload = fileURLToPath(new URL("./local-convex-preload.mjs", import.meta.url));
+      const result = spawnSync(
+        process.execPath,
+        ["--import", preload, "--input-type=module", "--eval", expression, executable],
+        { encoding: "utf8", timeout: 10_000 }
+      );
+      assert.equal(result.status, 0, result.stderr);
+      const groups = JSON.parse(result.stdout);
+      assert.equal(groups.length, 2);
+      for (const addresses of groups) {
+        assert.equal(addresses.length, 2);
+        for (const address of addresses) {
+          assert.equal(address.address, "127.0.0.1");
+          assert.equal(address.family, "IPv4");
+          assert.ok(address.port > 0);
+        }
       }
-    }
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+    })
+);

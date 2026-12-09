@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -19,6 +18,7 @@ import {
   StorageQuotaExceededError,
   StorageSchemaError,
 } from "../dist/index.js";
+import { withTempDirectory } from "./support/storage-environment.mts";
 
 type SqliteRow = Readonly<{
   readonly count?: unknown;
@@ -31,18 +31,6 @@ type StorageEnvironment = Readonly<{
   readonly directory: string;
   readonly storage: MetadataStore;
 }>;
-
-const withTempDirectory = async <T,>(
-  prefix: string,
-  callback: (directory: string) => T | PromiseLike<T>
-): Promise<T> => {
-  const directory = mkdtempSync(join(tmpdir(), prefix));
-  try {
-    return await callback(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-};
 
 const withStorage = <T,>(callback: (environment: StorageEnvironment) => T | PromiseLike<T>) =>
   withTempDirectory("plansplease-storage-", async (directory) => {

@@ -4,37 +4,21 @@ import { after, describe, it, type TestContext } from "node:test";
 import postgres, { type Sql } from "postgres";
 import { migrate } from "../src/migrate.ts";
 import { createApp, startCloud } from "../src/server.ts";
+import { createAdminClient, createTestSchema, testDatabaseUrl } from "./fixtures/helpers.mts";
 
-const { TEST_DATABASE_URL, DATABASE_URL } = process.env;
-const databaseUrl = TEST_DATABASE_URL || DATABASE_URL;
-
-if (!databaseUrl) {
+if (!testDatabaseUrl) {
   it("cloud integration tests", {
     skip: "Set TEST_DATABASE_URL or DATABASE_URL to run them",
   }, () => {});
 } else {
-  const testDatabaseUrl = databaseUrl;
+  const databaseUrl = testDatabaseUrl;
   describe("cloud service with PostgreSQL", () => {
-    const admin = postgres(testDatabaseUrl, { connect_timeout: 5, onnotice: () => {} });
+    const admin = createAdminClient(databaseUrl);
     after(() => admin.end());
 
     async function createSchema(test: TestContext) {
-      const schema = `cloud_test_${randomUUID().replaceAll("-", "")}`;
-      await admin`create schema ${admin(schema)}`;
-      const clients: Sql[] = [];
-      test.after(async () => {
-        await Promise.all(clients.map((client) => client.end({ timeout: 1 })));
-        await admin`drop schema ${admin(schema)} cascade`;
-      });
-      return () => {
-        const client = postgres(testDatabaseUrl, {
-          connect_timeout: 5,
-          connection: { search_path: schema },
-          onnotice: () => {},
-        });
-        clients.push(client);
-        return client;
-      };
+      const { connect } = await createTestSchema(test, admin, databaseUrl, "cloud_test");
+      return connect;
     }
 
     async function boot(test: TestContext, sql: Sql) {
@@ -54,7 +38,7 @@ if (!databaseUrl) {
     });
 
     it("reports 503 when the database is unavailable", async (test) => {
-      const badUrl = new URL(testDatabaseUrl);
+      const badUrl = new URL(databaseUrl);
       badUrl.pathname = `/missing_${randomUUID()}`;
       const sql = postgres(badUrl.href, { connect_timeout: 5 });
       test.after(() => sql.end({ timeout: 1 }));

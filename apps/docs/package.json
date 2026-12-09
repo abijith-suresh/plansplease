@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "node ../../scripts/build-once.mjs docs --outputs dist/index.html,dist/docs-runtime.json --base-args 2 -- astro build",
     "start": "node server.mjs",
     "typecheck": "astro check",
+    "pretest": "npm run build",
     "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mjs\""
   },
   "devDependencies": {

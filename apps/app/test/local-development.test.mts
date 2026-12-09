@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { withTempDirectory } from "./fixtures/helpers.mts";
 
 import { isFilesystemKey, isLocalDevelopment } from "../convex/localMode.ts";
 import { verifyUploadInput } from "../convex/documents.ts";
@@ -59,9 +59,8 @@ test("login retains CLI and OAuth return paths and rejects external or control-c
   }
 });
 
-test("filesystem uploads persist across adapter restarts, refuse replacement, and delete idempotently", async () => {
-  const root = await mkdtemp(join(tmpdir(), "plansplease-storage-"));
-  try {
+test("filesystem uploads persist across adapter restarts, refuse replacement, and delete idempotently", () =>
+  withTempDirectory("plansplease-storage-", async (root) => {
     const storage = createFilesystemStorage(root, () => "http://127.0.0.1:3000/api/local-storage");
     const input = {
       file: new File(["<h1>Persistent</h1>"], "page.html"),
@@ -88,30 +87,31 @@ test("filesystem uploads persist across adapter restarts, refuse replacement, an
     await restarted.delete(key);
     await restarted.delete(key);
     await assert.rejects(restarted.read(key), /ENOENT/);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("filesystem storage rejects traversal and never follows object symlinks", {
-  skip: process.platform === "win32",
-}, async () => {
-  const root = await mkdtemp(join(tmpdir(), "plansplease-safe-storage-"));
-  try {
-    const storage = createFilesystemStorage(root, () => "unused");
-    for (const invalid of ["../secret", "filesystem:owner:../../secret", "filesystem:owner:uuid"]) {
-      assert.equal(isFilesystemKey(invalid, "owner"), false);
-      await assert.rejects(storage.read(invalid), /Invalid local storage locator/);
-    }
-    assert.equal(isFilesystemKey(key, "someone-else"), false);
-    const outside = join(root, "outside");
-    await writeFile(outside, "private");
-    await symlink(outside, join(root, `${createHash("sha256").update(key).digest("hex")}.blob`));
-    await assert.rejects(storage.read(key), /Unsafe local storage object|ELOOP/);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
+test(
+  "filesystem storage rejects traversal and never follows object symlinks",
+  {
+    skip: process.platform === "win32",
+  },
+  () =>
+    withTempDirectory("plansplease-safe-storage-", async (root) => {
+      const storage = createFilesystemStorage(root, () => "unused");
+      for (const invalid of [
+        "../secret",
+        "filesystem:owner:../../secret",
+        "filesystem:owner:uuid",
+      ]) {
+        assert.equal(isFilesystemKey(invalid, "owner"), false);
+        await assert.rejects(storage.read(invalid), /Invalid local storage locator/);
+      }
+      assert.equal(isFilesystemKey(key, "someone-else"), false);
+      const outside = join(root, "outside");
+      await writeFile(outside, "private");
+      await symlink(outside, join(root, `${createHash("sha256").update(key).digest("hex")}.blob`));
+      await assert.rejects(storage.read(key), /Unsafe local storage object|ELOOP/);
+    })
+);
 
 test("byte capabilities expire and cannot be changed from read to delete or to another key", () => {
   const secret = "local-test-secret-longer-than-thirty-two-bytes";
