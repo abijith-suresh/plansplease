@@ -18,14 +18,21 @@ export async function createTestSchema(
   test: TestContext,
   admin: Sql,
   databaseUrl: string,
-  prefix: string
+  prefix: string,
+  options: { readonly closeAdmin?: boolean } = {}
 ) {
   const schema = `${prefix}_${randomUUID().replaceAll("-", "")}`;
   await admin`create schema ${admin(schema)}`;
   const clients: Sql[] = [];
   test.after(async () => {
-    await Promise.all(clients.map((client) => client.end({ timeout: 1 })));
-    await admin`drop schema ${admin(schema)} cascade`;
+    try {
+      await Promise.allSettled(clients.map((client) => client.end({ timeout: 1 })));
+      await admin`drop schema ${admin(schema)} cascade`;
+    } finally {
+      if (options.closeAdmin) {
+        await admin.end({ timeout: 1 });
+      }
+    }
   });
   const connect = () => {
     const client = postgres(databaseUrl, {
@@ -47,7 +54,13 @@ export async function tempDirectory(test: TestContext, prefix: string): Promise<
 
 export async function listenTestServer(test: TestContext, listener?: RequestListener) {
   const server = createServer(listener).listen(0, "127.0.0.1");
-  test.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  test.after(
+    () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      })
+  );
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address !== "string");

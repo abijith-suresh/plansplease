@@ -23,7 +23,13 @@ if (!testDatabaseUrl) {
 
     async function boot(test: TestContext, sql: Sql) {
       const server = await startCloud(sql, 0);
-      test.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+      test.after(
+        () =>
+          new Promise<void>((resolve) => {
+            server.close(() => resolve());
+            server.closeAllConnections();
+          })
+      );
       const address = server.address();
       assert.ok(address && typeof address !== "string");
       return `http://127.0.0.1:${address.port}`;

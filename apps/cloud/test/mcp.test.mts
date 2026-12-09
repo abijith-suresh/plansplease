@@ -143,13 +143,14 @@ it("authenticates MCP clients and scopes all six tools to their account", {
   skip: !testDatabaseUrl && "Set TEST_DATABASE_URL or DATABASE_URL to run the MCP integration test",
 }, async (test) => {
   assert.ok(testDatabaseUrl);
+  const { server, origin } = await listenTestServer(test);
   const admin = createAdminClient(testDatabaseUrl);
-  test.after(() => admin.end());
-  const { connect } = await createTestSchema(test, admin, testDatabaseUrl, "cloud_mcp");
+  const { connect } = await createTestSchema(test, admin, testDatabaseUrl, "cloud_mcp", {
+    closeAdmin: true,
+  });
   const sql = connect();
 
   await migrate(sql);
-  const { server, origin } = await listenTestServer(test);
   const app = createApp(
     sql,
     loadCloudAppConfig({

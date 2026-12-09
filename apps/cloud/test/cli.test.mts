@@ -130,6 +130,7 @@ if (!testDatabaseUrl) {
     after(() => admin.end());
 
     async function setup(test: TestContext) {
+      const { server, origin } = await listenTestServer(test);
       const { connect } = await createTestSchema(test, admin, databaseUrl, "cloud_cli");
       const sql = connect();
       await migrate(sql);
@@ -143,7 +144,6 @@ if (!testDatabaseUrl) {
         else process.env[dataDirEnvKey] = previous;
       });
 
-      const { server, origin } = await listenTestServer(test);
       const app = createApp(
         sql,
         loadCloudAppConfig({

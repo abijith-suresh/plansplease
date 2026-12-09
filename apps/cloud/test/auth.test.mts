@@ -129,7 +129,13 @@ if (!testDatabaseUrl) {
       boundServer.removeAllListeners("request");
       const { getRequestListener } = await import("@hono/node-server");
       boundServer.on("request", getRequestListener(activeApp.fetch));
-      test.after(() => new Promise<void>((resolve) => boundServer.close(() => resolve())));
+      test.after(
+        () =>
+          new Promise<void>((resolve) => {
+            boundServer.close(() => resolve());
+            boundServer.closeAllConnections();
+          })
+      );
 
       return { baseUrl, config };
     }
