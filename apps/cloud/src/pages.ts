@@ -15,355 +15,45 @@ export interface WorkspacePageOptions {
   readonly error?: string | undefined;
 }
 
-const SHARED_CSS = `
-:root {
-  color-scheme: dark;
-  --bg: #0c0c0e;
-  --surface: #121214;
-  --surface-elevated: #17171a;
-  --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.2);
-  --text: #d9d9dc;
-  --text-strong: #f6f5f3;
-  --muted: #a1a1a6;
-  --accent: #e5795a;
-  --accent-soft: rgba(229, 121, 90, 0.1);
-  --accent-border: rgba(229, 121, 90, 0.35);
-  --ink: #0c0c0e;
+export interface ErrorPageOptions {
+  readonly status: number;
+  readonly title: string;
+  readonly message: string;
+  readonly backHref?: string | undefined;
+  readonly backLabel?: string | undefined;
 }
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  min-height: 100svh;
-  background: var(--bg);
-  color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 0.95rem;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-}
-a { color: inherit; }
-button, input { font: inherit; }
-h1, h2 {
-  margin: 0;
-  color: var(--text-strong);
-  letter-spacing: -0.025em;
-  line-height: 1.2;
-}
-.wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  text-decoration: none;
-}
-.brand-plans { color: var(--text-strong); }
-.brand-please { color: var(--accent); }
-.eyebrow {
-  margin: 0;
-  color: var(--muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.button-primary, .button-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  min-height: 44px;
-  padding: 0.65rem 1.2rem;
-  border-radius: 8px;
-  font-size: 0.92rem;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-.button-primary {
-  border: 1px solid transparent;
-  background: var(--text-strong);
-  color: var(--ink);
-}
-.button-primary:hover, .button-primary:focus-visible {
-  background: #e6e5e2;
-}
-.button-secondary {
-  border: 1px solid var(--border-strong);
-  background: var(--surface-elevated);
-  color: var(--text-strong);
-}
-.button-secondary:hover, .button-secondary:focus-visible {
-  border-color: rgba(255, 255, 255, 0.32);
-  background: #1d1d21;
-}
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-.alert {
-  margin: 0;
-  padding: 0.75rem 0.95rem;
-  border: 1px solid var(--accent-border);
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 0.9rem;
-}
-.note {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-.sign-in-page {
-  display: flex;
-  min-height: 100svh;
-  align-items: center;
-  justify-content: center;
-  padding: 2rem 1.25rem;
-}
-.sign-in-card {
-  display: grid;
-  gap: 1.25rem;
-  width: min(100%, 24rem);
-  padding: 2rem;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-}
-.sign-in-card h1 { font-size: 1.55rem; }
-.auth-form {
-  display: grid;
-  gap: 0.75rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
-.field {
-  display: grid;
-  gap: 0.35rem;
-}
-.field label {
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--text-strong);
-}
-.field input {
-  width: 100%;
-  min-height: 44px;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text-strong);
-}
-details.local-signup {
-  border-top: 1px solid var(--border);
-  padding-top: 0.85rem;
-}
-details.local-signup summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 0.88rem;
-  font-weight: 500;
-}
-details.local-signup .auth-form {
-  border-top: 0;
-  padding-top: 0.85rem;
-}
-.topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  max-width: 56rem;
-  margin: 0 auto;
-  padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid var(--border);
-}
-.topbar-user {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.9rem;
-}
-.avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface-elevated);
-  color: var(--text-strong);
-  font-size: 0.85rem;
-  font-weight: 600;
-  overflow: hidden;
-}
-.avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.user-meta {
-  display: grid;
-  line-height: 1.3;
-}
-.user-name {
-  color: var(--text-strong);
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-.user-email {
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-.workspace-main {
-  display: grid;
-  gap: 1.25rem;
-  max-width: 56rem;
-  margin: 0 auto;
-  padding: 2.25rem 1.5rem 3.5rem;
-}
-.workspace-card {
-  display: grid;
-  gap: 0.9rem;
-  padding: 1.5rem;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-}
-.workspace-card p { margin: 0; }
-.workspace-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.quota-summary {
-  display: grid;
-  gap: 0.4rem;
-  min-width: min(100%, 16rem);
-}
-.quota-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
-}
-.quota-label strong {
-  color: var(--text-strong);
-  font-weight: 600;
-}
-.quota-bar {
-  width: 100%;
-  height: 8px;
-  border: 0;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--bg);
-}
-.quota-bar::-webkit-progress-bar {
-  background: var(--bg);
-  border-radius: 999px;
-}
-.quota-bar::-webkit-progress-value {
-  background: var(--accent);
-  border-radius: 999px;
-}
-.quota-bar::-moz-progress-bar {
-  background: var(--accent);
-  border-radius: 999px;
-}
-.doc-list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--border);
-}
-.doc-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.85rem 1.25rem;
-  padding: 1rem 0;
-  border-bottom: 1px solid var(--border);
-}
-.doc-info {
-  display: grid;
-  gap: 0.25rem;
-  min-width: 0;
-}
-.doc-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.55rem;
-}
-.doc-title {
-  color: var(--text-strong);
-  font-weight: 600;
-  word-break: break-word;
-}
-.doc-kind {
-  padding: 0.1rem 0.45rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  color: var(--muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.doc-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 0.9rem;
-  color: var(--muted);
-  font-size: 0.84rem;
-  font-variant-numeric: tabular-nums;
-}
-.doc-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.55rem;
-}
-.button-sm {
-  min-height: 44px;
-  padding: 0.5rem 0.95rem;
-  font-size: 0.86rem;
-}
-.button-danger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0.5rem 0.95rem;
-  border: 1px solid var(--accent-border);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--accent);
-  font-size: 0.86rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.button-danger:hover, .button-danger:focus-visible {
-  background: var(--accent-soft);
-}
-`;
 
-const BRAND_ICON = `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#e5795a"/><path d="M14.904 54V10H33.513Q41.304 10 45.2 13.239Q49.096 16.478 49.096 22.772Q49.096 28.975 45.047 32.26Q40.999 35.544 32.779 35.544H22.818V54ZM22.818 29.311H33.146Q37.057 29.311 39.104 27.585Q41.151 25.858 41.151 22.833Q41.151 20.053 39.257 18.143Q37.363 16.233 33.054 16.233H22.818Z" fill="#0c0c0e"/></svg>`;
+const icon = (body: string, size = 16) =>
+  `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
-const GITHUB_ICON = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 19c-4.3 1.5-4.3-2.5-6-3m12 6v-3.7c0-1 .1-1.4-.5-2 2.7-.3 5.5-1.3 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.1s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.1A4.6 4.6 0 0 0 4 9.3c0 4.6 2.8 5.7 5.5 6-.6.6-.6 1.2-.5 2V21.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/></svg>`;
+const MARK = `<svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect class="brand-mark-bg" width="22" height="22" rx="6"/><path class="brand-mark-glyph" d="M7.5 5.5h4.75L15 8.25V16.5H7.5z M12 5.75V8.5h2.75" fill="none" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+
+const GITHUB_ICON = `<svg class="icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 19c-4.3 1.5-4.3-2.5-6-3m12 6v-3.7c0-1 .1-1.4-.5-2 2.7-.3 5.5-1.3 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.1s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.1A4.6 4.6 0 0 0 4 9.3c0 4.6 2.8 5.7 5.5 6-.6.6-.6 1.2-.5 2V21.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg>`;
+const DOCUMENTS_ICON = icon(
+  '<path d="M4.5 2.5h4.75l2.25 2.25v8.75h-7z"/><path d="M9 2.75V5h2.25"/><path d="M6.5 8.5h3M6.5 10.75h3"/>'
+);
+const FILE_ICON = icon('<path d="M4.5 2.5h4.75l2.25 2.25v8.75h-7z"/><path d="M9 2.75V5h2.25"/>');
+const FOLDER_ICON = icon(
+  '<path d="M2.5 4.25c0-.4.34-.75.75-.75h2.9l1.35 1.5h5.25c.41 0 .75.34.75.75v6.5c0 .41-.34.75-.75.75H3.25a.75.75 0 0 1-.75-.75z"/>'
+);
+const COPY_ICON = icon(
+  '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3.5 10.5H3A1.5 1.5 0 0 1 1.5 9V3A1.5 1.5 0 0 1 3 1.5H9A1.5 1.5 0 0 1 10.5 3v.5"/>'
+).replace('class="icon"', 'class="icon icon-copy"');
+const CHECK_ICON = icon('<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>').replace(
+  'class="icon"',
+  'class="icon icon-check"'
+);
+const TRASH_ICON = icon(
+  '<path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4.25 4.25l.6 8.6c.05.53.48.9 1 .9h4.3c.52 0 .95-.37 1-.9l.6-8.6"/>'
+);
+const SIGN_OUT_ICON = icon(
+  '<path d="M6.25 13.5H3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h2.75"/><path d="M10.5 11 13.5 8l-3-3M13.25 8H6.5"/>'
+);
+const TERMINAL_ICON = icon(
+  '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.75"/><path d="m4.75 6.5 2 1.75-2 1.75M8.5 10h2.75"/>',
+  20
+);
+const ALERT_ICON = icon('<circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 10.75v.01"/>');
 
 export function escapeHtml(value: string): string {
   return value
@@ -377,31 +67,54 @@ export function escapeHtml(value: string): string {
 function safeImageUrl(value: string | null | undefined): string | undefined {
   if (!value || !URL.canParse(value)) return undefined;
   const parsed = new URL(value);
-  return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : undefined;
+  return parsed.protocol === "https:" ? parsed.href : undefined;
 }
 
-function documentShell(title: string, body: string): string {
+function brand(href: string): string {
+  return `<a class="brand" href="${escapeHtml(href)}">${MARK}<span class="wordmark" translate="no">plansplease</span></a>`;
+}
+
+function alert(message: string | undefined): string {
+  return message
+    ? `<p class="alert" role="alert">${ALERT_ICON}<span>${escapeHtml(message)}</span></p>`
+    : "";
+}
+
+function documentShell(title: string, body: string, scriptPath?: string): string {
+  const scriptTag = scriptPath ? `\n  <script src="${escapeHtml(scriptPath)}" defer></script>` : "";
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
   <title>${escapeHtml(title)}</title>
-  <style>${SHARED_CSS}</style>
+  <link rel="preload" href="/assets/fonts/onest-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/onest-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/app.css">${scriptTag}
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to content</a>
 ${body}
 </body>
 </html>`;
 }
 
+function centeredPage(title: string, content: string, brandHref = "/"): string {
+  return documentShell(
+    title,
+    `<main id="main-content" class="center-page">
+  <div class="center-column">
+    ${brand(brandHref)}
+    ${content}
+  </div>
+</main>`
+  );
+}
+
 export function renderSignInPage(options: SignInPageOptions): string {
   const emailValue = options.email ? ` value="${escapeHtml(options.email)}"` : "";
-  const alertHtml = options.error
-    ? `<p class="alert" role="alert">${escapeHtml(options.error)}</p>`
-    : "";
-
   const githubQuery = options.oauthQuery
     ? `?${new URLSearchParams({ oauth_query: options.oauthQuery })}`
     : "";
@@ -409,104 +122,135 @@ export function renderSignInPage(options: SignInPageOptions): string {
     ? `<input type="hidden" name="oauth_query" value="${escapeHtml(options.oauthQuery)}">`
     : "";
   const githubHtml = options.githubEnabled
-    ? `<a class="button-primary" href="/auth/github${escapeHtml(githubQuery)}">${GITHUB_ICON}<span>Continue with GitHub</span></a>`
+    ? `<a class="btn btn-primary btn-lg btn-block" href="/auth/github${escapeHtml(githubQuery)}">${GITHUB_ICON}<span>Continue with GitHub</span></a>`
     : "";
 
+  const emailSubmitClass = options.githubEnabled
+    ? "btn btn-lg btn-block"
+    : "btn btn-primary btn-lg btn-block";
   const emailPasswordHtml = options.emailAndPasswordEnabled
-    ? `<section aria-labelledby="local-auth-heading">
-        <form class="auth-form" method="post" action="/auth/sign-in">
+    ? `${options.githubEnabled ? `<div class="divider" role="presentation"><span>or</span></div>` : ""}
+    <section class="stack" aria-labelledby="local-auth-heading">
+      <h2 class="section-label" id="local-auth-heading">Local development</h2>
+      <form class="stack" method="post" action="/auth/sign-in">
+        ${oauthField}
+        <div class="field">
+          <label for="sign-in-email">Email</label>
+          <input id="sign-in-email" name="email" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com" required${emailValue}>
+        </div>
+        <div class="field">
+          <label for="sign-in-password">Password</label>
+          <input id="sign-in-password" name="password" type="password" autocomplete="current-password" minlength="12" required>
+        </div>
+        <button class="${emailSubmitClass}" type="submit">Sign in with email</button>
+      </form>
+      <details class="disclosure">
+        <summary>Create a local account</summary>
+        <form class="stack" method="post" action="/auth/sign-up">
           ${oauthField}
-          <p class="eyebrow" id="local-auth-heading">Local development</p>
           <div class="field">
-            <label for="sign-in-email">Email</label>
-            <input id="sign-in-email" name="email" type="email" autocomplete="email" required${emailValue}>
+            <label for="sign-up-name">Name</label>
+            <input id="sign-up-name" name="name" type="text" autocomplete="name" maxlength="100" required>
           </div>
           <div class="field">
-            <label for="sign-in-password">Password</label>
-            <input id="sign-in-password" name="password" type="password" autocomplete="current-password" minlength="12" required>
+            <label for="sign-up-email">Email</label>
+            <input id="sign-up-email" name="email" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com" required>
           </div>
-          <button class="button-secondary" type="submit">Sign in with email</button>
+          <div class="field">
+            <label for="sign-up-password">Password</label>
+            <input id="sign-up-password" name="password" type="password" autocomplete="new-password" minlength="12" aria-describedby="sign-up-password-hint" required>
+            <p class="hint" id="sign-up-password-hint">At least 12 characters.</p>
+          </div>
+          <button class="btn btn-lg btn-block" type="submit">Create local account</button>
         </form>
-        <details class="local-signup">
-          <summary>Create a local account</summary>
-          <form class="auth-form" method="post" action="/auth/sign-up">
-            ${oauthField}
-            <div class="field">
-              <label for="sign-up-name">Name</label>
-              <input id="sign-up-name" name="name" type="text" autocomplete="name" maxlength="100" required>
-            </div>
-            <div class="field">
-              <label for="sign-up-email">Email</label>
-              <input id="sign-up-email" name="email" type="email" autocomplete="email" required>
-            </div>
-            <div class="field">
-              <label for="sign-up-password">Password (12+ characters)</label>
-              <input id="sign-up-password" name="password" type="password" autocomplete="new-password" minlength="12" required>
-            </div>
-            <button class="button-secondary" type="submit">Create local account</button>
-          </form>
-        </details>
-      </section>`
+      </details>
+    </section>`
     : "";
 
   const unconfiguredHtml =
     !options.githubEnabled && !options.emailAndPasswordEnabled
-      ? `<p class="note">No sign-in method is configured. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or set ALLOW_EMAIL_PASSWORD=true outside production.</p>`
+      ? `<p class="note">No sign-in method is configured. Set <code translate="no">GITHUB_CLIENT_ID</code> and <code translate="no">GITHUB_CLIENT_SECRET</code>, or set <code translate="no">ALLOW_EMAIL_PASSWORD=true</code> outside production.</p>`
       : "";
 
-  return documentShell(
+  return centeredPage(
     "Sign in | plansplease",
-    `<main class="sign-in-page">
-  <div class="sign-in-card">
-    <a class="wordmark" href="/sign-in">${BRAND_ICON}<span><span class="brand-plans">plans</span><span class="brand-please">please</span></span></a>
-    <div>
-      <p class="eyebrow">Cloud workspace</p>
+    `<div class="center-heading">
       <h1>Sign in to your workspace</h1>
+      <p>Share HTML previews uploaded from the plansplease CLI.</p>
     </div>
-    ${alertHtml}
-    ${githubHtml}
-    ${emailPasswordHtml}
-    ${unconfiguredHtml}
-  </div>
-</main>`
+    <div class="panel stack">
+      ${alert(options.error)}
+      ${githubHtml}
+      ${emailPasswordHtml}
+      ${unconfiguredHtml}
+    </div>`,
+    "/sign-in"
   );
 }
 
 export function renderCliAuthorizationPage(user: CloudSession["user"], path: string): string {
-  return documentShell(
+  return centeredPage(
     "Authorize CLI | plansplease",
-    `<main class="sign-in-page">
-  <div class="sign-in-card">
-    <h1>Authorize this computer</h1>
-    <p>The plansplease CLI is requesting permission to upload, list, and delete documents as ${escapeHtml(user.name || user.email)}.</p>
-    <form class="auth-form" method="post" action="${escapeHtml(path)}">
-      <button class="button-primary" type="submit">Authorize local CLI</button>
-      <a href="/">Cancel</a>
-    </form>
-  </div>
-</main>`
+    `<div class="center-heading">
+      <h1>Authorize this computer</h1>
+      <p>The plansplease CLI wants to upload, list, and delete documents in your cloud workspace.</p>
+    </div>
+    <div class="panel stack">
+      <dl class="details">
+        <div><dt>Account</dt><dd>${escapeHtml(user.name || user.email)}</dd></div>
+        <div><dt>Access</dt><dd>Upload, list, and delete documents</dd></div>
+      </dl>
+      <form class="actions" method="post" action="${escapeHtml(path)}">
+        <a class="btn btn-lg" href="/">Cancel</a>
+        <button class="btn btn-primary btn-lg" type="submit">Authorize local CLI</button>
+      </form>
+    </div>`
   );
 }
 
-export function renderMcpConsentPage(email: string, query: string) {
+export function renderMcpConsentPage(email: string, query: string): string {
   const params = new URLSearchParams(query);
   const clientId = params.get("client_id") ?? "";
   const scope = params.get("scope") ?? "";
-  return documentShell(
+  const scopeNote = scope.split(" ").includes("cloud:documents")
+    ? `<p class="note">This lets the client list, read, upload, and delete your cloud documents.</p>`
+    : "";
+
+  return centeredPage(
     "Authorize cloud access | plansplease",
-    `
-    <main>
+    `<div class="center-heading">
       <h1>Authorize cloud access</h1>
-      <p>Signed in as ${escapeHtml(email)}.</p>
-      <p>Client: ${escapeHtml(clientId)}</p>
-      <p>Requested permissions: ${escapeHtml(scope)}</p>
-      ${scope.split(" ").includes("cloud:documents") ? "<p>This lets the client list, read, upload, and delete your cloud documents.</p>" : ""}
-      <form method="post" action="/mcp/consent">
+      <p>An MCP client is asking to use your plansplease workspace.</p>
+    </div>
+    <div class="panel stack">
+      <dl class="details">
+        <div><dt>Account</dt><dd>${escapeHtml(email)}</dd></div>
+        <div><dt>Client</dt><dd><code translate="no">${escapeHtml(clientId)}</code></dd></div>
+        <div><dt>Permissions</dt><dd><code translate="no">${escapeHtml(scope)}</code></dd></div>
+      </dl>
+      ${scopeNote}
+      <form class="actions" method="post" action="/mcp/consent">
         <input type="hidden" name="oauth_query" value="${escapeHtml(query)}">
-        <button class="button-primary" name="decision" value="allow">Allow access</button>
-        <button class="button-secondary" name="decision" value="deny">Deny</button>
+        <button class="btn btn-lg" type="submit" name="decision" value="deny">Deny</button>
+        <button class="btn btn-primary btn-lg" type="submit" name="decision" value="allow">Allow access</button>
       </form>
-    </main>`
+    </div>`
+  );
+}
+
+export function renderErrorPage(options: ErrorPageOptions): string {
+  const backHref = options.backHref ?? "/";
+  const backLabel = options.backLabel ?? "Back to documents";
+  return centeredPage(
+    `${options.title} | plansplease`,
+    `<div class="center-heading">
+      <p class="status-code">Error ${options.status}</p>
+      <h1>${escapeHtml(options.title)}</h1>
+      <p>${escapeHtml(options.message)}</p>
+    </div>
+    <div class="actions actions-center">
+      <a class="btn btn-lg" href="${escapeHtml(backHref)}">${escapeHtml(backLabel)}</a>
+    </div>`
   );
 }
 
@@ -516,9 +260,40 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(2)} MB`;
 }
 
-function formatCreatedAt(date: Date): string {
-  const iso = date.toISOString();
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const fullDateFormat = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
+
+function documentRow(doc: DocumentSummary): string {
+  const encodedId = encodeURIComponent(doc.id);
+  const title = escapeHtml(doc.title);
+  const kindLabel = doc.kind === "folder" ? "Folder" : "File";
+  return `<tr class="doc-row">
+          <td class="cell-name">
+            <a class="doc-link" href="/d/${encodedId}/">
+              <span class="doc-icon" title="${kindLabel}">${doc.kind === "folder" ? FOLDER_ICON : FILE_ICON}<span class="visually-hidden">${kindLabel}: </span></span>
+              <span class="doc-text"><span class="doc-title">${title}</span><span class="doc-id" translate="no">${escapeHtml(doc.id)}</span></span>
+            </a>
+          </td>
+          <td class="cell-size">${escapeHtml(formatBytes(doc.totalSizeBytes))}</td>
+          <td class="cell-created"><time datetime="${escapeHtml(doc.createdAt.toISOString())}" title="${escapeHtml(fullDateFormat.format(doc.createdAt))} UTC">${escapeHtml(dateFormat.format(doc.createdAt))}</time></td>
+          <td class="cell-actions">
+            <div class="row-actions">
+              <button type="button" class="icon-btn" data-copy-path="/d/${encodedId}/" aria-label="Copy link to ${title}" title="Copy link">${COPY_ICON}${CHECK_ICON}</button>
+              <form class="delete-form" method="post" action="/documents/${encodedId}/delete" data-title="${title}">
+                <button class="icon-btn icon-btn-danger" type="submit" aria-label="Delete ${title}" title="Delete">${TRASH_ICON}</button>
+              </form>
+            </div>
+          </td>
+        </tr>`;
 }
 
 export function renderWorkspacePage(
@@ -526,78 +301,85 @@ export function renderWorkspacePage(
   options: WorkspacePageOptions
 ): string {
   const displayName = user.name.trim() || user.email;
-  const initial = displayName.slice(0, 1).toUpperCase() || "U";
+  const showEmail = Boolean(user.email && user.email !== displayName);
+  const initial = escapeHtml(displayName.slice(0, 1).toUpperCase() || "U");
   const avatarUrl = safeImageUrl(user.image);
   const avatarHtml = avatarUrl
-    ? `<img src="${escapeHtml(avatarUrl)}" alt="">`
-    : `<span>${escapeHtml(initial)}</span>`;
-  const { usedBytes } = options;
-  const alertHtml = options.error
-    ? `<p class="alert" role="alert">${escapeHtml(options.error)}</p>`
-    : "";
+    ? `<img class="avatar" src="${escapeHtml(avatarUrl)}" alt="" width="28" height="28" referrerpolicy="no-referrer">`
+    : `<span class="avatar" aria-hidden="true">${initial}</span>`;
+  const count = options.documents.length;
+  const countLabel = `${count} ${count === 1 ? "document" : "documents"}`;
+  const quota = `${formatBytes(options.usedBytes)} of ${ACCOUNT_QUOTA_BYTES / 1_000_000} MB used`;
 
   const documentsHtml =
-    options.documents.length === 0
-      ? `<p class="note">No documents uploaded yet.</p>`
-      : `<ul class="doc-list">
-      ${options.documents
-        .map((doc) => {
-          const encodedId = encodeURIComponent(doc.id);
-          return `<li class="doc-row">
-        <div class="doc-info">
-          <div class="doc-title-row">
-            <span class="doc-title">${escapeHtml(doc.title)}</span>
-            <span class="doc-kind">${escapeHtml(doc.kind)}</span>
-          </div>
-          <div class="doc-meta">
-            <span>${escapeHtml(formatBytes(doc.totalSizeBytes))}</span>
-            <time datetime="${escapeHtml(doc.createdAt.toISOString())}">${escapeHtml(formatCreatedAt(doc.createdAt))}</time>
-          </div>
+    count === 0
+      ? `<div class="empty">
+        <span class="empty-icon">${TERMINAL_ICON}</span>
+        <h2>No documents yet</h2>
+        <p>Upload an HTML file or folder from your terminal. It shows up here with a link you can share.</p>
+        <div class="command">
+          <code translate="no">plansplease upload ./report.html</code>
+          <button type="button" class="icon-btn" data-copy-text="plansplease upload ./report.html" aria-label="Copy command" title="Copy command">${COPY_ICON}${CHECK_ICON}</button>
         </div>
-        <div class="doc-actions">
-          <a class="button-secondary button-sm" href="/d/${encodedId}/">View</a>
-          <form method="post" action="/documents/${encodedId}/delete">
-            <button class="button-danger" type="submit">Delete</button>
-          </form>
-        </div>
-      </li>`;
-        })
-        .join("\n")}
-    </ul>`;
+      </div>`
+      : `<div class="table-frame">
+      <table class="doc-table">
+        <caption class="visually-hidden">Cloud documents</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="cell-name">Name</th>
+            <th scope="col" class="cell-size">Size</th>
+            <th scope="col" class="cell-created">Created</th>
+            <th scope="col" class="cell-actions"><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+        ${options.documents.map(documentRow).join("\n        ")}
+        </tbody>
+      </table>
+    </div>`;
 
   return documentShell(
-    "Workspace | plansplease",
-    `<header class="topbar">
-  <a class="wordmark" href="/">${BRAND_ICON}<span><span class="brand-plans">plans</span><span class="brand-please">please</span></span></a>
-  <div class="topbar-user">
-    <span class="avatar" aria-hidden="true">${avatarHtml}</span>
-    <div class="user-meta">
-      <span class="user-name">${escapeHtml(displayName)}</span>
-      <span class="user-email">${escapeHtml(user.email)}</span>
-    </div>
-    <form method="post" action="/auth/sign-out">
-      <button class="button-secondary" type="submit">Sign out</button>
-    </form>
-  </div>
-</header>
-<main class="workspace-main">
-  ${alertHtml}
-  <section class="workspace-card" aria-labelledby="documents-heading">
-    <div class="workspace-header">
-      <div>
-        <p class="eyebrow">Cloud workspace</p>
-        <h1 id="documents-heading">Your documents (${options.documents.length})</h1>
+    "Documents | plansplease",
+    `<div class="app">
+  <aside class="sidebar">
+    ${brand("/")}
+    <nav class="nav" aria-label="Workspace">
+      <a class="nav-item" href="/" aria-current="page">${DOCUMENTS_ICON}<span>Documents</span><span class="nav-count">${count}</span></a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="account">
+        ${avatarHtml}
+        <span class="account-text">
+          <span class="account-name">${escapeHtml(displayName)}</span>
+          ${showEmail ? `<span class="account-email">${escapeHtml(user.email)}</span>` : ""}
+        </span>
       </div>
-      <div class="quota-summary">
-        <div class="quota-label">
-          <span>Storage quota</span>
-          <strong>${formatBytes(usedBytes)} of 500 MB</strong>
-        </div>
-        <progress class="quota-bar" aria-label="Storage used" max="${ACCOUNT_QUOTA_BYTES}" value="${usedBytes}"></progress>
-      </div>
+      <form method="post" action="/auth/sign-out">
+        <button class="btn btn-ghost sign-out" type="submit" aria-label="Sign out">${SIGN_OUT_ICON}<span class="sign-out-label">Sign out</span></button>
+      </form>
     </div>
+  </aside>
+  <main id="main-content" class="content">
+    <header class="page-header">
+      <h1>Documents</h1>
+      <p class="page-meta"><span>${countLabel}</span><span aria-hidden="true">·</span><span>${escapeHtml(quota)}</span></p>
+    </header>
+    ${alert(options.error)}
     ${documentsHtml}
-  </section>
-</main>`
+  </main>
+</div>
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<dialog class="dialog" id="delete-dialog" aria-labelledby="delete-dialog-title" aria-describedby="delete-dialog-description">
+  <form method="dialog" class="stack">
+    <h2 id="delete-dialog-title">Delete document?</h2>
+    <p id="delete-dialog-description"><strong data-dialog-title></strong> and its share link are removed from your cloud workspace. Local snapshots are not affected. You can’t undo this.</p>
+    <div class="actions">
+      <button class="btn" type="submit" value="cancel" autofocus>Cancel</button>
+      <button class="btn btn-danger" type="submit" value="delete">Delete document</button>
+    </div>
+  </form>
+</dialog>`,
+    "/assets/workspace.js"
   );
 }

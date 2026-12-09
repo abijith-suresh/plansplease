@@ -14,7 +14,7 @@ const allowedDependencies = new Map([
     ["@plansplease/core", "@plansplease/design", "@plansplease/local"],
   ],
   ["@plansplease/app", ["@plansplease/core"]],
-  ["@plansplease/cloud", ["@plansplease/core"]],
+  ["@plansplease/cloud", ["@plansplease/core", "@plansplease/design"]],
   ["@plansplease/site", []],
   ["@plansplease/docs", ["@plansplease/design"]],
 ]);
