@@ -1,5 +1,57 @@
 # @abijith-suresh/plansplease
 
+## 1.0.0
+
+### Major Changes
+
+- fe8dcf6: First stable release.
+
+### Minor Changes
+
+- 5b1ffe7: `delete <id>` no longer takes `--generation`; the 1 GiB local cap counts snapshot sizes only.
+- b92c693: Local storage has no size cap and snapshots never expire by default. Turn on a size cap or deletion after a number of days unopened with `plansplease config set storage-cap <size>` and `plansplease config set expiry-days <days>`, or from the new Settings view in the local manager; `unset` turns a limit off. Changes apply to a running daemon without a restart. `plansplease usage` shows snapshot count, total size and both limits; its JSON now reports `capBytes` and `expiryDays` (`null` when off) instead of `quotaBytes` and `retentionMilliseconds`, and `list` reports `expiresAt: null` while expiry is off. The storage meter and expiry note are gone from the manager's main view.
+- 6604df3: Remove profiles and `--profile`; one plansplease per machine.
+- 871e7c4: Remove the `share` command; use `upload`.
+- dc09eae: Remove snapshot pins; snapshots expire 30 days after they were last opened.
+- 1ab3584: Name local snapshots after their file. `typescript-v6-vs-v7-comparison.html` becomes "Typescript v6 vs v7 comparison", and a page folder takes the folder's name. Use `plansplease publish --name "<name>"` to choose another name. `list --json` and the manager return the name, and older snapshots without one show their ID. Cloud uploads use the same default title and accept `--name` too. Existing local stores upgrade in place without a reset.
+
+### Patch Changes
+
+- 2e32dc8: Add the repository agent brief (`AGENTS.md`) so contributors and coding agents start from the repo's real conventions.
+- c0703a1: Add a reusable, light and dark HTML document starter to the bundled create-html skill.
+- e6e960c: Use the Vercel Skills CLI to install Planview's bundled Agent Skills.
+- 2a83955: Add bounded offline profile discovery, explicit native directory creation and truthful current-profile status. The bundled manager prepares validated CLI launch instructions while keeping each profile's sessions, origins, process and storage independent.
+
+  Windows owner checks use bounded explicit streams and direct .NET ACL reads without console encoding or module bootstrap.
+
+- 1bb83fc: Include the source repository in the CLI package metadata for npm provenance.
+- 0414f92: Upload artifact folders to the cloud, preserving relative CSS and JavaScript alongside HTML. Hosted MCP can upload, list, and read artifact files.
+- 5ea46dc: Document the optional account-scoped cloud upload receipt protocol and the unchanged legacy upload behavior. Explicit local-first CLI sharing remains pending.
+- 786d6d0: Register daemon shutdown signal handlers before advertising readiness.
+- 002dc4a: The CLI refuses to reuse a daemon of a different version.
+- 6f434cb: Add explicit share LOCAL_ID using daemon-owned immutable bytes, durable account/origin-scoped attempt keys, verified cloud receipts and lookup-only recovery. Preserve local publication and legacy upload behavior, and report local/cloud outcomes independently.
+- 1dbe08f: Cap local test concurrency.
+- 4092152: Add spring and ease-out motion tokens, an emphasis duration, and a large elevation token to the shared design tokens bundled with the local browser manager. The manager's appearance is unchanged.
+- bfa14d2: Bundle a Solid/Vite local snapshot manager in the existing daemon, with a separate loopback origin, independent browser sessions, strict Host/Origin checks, exact-byte HTML import and shared selected-delete operations. Add explicit ui launch/open and coordinated shutdown without a second storage owner or persistent process.
+- 3042d61: Add bounded daemon-owned snapshot inventory, logical storage usage and selected-generation deletion through the local application and CLI. Preserve active reads and immutable file identity, report partial deletion for cleanup recovery, and remove client-side SQLite timeout sampling.
+- 0b574d0: Old local stores ask to be reset instead of being migrated.
+- 67b0646: Use the workspace sign-in entrypoint for CLI authorization so local workspaces can use development accounts while hosted workspaces keep GitHub sign-in.
+- 5ed53eb: Restyle the local browser manager with the Blueprint design tokens, self-hosted Onest and JetBrains Mono fonts, system light/dark themes, and dense snapshot rows.
+- b395647: Redesign the local manager around snapshots, import, storage, and profile controls.
+- 761dc99: Redesign the local manager around a left sidebar and a dense snapshot table. Sort by name or created date in either direction; the column headers show the sort with `aria-sort`, and it lasts for the browser session. Copy and delete show toasts, delete and stop ask for confirmation in the page, and rows work from the keyboard (arrow keys, C to copy, Delete to delete). On a phone the sidebar becomes a top bar with a menu. The "last opened" column is gone.
+- fcc17f5: Update repository, clone, documentation, and skill links to the renamed plansplease repository. Keep package names and existing user data paths unchanged.
+- 47ed532: Simplify publication, output handling, and daemon cleanup while preserving existing formats and recovery behavior. Reorganize the CLI reference around local previews, cloud uploads, profiles, and automation.
+- 4aa5373: Clarify CLI account sign-in and remote logout behavior in help and man pages.
+- 6930081: Run local snapshot cleanup in one pass. `plansplease clean --json` reports the completed pass without the `processedItems` and `resumable` fields.
+- 0c5c29f: Use the shared cloud upload policy and support npm 12 pack output when building the CLI package.
+- dcec8da: Remove internal code and daemon route aliases that nothing called. No change in behavior.
+- 6e317e4: Add generation-safe offline pins through the daemon, CLI and bundled manager. Preserve pinned copies during automatic cleanup within the finite quota, expose effective expiry and pinned usage, and restore the original access-clock expiry on explicit unpin.
+- 33d2174: Remove manual HTML import from the local browser manager, remove the `/api/import` endpoint, simplify the manager header label, and point the empty state to `plansplease publish`.
+- 7402ceb: Rename the package to @abijith-suresh/plansplease.
+- b9d58ca: Update build-info help, manual, and build-mismatch messaging after retiring manual artifact scripts.
+- 397da1f: Declare Node.js 24.19.0 and npm 11 as the minimum CLI versions.
+- 4586390: Update the CLI's Effect runtime to the latest stable patch release.
+
 ## 0.1.7
 
 ### Patch Changes
