@@ -42,13 +42,13 @@
     "@plansplease/core": "0.1.0",
     "@plansplease/design": "0.1.0",
     "@plansplease/local": "0.1.0",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.5",
     "esbuild": "0.28.2",
     "solid-js": "1.9.17",
-    "vite": "8.3.5",
-    "vite-plugin-solid": "2.11.14"
+    "vite": "8.4.2",
+    "vite-plugin-solid": "2.11.17"
   },
   "dependencies": {
-    "effect": "4.0.6"
+    "effect": "4.2.1"
   }
 }
