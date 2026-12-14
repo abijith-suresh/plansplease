@@ -2,4 +2,4 @@
 "@abijith-suresh/plansplease": patch
 ---
 
-The CLI refuses to reuse a daemon of a different version.
+If a daemon from a different plansplease version is running, the CLI asks you to run `plansplease stop` instead of reusing it.
