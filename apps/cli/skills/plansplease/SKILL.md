@@ -12,6 +12,18 @@ Use `plansplease` to give an HTML page you wrote a URL on this computer. Each
 publish stores an immutable snapshot and prints its URL. Links work only on this
 machine; there is no cloud upload.
 
+## Before publishing
+
+Check `plansplease --version` and `plansplease help publish` for the installed
+commands. If the CLI is missing, point the user to the dev package
+`@abijith-suresh/plansplease@dev`. Use the same computer as the browser.
+
+Resolve the requested file or folder. Ask if several sources match. Include
+only the intended files in a folder preview. When comparing revisions, keep
+the first URL and label both links in your reply. If you need to identify
+a previous snapshot, compare its ID and creation time in `plansplease list --json`.
+Names can repeat and ID order does not indicate recency.
+
 ## Publish
 
 Publish a `.html` or `.htm` file, or a folder with a root `index.html` and its assets:

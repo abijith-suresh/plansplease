@@ -5,7 +5,20 @@ description: Let your coding agent publish its HTML and hand you the link.
 Any agent that can run a terminal command can run `plansplease publish` and give
 you the URL it prints. The bundled skills tell the agent how.
 
-## Install the skills
+## Use the installed version
+
+For one preview, ask an agent on this computer to read `plansplease help publish`
+and publish the file. No extra setup is required if the agent can run the CLI.
+
+For a global npm install, run `npm root -g`. Under the directory it prints,
+open `@abijith-suresh/plansplease/skills/plansplease/SKILL.md`. Ask the agent to
+read that file or load the skill in a client that supports Agent Skills. The
+sibling `create-html` folder has the page-writing skill. These files match the
+installed CLI.
+
+## Install project skills from GitHub
+
+This option follows the repository's main branch, which can be ahead of your CLI.
 
 Use the [Vercel Skills CLI](https://github.com/vercel-labs/skills). From a
 project directory, this installs them into that project:

@@ -51,7 +51,7 @@ Set `PLANSPLEASE_BROWSER_ARTIFACT_DIR` to keep desktop and mobile screenshots. D
 
 - `apps/cli/src/help.ts` is the command reference. The CLI build generates the man page from it, so change the help text, not the generated file.
 - `apps/cli/skills` holds the guidance agents follow. Update it when commands or limits change.
-- `README.md` stays short: what plansplease does, how to install it and the first commands. Longer guides live in `apps/docs`.
+- Keep the [project](README.md) and [npm](apps/cli/README.md) introductions focused on a request, installation and the expected preview. The [agent guide](apps/docs/src/content/docs/guides/agents.md) explains skill discovery. Verify a first publish and a second snapshot from the same source when changing that workflow.
 - Tests check behavior and contracts, never documentation wording.
 
 ## Code boundaries
