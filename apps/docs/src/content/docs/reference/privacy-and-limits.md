@@ -4,7 +4,7 @@ description: What plansplease stores, who can open it, and the size limits.
 ---
 ## Everything stays on your computer
 
-plansplease has no account and no server, and the CLI sends no telemetry.
+You don’t need an account. The CLI sends no telemetry.
 Snapshots, daemon state and `settings.json` live in the plansplease data
 directory in your user profile. The daemon
 listens only on `127.0.0.1`, so other devices cannot open your links. Each link

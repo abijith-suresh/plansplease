@@ -19,6 +19,13 @@ After an upgrade, the CLI refuses to reuse a daemon from another version. Stop
 the old one (`plansplease stop`), then run your command again. Stopping the
 daemon also stops the manager; snapshots stay on disk.
 
+## The daemon refuses a writable storage parent
+
+On Linux and macOS, check the directory named in the error. If other users can
+write there, use a private data directory under your own account. On Linux you
+can set `XDG_DATA_HOME` to a private directory for plansplease. Use the same
+setting each time so the CLI can find your snapshots.
+
 ## Publishing says the size cap is full
 
 A size cap is on (`plansplease config` shows it). Delete snapshots you no longer
