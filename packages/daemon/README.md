@@ -27,8 +27,7 @@ Authenticated snapshot inventory, storage usage and deletion by ID
 use the same storage owner as publication and cleanup. Inventory does not extend
 retention. Deletion enters the shared mutation gate and preserves active
 read leases. CLI clients use bounded HTTP results and never open SQLite to query
-inventory or estimate timeouts. These internal endpoints use the native daemon secret. No local MCP endpoint is
-provided.
+inventory or estimate timeouts. These internal endpoints use the native daemon secret.
 
 
 ## Optional browser management

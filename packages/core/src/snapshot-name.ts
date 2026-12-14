@@ -1,8 +1,6 @@
-import { cloudDocumentTitleMaxLength } from "./cloud-policy.js";
 import { SUPPORTED_SOURCE_EXTENSIONS } from "./source-validation.js";
 
-/** Local names share the cloud title bound so one name fits both destinations. */
-export const SNAPSHOT_NAME_MAX_LENGTH = cloudDocumentTitleMaxLength;
+export const SNAPSHOT_NAME_MAX_LENGTH = 200;
 
 type SnapshotSourceKind = "file" | "folder";
 

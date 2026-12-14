@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { type ChildProcess, type SpawnOptions, type spawn, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -54,7 +55,7 @@ test("help exposes the root and command-specific documentation", () => {
 test("command options reject unknown flags before doing work", () => {
   const commands = [
     ["publish", "--unknown"],
-    ["login", "--unknown"],
+    ["list", "--unknown"],
     ["start", "--unknown"],
     ["ui", "--unknown"],
   ] as const;
@@ -264,20 +265,41 @@ test("publish explains that it needs a source path", async () => {
   assert.match(stderr[0] ?? "", /^Missing source file or folder:/);
 });
 
-test("cloud commands explain their required input without starting network work", () => {
-  const upload = execute("upload");
-  assert.equal(upload.status, 1);
-  assert.equal(upload.stdout, "");
-  assert.match(upload.stderr, /^Missing HTML file:/);
-
-  const login = execute("login", "--cloud-url");
-  assert.equal(login.status, 1);
-  assert.equal(login.stdout, "");
-  assert.match(login.stderr, /^Option --cloud-url requires a URL/);
-
-  const uploadHelp = execute("help", "upload");
-  assert.equal(uploadHelp.status, 0, uploadHelp.stderr);
-  assert.match(uploadHelp.stdout, /Upload an HTML file or artifact folder/);
+test("removed cloud commands fail as unknown commands without network or daemon work", async () => {
+  const { runtimeDir, environment, cleanup } = await createLocalFixture("removed-cloud");
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    requests.push(`${request.method} ${request.url}`);
+    response.writeHead(500).end();
+  });
+  await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object");
+  const origin = `http://127.0.0.1:${address.port}`;
+  try {
+    const env = { ...environment, PLANSPLEASE_CLOUD_URL: origin };
+    for (const args of [
+      ["upload", "page.html"],
+      ["upload", "--json", "page.html"],
+      ["login", "--cloud-url", origin],
+      ["logout"],
+    ]) {
+      const result = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env });
+      assert.equal(result.status, 1, args.join(" "));
+      assert.equal(result.stdout, "");
+      if (args.includes("--json")) {
+        assert.equal(JSON.parse(result.stderr).error.code, "UnknownCommandError");
+      } else {
+        assert.ok(result.stderr.startsWith(`Unknown command: ${args[0]}\n`), result.stderr);
+      }
+      assert.equal(spawnSync(process.execPath, [cli, "help", args[0] ?? ""], { env }).status, 1);
+    }
+    assert.deepEqual(requests, []);
+    assert.equal(existsSync(join(runtimeDir, "daemon.json")), false);
+  } finally {
+    await new Promise((resolveClose) => server.close(resolveClose));
+    await cleanup();
+  }
 });
 
 test("importing the entrypoint does not execute the command", () => {

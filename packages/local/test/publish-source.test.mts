@@ -34,11 +34,13 @@ test("preparation rejects a child directory replaced while collecting entries", 
     }
   }));
 
-test("preparation enforces total cloud byte limit including manifest and cleanup removes its temporary object", () =>
+test("preparation counts a folder's manifest toward the snapshot limit and cleanup removes its temporary bundle", () =>
   withTempDirectory("plansplease-bounded-folder-", async (root) => {
+    // The page alone fits within 10 MiB; the encoded manifest pushes it over.
+    await fs.writeFile(join(root, "index.html"), Buffer.alloc(10 * 1024 * 1024 - 8, 0x61));
+    await assert.rejects(preparePublishSource(root), { name: "SourceFileTooLargeError" });
     await fs.writeFile(join(root, "index.html"), "<h1>Page</h1>");
-    await assert.rejects(preparePublishSource(root, { maxBytes: 20 }), /including its manifest/);
-    const prepared = await preparePublishSource(root, { maxBytes: 1024 });
+    const prepared = await preparePublishSource(root);
     assert.ok((await fs.stat(prepared.sourcePath)).isFile());
     await prepared.cleanup();
     await assert.rejects(fs.stat(prepared.sourcePath), { code: "ENOENT" });

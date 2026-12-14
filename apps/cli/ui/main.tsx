@@ -464,10 +464,7 @@ function Manager() {
             return next;
           });
         }, LEAVE_MS);
-        notify(
-          `Local snapshot deleted: “${label(snapshot)}”. Cloud copies are independent.`,
-          "success"
-        );
+        notify(`Local snapshot deleted: “${label(snapshot)}”.`, "success");
         void loadUsage();
       } else {
         notify(
@@ -904,10 +901,7 @@ function Manager() {
                   {value.snapshot.id}
                 </code>
               </div>
-              <p>
-                This removes one immutable local snapshot and its preview link stops working. Any
-                cloud copy is kept separately.
-              </p>
+              <p>This removes one immutable local snapshot and its preview link stops working.</p>
             </ConfirmDialog>
           ) : (
             <ConfirmDialog

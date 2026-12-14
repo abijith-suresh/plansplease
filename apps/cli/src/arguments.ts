@@ -19,14 +19,12 @@ type ParsedArguments = Readonly<{
   readonly help: boolean;
   readonly json: boolean;
   readonly open: boolean;
-  readonly cloudUrl?: string;
   readonly named?: Readonly<Record<string, string>>;
   readonly operands: readonly string[];
 }>;
 
 type OptionParserOptions = Readonly<{
   readonly valueOptions?: readonly string[];
-  readonly allowCloudUrl?: boolean;
   readonly allowJson?: boolean;
   readonly allowOpen?: boolean;
   readonly allowLeadingHyphenOperand?: (argument: string) => boolean;
@@ -61,7 +59,6 @@ export const parseOptions = (
   let help = false;
   let json = false;
   let open = false;
-  let cloudUrl: string | undefined;
   const operands: string[] = [];
   const named: Record<string, string> = {};
 
@@ -118,35 +115,6 @@ export const parseOptions = (
       continue;
     }
 
-    if (!optionsEnded && argument === "--cloud-url") {
-      if (options.allowCloudUrl !== true) {
-        return Effect.fail(unknownOption(argument, options.helpTopic));
-      }
-      const value = args[index + 1];
-      if (value === undefined || value.startsWith("-")) {
-        return Effect.fail(
-          invalidOptionValue("--cloud-url", undefined, "Option --cloud-url requires a URL.")
-        );
-      }
-      cloudUrl = value;
-      index += 1;
-      continue;
-    }
-
-    if (!optionsEnded && argument.startsWith("--cloud-url=")) {
-      if (options.allowCloudUrl !== true) {
-        return Effect.fail(unknownOption("--cloud-url", options.helpTopic));
-      }
-      const value = argument.slice("--cloud-url=".length);
-      if (value.length === 0) {
-        return Effect.fail(
-          invalidOptionValue("--cloud-url", value, "Option --cloud-url requires a URL.")
-        );
-      }
-      cloudUrl = value;
-      continue;
-    }
-
     if (
       !optionsEnded &&
       argument.startsWith("-") &&
@@ -163,7 +131,6 @@ export const parseOptions = (
     help,
     json,
     open,
-    ...(cloudUrl === undefined ? {} : { cloudUrl }),
     ...(Object.keys(named).length === 0 ? {} : { named }),
     operands,
   });

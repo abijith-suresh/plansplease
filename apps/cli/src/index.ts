@@ -10,11 +10,9 @@ import {
   isCommand,
   isHelpOption,
   isVersionOption,
-  parseNameOption,
   parseOptions,
   unknownOption,
 } from "./arguments.js";
-import { loginToCloud, removeCloudCredentials, uploadCloudDocument } from "./cloud.js";
 import {
   runManagerCommand,
   runInventoryCommand,
@@ -24,20 +22,16 @@ import {
 import { runConfigCommand } from "./commands/config.js";
 import { formatHelp, type HelpTopic } from "./help.js";
 import {
-  CloudCommandError,
   OutputCommandError,
   UnknownCommandError,
   describe,
   formatError,
   outputFormatFromArgs,
-  openBrowserFailure,
   unexpectedArguments,
-  writeCommandResult,
   writeOutput,
   writeStderr,
   writeStdout,
   type CliError,
-  type OutputFormat,
   type StdoutWriter,
 } from "./output.js";
 
@@ -133,134 +127,6 @@ const runHelpCommand = (
     })
   );
 
-const runLoginCommand = (
-  args: readonly string[],
-  stdout: StdoutWriter
-): Effect.Effect<number, CliError> =>
-  parseOptions(args, { allowCloudUrl: true, helpTopic: "login" }).pipe(
-    Effect.flatMap((parsed): Effect.Effect<number, CliError> => {
-      if (parsed.help) return writeHelp(stdout, "login");
-      if (parsed.operands.length > 0) {
-        return Effect.fail(
-          unexpectedArguments(
-            parsed.operands,
-            `Unexpected arguments: ${parsed.operands.join(" ")}\n\n${formatHelp("login")}`
-          )
-        );
-      }
-
-      return Effect.tryPromise({
-        try: () =>
-          loginToCloud({
-            ...(parsed.cloudUrl === undefined ? {} : { cloudUrl: parsed.cloudUrl }),
-            openBrowser: openUrl,
-            writeStatus: (message) => stdout(message),
-          }),
-        catch: (cause) =>
-          new CloudCommandError({
-            operation: "login",
-            cause,
-            message: `Cloud sign-in failed: ${describe(cause)}`,
-          }),
-      }).pipe(
-        Effect.flatMap(({ cloudUrl }) =>
-          writeOutput(stdout, `Signed in to ${cloudUrl}.\n`).pipe(Effect.as(0))
-        )
-      );
-    })
-  );
-
-const runLogoutCommand = (
-  args: readonly string[],
-  stdout: StdoutWriter
-): Effect.Effect<number, CliError> =>
-  parseOptions(args, { helpTopic: "logout" }).pipe(
-    Effect.flatMap((parsed): Effect.Effect<number, CliError> => {
-      if (parsed.help) return writeHelp(stdout, "logout");
-      if (parsed.operands.length > 0) {
-        return Effect.fail(
-          unexpectedArguments(
-            parsed.operands,
-            `Unexpected arguments: ${parsed.operands.join(" ")}\n\n${formatHelp("logout")}`
-          )
-        );
-      }
-
-      return Effect.tryPromise({
-        try: async () => {
-          await removeCloudCredentials();
-          return 0;
-        },
-        catch: (cause) =>
-          new CloudCommandError({
-            operation: "logout",
-            cause,
-            message: `Could not remove the saved cloud sign-in: ${describe(cause)}`,
-          }),
-      }).pipe(
-        Effect.flatMap(() =>
-          writeOutput(stdout, "Removed the cloud sign-in saved on this computer.\n").pipe(
-            Effect.as(0)
-          )
-        )
-      );
-    })
-  );
-
-const runCloudUploadCommand = (
-  args: readonly string[],
-  stdout: StdoutWriter
-): Effect.Effect<number, CliError> =>
-  parseOptions(args, {
-    allowJson: true,
-    allowOpen: true,
-    valueOptions: ["--name"],
-    helpTopic: "upload",
-  }).pipe(
-    Effect.flatMap((parsed): Effect.Effect<number, CliError> => {
-      if (parsed.help) return writeHelp(stdout, "upload");
-      if (parsed.operands.length !== 1 || parsed.operands[0] === undefined) {
-        const label = parsed.operands.length === 0 ? "Missing HTML file:" : "Unexpected arguments:";
-        return Effect.fail(
-          unexpectedArguments(
-            parsed.operands,
-            `${label}${parsed.operands.length === 0 ? "" : ` ${parsed.operands.join(" ")}`}\n\n${formatHelp("upload")}`
-          )
-        );
-      }
-
-      const sourcePath = parsed.operands[0];
-      const format: OutputFormat = parsed.json ? "json" : "text";
-      return parseNameOption(parsed.named?.["--name"]).pipe(
-        Effect.flatMap((name) =>
-          Effect.tryPromise({
-            try: () => uploadCloudDocument(sourcePath, name === undefined ? {} : { title: name }),
-            catch: (cause) =>
-              new CloudCommandError({
-                operation: "upload",
-                sourcePath,
-                cause,
-                message: `Could not upload ${sourcePath}: ${describe(cause)}`,
-              }),
-          })
-        ),
-        Effect.flatMap((uploaded) =>
-          writeCommandResult(stdout, format, uploaded, ({ url }) => `${url}\n`).pipe(
-            Effect.flatMap(() =>
-              parsed.open
-                ? Effect.tryPromise({
-                    try: () => openUrl(uploaded.url),
-                    catch: (cause) => openBrowserFailure(sourcePath, uploaded.url, cause),
-                  })
-                : Effect.succeed(undefined)
-            ),
-            Effect.map(() => 0)
-          )
-        )
-      );
-    })
-  );
-
 const command = (
   args: readonly string[],
   stdout: StdoutWriter
@@ -308,18 +174,6 @@ const command = (
 
   if (argument === "help") {
     return runHelpCommand(trailing, stdout);
-  }
-
-  if (argument === "login") {
-    return runLoginCommand(trailing, stdout);
-  }
-
-  if (argument === "logout") {
-    return runLogoutCommand(trailing, stdout);
-  }
-
-  if (argument === "upload") {
-    return runCloudUploadCommand(trailing, stdout);
   }
 
   const application = createApplication();
@@ -378,7 +232,6 @@ const boundary = (program: Effect.Effect<number, CliError>) =>
         "PublishCommandError",
         "OpenBrowserCommandError",
         "GetCommandError",
-        "CloudCommandError",
         "ConfigCommandError",
         "OutputCommandError",
       ],

@@ -329,7 +329,4 @@ export const createLocalApplication = (options: LocalApplicationOptions): LocalA
   };
 };
 
-export { resolveAppDataPaths } from "@plansplease/core";
-export { resolveAppDataDirectory } from "@plansplease/daemon";
 export { parseDocumentReference } from "./reference.js";
-export { preparePublishSource };

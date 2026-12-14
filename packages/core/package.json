@@ -8,18 +8,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./bundle-format": {
-      "types": "./dist/bundle-format.d.ts",
-      "import": "./dist/bundle-format.js"
-    },
-    "./cloud-bundle": {
-      "types": "./dist/cloud-bundle.d.ts",
-      "import": "./dist/cloud-bundle.js"
-    },
-    "./cloud-policy": {
-      "types": "./dist/cloud-policy.d.ts",
-      "import": "./dist/cloud-policy.js"
-    },
     "./storage-settings": {
       "types": "./dist/storage-settings.d.ts",
       "import": "./dist/storage-settings.js"
