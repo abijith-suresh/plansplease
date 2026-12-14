@@ -13,7 +13,7 @@
     "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mts\""
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
-    "postcss": "8.5.31"
+    "@types/node": "24.19.5",
+    "postcss": "8.5.34"
   }
 }
