@@ -26,8 +26,8 @@ const PACKAGE_WORKSPACES = [
 const CLI_OUTPUTS = [
   "apps/cli/dist/index.js",
   "apps/cli/dist/daemon.js",
-  "apps/cli/dist/cloud.js",
   "apps/cli/dist/index.d.ts",
+  "apps/cli/dist/plansplease.1",
   "apps/cli/dist/manager/index.html",
 ];
 
@@ -51,12 +51,6 @@ async function ensureOnce(sessionDir, env, key, outputs, fn, also = []) {
   markBuilt(sessionDir, [key, ...also]);
 }
 
-async function prepareAuthAdapter(sessionDir, env) {
-  await ensureOnce(sessionDir, env, "auth-adapter", [], () =>
-    runOrThrow("node", ["scripts/prepare-auth-adapter.mjs"], { env })
-  );
-}
-
 async function buildPackages(sessionDir, env) {
   await ensureOnce(
     sessionDir,
@@ -74,41 +68,24 @@ async function buildPackages(sessionDir, env) {
   );
 }
 
-async function buildCliTs(sessionDir, env) {
-  await buildPackages(sessionDir, env);
-  await ensureOnce(
-    sessionDir,
-    env,
-    "cli-ts",
-    ["apps/cli/dist/cloud.js", "apps/cli/dist/cloud.d.ts", "apps/cli/dist/index.d.ts"],
-    () => runTsc(["--project", "tsconfig.json"], resolve(root, "apps/cli"))
-  );
-}
-
 async function buildCliFull(sessionDir, env) {
   await buildPackages(sessionDir, env);
-  await ensureOnce(
-    sessionDir,
-    env,
-    "cli",
-    CLI_OUTPUTS,
-    async () => {
-      await runTsc(["--project", "tsconfig.json"], resolve(root, "apps/cli"));
-      await runOrThrow("node", ["scripts/bundle.mjs"], { cwd: resolve(root, "apps/cli"), env });
-      await runOrThrow("node", ["scripts/make-executable.mjs", "dist/index.js"], {
-        cwd: resolve(root, "apps/cli"),
+  await ensureOnce(sessionDir, env, "cli", CLI_OUTPUTS, async () => {
+    await runTsc(["--project", "tsconfig.json"], resolve(root, "apps/cli"));
+    await runOrThrow("node", ["scripts/bundle.mjs"], { cwd: resolve(root, "apps/cli"), env });
+    await runOrThrow("node", ["scripts/make-executable.mjs", "dist/index.js"], {
+      cwd: resolve(root, "apps/cli"),
+      env,
+    });
+    await runOrThrow("node", ["scripts/man.mjs"], { cwd: resolve(root, "apps/cli"), env });
+    await runOrThrow(
+      "npm",
+      ["run", "build:manager", "--workspace", "@abijith-suresh/plansplease"],
+      {
         env,
-      });
-      await runOrThrow(
-        "npm",
-        ["run", "build:manager", "--workspace", "@abijith-suresh/plansplease"],
-        {
-          env,
-        }
-      );
-    },
-    ["cli-ts"]
-  );
+      }
+    );
+  });
 }
 
 async function buildDocs(sessionDir, env) {
@@ -127,23 +104,6 @@ async function buildSite(sessionDir, env) {
   );
 }
 
-async function buildApp(sessionDir, env) {
-  await prepareAuthAdapter(sessionDir, env);
-  await buildPackages(sessionDir, env);
-  await ensureOnce(sessionDir, env, "app", ["apps/app/.output/server/index.mjs"], () =>
-    runOrThrow("npm", ["exec", "--workspace", "@plansplease/app", "--", "vite", "build"], {
-      env,
-    })
-  );
-}
-
-async function buildCloud(sessionDir, env) {
-  await buildPackages(sessionDir, env);
-  await ensureOnce(sessionDir, env, "cloud", ["apps/cloud/dist/index.js"], () =>
-    runTsc([], resolve(root, "apps/cloud"))
-  );
-}
-
 async function typecheckCliAndPackages(sessionDir, env) {
   await buildPackages(sessionDir, env);
   await runTsc(["--project", "tsconfig.json", "--noEmit"], resolve(root, "apps/cli"));
@@ -155,13 +115,7 @@ async function typecheckCliAndPackages(sessionDir, env) {
 }
 
 async function typecheckAll(sessionDir, env) {
-  await prepareAuthAdapter(sessionDir, env);
-  await buildPackages(sessionDir, env);
-  await buildCliTs(sessionDir, env);
-  await runTsc(["--noEmit"], resolve(root, "apps/app"));
   await typecheckCliAndPackages(sessionDir, env);
-  await runTsc(["--noEmit"], resolve(root, "apps/cloud"));
-  await runTsc(["--project", "tsconfig.test.json"], resolve(root, "apps/cloud"));
   await runOrThrow("npm", ["run", "typecheck", "--workspace", "@plansplease/docs"], { env });
   await runOrThrow("npm", ["run", "typecheck", "--workspace", "@plansplease/site"], { env });
 }
@@ -169,7 +123,7 @@ async function typecheckAll(sessionDir, env) {
 async function testScriptsAndMarkCli(sessionDir, env) {
   await runOrThrow("node", [nodeTestScript, "scripts/**/*.test.mjs"], { env });
   if (hasFreshOutputs(root, CLI_OUTPUTS)) {
-    markBuilt(sessionDir, ["cli", "cli-ts", "core", "storage", "daemon", "local"]);
+    markBuilt(sessionDir, ["cli", "core", "storage", "daemon", "local"]);
   }
 }
 
@@ -192,24 +146,11 @@ async function testCliAndPackages(sessionDir, env) {
 }
 
 async function testAll(sessionDir, env) {
-  await prepareAuthAdapter(sessionDir, env);
   await buildPackages(sessionDir, env);
   await testScriptsAndMarkCli(sessionDir, env);
   await buildDocs(sessionDir, env);
   await buildSite(sessionDir, env);
-
-  await runTsc(["--project", "tsconfig.test.json"], resolve(root, "apps/app"));
-  await runOrThrow("node", [nodeTestScript, "--experimental-strip-types", "test/**/*.test.mts"], {
-    cwd: resolve(root, "apps/app"),
-    env,
-  });
-
   await testCliAndPackages(sessionDir, env);
-
-  await runOrThrow("node", [nodeTestScript, "--test-concurrency=1", "test/**/*.test.mts"], {
-    cwd: resolve(root, "apps/cloud"),
-    env,
-  });
   await runOrThrow("node", [nodeTestScript, "test/**/*.test.mjs"], {
     cwd: resolve(root, "apps/docs"),
     env,
@@ -223,8 +164,6 @@ async function testAll(sessionDir, env) {
 async function buildAll(sessionDir, env) {
   await buildPackages(sessionDir, env);
   await buildCliFull(sessionDir, env);
-  await buildApp(sessionDir, env);
-  await buildCloud(sessionDir, env);
   await buildDocs(sessionDir, env);
   await buildSite(sessionDir, env);
 }

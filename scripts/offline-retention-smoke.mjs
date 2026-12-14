@@ -13,8 +13,8 @@ export async function testInstalledRetention({ root, installed, workspace }) {
   const { openStorage, openDocumentFileStore, createDocumentPublicationCoordinator } = await import(
     pathToFileURL(join(root, "packages/storage/dist/index.js")).href
   );
-  const { packCloudBundle } = await import(
-    pathToFileURL(join(root, "packages/core/dist/cloud-bundle.js")).href
+  const { preparePublishSource } = await import(
+    pathToFileURL(join(root, "packages/local/dist/publish-source.js")).href
   );
   const data = join(workspace, "offline-retention é");
   await mkdir(data, { recursive: true, mode: 0o700 });
@@ -73,12 +73,13 @@ export async function testInstalledRetention({ root, installed, workspace }) {
       });
     });
   const source = join(workspace, "offline.html");
-  const folderBytes = Buffer.from(
-    packCloudBundle([
-      { path: "index.html", content: "<h1>offline é</h1>\r\n" },
-      { path: "assets/note.txt", content: "immutable\r\n" },
-    ])
-  );
+  const folder = join(workspace, "offline-folder");
+  await mkdir(join(folder, "assets"), { recursive: true });
+  await writeFile(join(folder, "index.html"), "<h1>offline é</h1>\r\n");
+  await writeFile(join(folder, "assets", "note.txt"), "immutable\r\n");
+  const prepared = await preparePublishSource(folder);
+  const folderBytes = await readFile(prepared.sourcePath);
+  await prepared.cleanup();
   // Seed an old snapshot. Nothing expires by default; once expiry is on,
   // startup cleanup removes it.
   {
