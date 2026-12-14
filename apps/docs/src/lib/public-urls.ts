@@ -1,6 +1,6 @@
 const defaults = {
-  PUBLIC_SITE_URL: "https://plansplease-site-staging.up.railway.app",
-  PUBLIC_DOCS_URL: "https://plansplease-docs-staging.up.railway.app",
+  PUBLIC_SITE_URL: "http://localhost:4321",
+  PUBLIC_DOCS_URL: "http://localhost:4322",
 } as const;
 
 type PublicEnvironment = { [key: string]: string | undefined };

@@ -16,6 +16,7 @@ const urls = readPublicUrls({
 
 export default defineConfig({
   output: "static",
+  server: { port: 4322 },
   site: urls.docsOrigin,
   base: urls.docsBasePath,
   trailingSlash: "always",

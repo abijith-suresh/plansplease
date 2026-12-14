@@ -23,7 +23,8 @@ artifacts, and exercise the production server.
 ## URLs and deployment
 
 Public URLs are build-time settings. Copy `.env.example` to `.env.local` to
-override them:
+override them. The site and docs default to local ports 4321 and 4322. For a
+public build, set both URLs in the build environment of each site.
 
 | Setting | Purpose |
 | --- | --- |
