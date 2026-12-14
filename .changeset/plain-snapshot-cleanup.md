@@ -2,4 +2,4 @@
 "@abijith-suresh/plansplease": patch
 ---
 
-Run local snapshot cleanup in one pass. `plansplease clean --json` reports the completed pass without the `processedItems` and `resumable` fields.
+`plansplease clean` removes expired snapshots and finishes interrupted storage work in one pass.
