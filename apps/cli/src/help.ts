@@ -42,7 +42,10 @@ Global options:
 
 Use plansplease <command> --help for command options.
 
-Install the bundled Agent Skills with the Vercel Skills CLI:
+With a global npm install, find the matching skill under npm root -g:
+  @abijith-suresh/plansplease/skills/plansplease/SKILL.md
+
+Install project skills with the Vercel Skills CLI:
   npx skills add https://github.com/abijith-suresh/plansplease/tree/main/apps/cli/skills
   npx skills add ./apps/cli/skills              (from a local checkout)
 Skills CLI installs to the project by default; add -g for optional user-wide installation.
