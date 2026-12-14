@@ -1,8 +1,8 @@
-const fallback = "https://plansplease-docs-staging.up.railway.app";
+const fallback = "http://localhost:4322";
 export function documentationUrl(
   path = "",
   // biome-ignore lint/complexity/useLiteralKeys: Node environment declarations use an index signature.
-  configured = process.env["PUBLIC_DOCS_URL"] ?? fallback
+  configured = import.meta.env?.["PUBLIC_DOCS_URL"] ?? process.env["PUBLIC_DOCS_URL"] ?? fallback
 ) {
   const url = new URL(configured);
   if (

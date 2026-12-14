@@ -21,17 +21,7 @@ import {
 
 type DaemonCommand = Exclude<
   Command,
-  | "publish"
-  | "upload"
-  | "login"
-  | "logout"
-  | "get"
-  | "help"
-  | "list"
-  | "usage"
-  | "delete"
-  | "ui"
-  | "config"
+  "publish" | "get" | "help" | "list" | "usage" | "delete" | "ui" | "config"
 >;
 
 type OpenUrl = (url: string) => Promise<void>;

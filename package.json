@@ -7,20 +7,13 @@
     "npm": ">=11"
   },
   "packageManager": "npm@12.2.3",
-  "overrides": {
-    "better-auth": "1.7.12",
-    "solid-js": "1.9.17",
-    "vite": "8.3.5"
-  },
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "scripts": {
     "brand:generate": "node scripts/generate-brand-assets.mjs",
-    "postinstall": "node scripts/prepare-auth-adapter.mjs",
     "build": "node scripts/verify.mjs build",
-    "start": "npm start --workspace @plansplease/app",
     "changeset": "changeset",
     "changeset:status": "changeset status",
     "check": "node scripts/check-lock.mjs node scripts/verify.mjs check",
@@ -33,9 +26,6 @@
     "typecheck": "node scripts/verify.mjs typecheck",
     "verify": "node scripts/check-lock.mjs node scripts/verify.mjs verify",
     "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts",
-    "local": "node scripts/local-dev.mjs",
-    "local:reset": "node scripts/local-dev.mjs reset",
-    "test:upload:installed": "node scripts/check-lock.mjs node --experimental-strip-types scripts/upload-protocol-smoke.mjs",
     "test:manager:browser": "node scripts/check-lock.mjs npm run test:manager:browser:steps --",
     "test:manager:browser:steps": "npm run build --workspace @abijith-suresh/plansplease && node scripts/manager-browser-smoke.mjs"
   },

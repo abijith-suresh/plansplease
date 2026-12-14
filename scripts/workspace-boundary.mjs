@@ -13,8 +13,6 @@ const allowedDependencies = new Map([
     "@abijith-suresh/plansplease",
     ["@plansplease/core", "@plansplease/design", "@plansplease/local"],
   ],
-  ["@plansplease/app", ["@plansplease/core"]],
-  ["@plansplease/cloud", ["@plansplease/core", "@plansplease/design"]],
   ["@plansplease/site", ["@plansplease/design"]],
   ["@plansplease/docs", ["@plansplease/design"]],
 ]);

@@ -3,10 +3,10 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import sharp from "sharp";
 
-test("all three apps serve matching icons and correctly sized preview images", async () => {
+test("the site and docs serve matching icons and correctly sized preview images", async () => {
   const expectedIcon = await readFile(new URL("../assets/brand/icon.svg", import.meta.url));
   let expectedIco;
-  for (const app of ["site", "app", "docs"]) {
+  for (const app of ["site", "docs"]) {
     const directory = new URL(`../apps/${app}/public/`, import.meta.url);
     assert.deepEqual(await readFile(new URL("favicon.svg", directory)), expectedIcon);
     const ico = await readFile(new URL("favicon.ico", directory));

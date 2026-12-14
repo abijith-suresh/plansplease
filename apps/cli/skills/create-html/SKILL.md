@@ -62,6 +62,3 @@ clear boundary; keep their public attributes and events small and documented.
   generated markup. Escape untrusted text and validate at the boundary.
 - Format the final file so it can be opened directly in a browser or published
   with `plansplease publish ./page.html`.
-- For cloud previews, assume an opaque origin: CSP sandboxing blocks native form
-  submissions, and storage or network enhancements may fail. Keep the useful
-  content available and provide an appropriate fallback for those features.

@@ -27,7 +27,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
             Keeping the HTML pages your coding agent writes. Agents like Claude Code, Codex and Cursor often write plans, specs, reviews and small tools as HTML. Without a link, those files sit in a temp folder or in chat history until you lose track of them.
           </p>
           <p>
-            Run <code>plansplease publish</code> for a link on your computer, or <code>plansplease upload</code> for a copy in your cloud workspace. Either link shows the exact version you published.
+            Run <code>plansplease publish</code> and you get a link on your computer that shows the exact version you published.
           </p>
         </div>
       </details>
@@ -71,9 +71,6 @@ import SiteLayout from "../layouts/SiteLayout.astro";
           <p>
             Any agent that can run a terminal command can run <code>plansplease publish</code> and hand you the URL. You can also install the plansplease skill, which teaches your agent the commands.
           </p>
-          <p>
-            Agents that support remote MCP servers can connect to the <a href="../mcp/">plansplease MCP server</a>. After you sign in and approve access, they can list, read, upload and delete pages in your cloud workspace.
-          </p>
         </div>
       </details>
 
@@ -84,22 +81,19 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            No. The local manager and the cloud workspace let you open pages, copy links and delete them. New pages come from the CLI or from your agent through MCP.
+            No. The manager lets you open pages, copy links and delete them. New pages come from <code>plansplease publish</code>, run by you or your agent.
           </p>
         </div>
       </details>
 
       <details class="faq-item">
         <summary>
-          <span>Who can see my cloud pages?</span>
+          <span>Who can see my pages?</span>
           <span class="faq-toggle-icon" aria-hidden="true">+</span>
         </summary>
         <div class="faq-answer">
           <p>
-            Your workspace lists only your own pages, and opening them there needs your sign-in. Opening a page gives you a preview link that works for one hour. Anyone you send that link to can open the page until it expires. Don't upload anything sensitive during alpha.
-          </p>
-          <p>
-            Local pages never leave your computer unless you upload them.
+            Pages never leave your computer. Links only work on the computer that published them, so a link you send to someone else won't open for them.
           </p>
         </div>
       </details>
@@ -111,7 +105,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            Yes. The CLI, the cloud app and this site are in the <a href="https://github.com/abijith-suresh/plansplease">GitHub repository</a>.
+            Yes. The CLI, the docs and this site are in the <a href="https://github.com/abijith-suresh/plansplease">GitHub repository</a>.
           </p>
         </div>
       </details>

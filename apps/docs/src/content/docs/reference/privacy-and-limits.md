@@ -1,71 +1,46 @@
 ---
 title: Privacy and limits
-description: What account access protects during the alpha, and the current size limits.
+description: What plansplease stores, who can open it, and the size limits.
 ---
-## Cloud alpha
+## Everything stays on your computer
 
-The cloud workspace is in alpha and has no public address yet; see
-[cloud status](../planned-features/). Run the
-[cloud service locally](../development/#full-local-workspace) for testing.
-
-The service stores document bytes in its own Postgres database. It checks who
-owns a document before listing, opening, reading, or deleting it. MCP tools are
-scoped to the account that authorized the client.
-
-Opening a document gives your browser a signed preview link that works for one
-hour. Anyone with that link can load the preview until it expires, without your
-session. Use non-sensitive content while the workspace is in alpha.
-
-Unlisted sharing is not available; see the
-[features reference](../planned-features/) for its proposal status.
+You don’t need an account. The CLI sends no telemetry.
+Snapshots, daemon state and `settings.json` live in the plansplease data
+directory in your user profile. The daemon
+listens only on `127.0.0.1`, so other devices cannot open your links. Each link
+carries a random snapshot ID; a page opens for anyone on this computer who has
+its link.
 
 ## Rendering
 
-Uploaded HTML runs in an opaque-origin sandbox without access to the workspace's
-cookies or browser storage. Generated JavaScript can still execute and fetch
-permitted external resources. Keep credentials out of document content.
-
-A preview is not an offline archive of remote assets. If it references a hosted
-font, image, stylesheet, or API, that provider can receive a request from the
-viewer's browser.
+A published page runs in your browser like any other page, including its
+JavaScript. A preview is not an offline archive of remote assets: if the page
+loads a font, image, stylesheet or API from another site, that site receives a
+request from your browser. Keep credentials out of page content.
 
 ## Limits
 
-| Workflow | Limit |
+| What | Limit |
 | --- | --- |
-| Local HTML or encoded artifact folder | 10 MiB per snapshot |
-| Files in a local artifact folder | 512, with root `index.html` |
-| Cloud HTML or artifact bundle | 8 MiB of encoded bytes |
-| MCP document read | 32,768 characters per call |
-| MCP document list | 50 records per page maximum |
-| Local committed snapshots | No cap by default; optional size cap (plain sum of stored snapshot sizes) |
-| Cloud account quota | 500,000,000 bytes (500 MB) |
+| HTML file or encoded folder | 10 MiB per snapshot, including a folder's manifest |
+| Files in a folder | 512, with a root `index.html` |
+| Snapshot name | 1 to 200 characters |
+| Total storage | No cap by default; optional size cap |
+| Snapshot age | No expiry by default; optional expiry of 1 to 3650 days |
 
-The optional local size cap counts stored snapshot sizes. Physical disk use also
-includes SQLite, staging files, and orphan files. The cloud quota counts the bytes
-of every stored document. An upload is checked against it in the same transaction
-that stores it. The per-upload limit uses binary MiB; the account quota uses
-decimal MB.
+The optional size cap counts the plain sum of stored snapshot sizes. Physical
+disk use also includes SQLite, staging files and orphan files.
 
-Paid plans and unlimited storage are not available or promised. A cloud bundle's
-complete encoded object, including its manifest, counts against the same quota.
+## Retention and deletion
 
-## Local retention and deletion
+Snapshots stay until you run `plansplease delete <id>` or delete them in the
+manager. If you turn on expiry with `plansplease config set expiry-days <days>`
+or in the manager's settings, snapshots not opened for that many days are
+removed. That cleanup runs at daemon startup, every 24 hours, before publishing
+when snapshots have expired, and when you run `plansplease clean`. See
+[storage limits](../../guides/cli/#storage-limits).
 
-Local snapshots never expire by default; they stay until you run
-`plansplease delete <id>` or delete them in the manager. If you turn on expiry
-with `plansplease config set expiry-days <days>` or the manager's Settings view,
-snapshots not opened for that many days are removed. That cleanup runs at
-startup, every 24 hours, before publication when snapshots have expired, and
-when you run `plansplease clean`. See [storage limits](../../guides/cli/#storage-limits).
-Local state is private to the user profile and the daemon binds to loopback.
-
-Cloud deletion removes the document and its bytes from the database at once.
-Previously downloaded copies can remain elsewhere. Cloud documents do not
-expire.
-
-## Documentation itself
+## These docs
 
 These docs are static and public. Search runs against a locally served Pagefind
-index; there is no configured analytics service. Fonts are served with the docs.
-Signing in happens on the separate app origin, not on this documentation service.
+index; there is no analytics service. Fonts are served with the docs.

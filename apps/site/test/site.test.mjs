@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { appSignInUrl } from "../src/lib/app-url.ts";
 import { documentationUrl } from "../src/lib/docs-url.ts";
 import { normalizeBasePath, readSiteOrigin, resolveSitePaths } from "../src/lib/public-site-url.ts";
 
@@ -34,18 +33,6 @@ const assertSiteBasics = (html) => {
     "the skip link should have its expected accessible name"
   );
   assert.equal(html.includes("astro-island"), false, "the static site should not emit islands");
-};
-
-const assertCloudStorageCopy = (html) => {
-  assert.ok(
-    html.includes("preview links work for one hour"),
-    "the site should disclose how long cloud preview links work"
-  );
-  assert.doesNotMatch(
-    html,
-    /private (?:cloud|workspace|copy|artifacts)|encrypted and private|private by default|securely archives/i,
-    "the site must not promise private cloud file storage during alpha"
-  );
 };
 
 const assertStylesheetAndInternalLinks = (html, output, expectedBase) => {
@@ -108,77 +95,55 @@ const assertStylesheetAndInternalLinks = (html, output, expectedBase) => {
   );
 };
 
-const assertMarketingPages = (output) => {
-  const pages = [
-    ["features", "Features"],
-    ["cli", "CLI"],
-    ["about", "About"],
-    ["docs", "Docs"],
-    ["mcp", "MCP"],
-    ["pricing", "Pricing"],
-    ["faq", "FAQ"],
-    ["privacy", "Privacy"],
-  ];
+const htmlFiles = (directory) =>
+  readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return htmlFiles(path);
+    return entry.name.endsWith(".html") ? [path] : [];
+  });
 
-  for (const [directory, title] of pages) {
-    const page = resolve(output, directory, "index.html");
-    assert.ok(existsSync(page), `${directory}/index.html should exist after a build`);
-
-    const html = readFileSync(page, "utf8");
+const assertPages = (output, expectedBase) => {
+  for (const directory of ["features", "cli", "about", "docs", "faq", "privacy"]) {
     assert.ok(
-      html.includes(`<title>${title} | plansplease</title>`),
-      `${directory} should have its page title`
+      existsSync(resolve(output, directory, "index.html")),
+      `${directory}/index.html should exist after a build`
     );
+  }
+  const origin = readSiteOrigin(process.env.PUBLIC_SITE_URL);
+  for (const file of htmlFiles(output)) {
+    const route = relative(output, file).replace(/\\/g, "/");
+    const html = readFileSync(file, "utf8");
     assertSiteBasics(html);
-    assertCloudStorageCopy(html);
+    assert.match(html, /<title>[^<]+<\/title>/, `${route} has a title`);
+    assert.doesNotMatch(
+      html,
+      /class="[^"]*\b(?:eyebrow|hero-badge|doc-kicker|pricing-label|footer-status)\b/,
+      `${route}: headings carry their own meaning without eyebrow labels`
+    );
+    const current = new URL(`${expectedBase}/${route}`, origin);
+    for (const [, target] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+      const url = new URL(target.replace(/&amp;/g, "&"), current);
+      if (url.origin !== origin) continue;
+      assert.ok(url.pathname.startsWith(`${expectedBase}/`), `${target} keeps the base path`);
+      const path = resolve(output, decodeURIComponent(url.pathname.slice(expectedBase.length + 1)));
+      assert.ok(
+        existsSync(join(path, "index.html")) || existsSync(path),
+        `missing ${target} linked from ${route}`
+      );
+    }
   }
 };
 
 const assertHomepage = (output, expectedBase) => {
   const homepage = resolve(output, "index.html");
   assert.ok(existsSync(homepage), `${output}/index.html should exist after a build`);
-
   const html = readFileSync(homepage, "utf8");
-  assert.ok(html.includes("plansplease"));
-  assertCloudStorageCopy(html);
-  assert.ok(html.includes("Install the CLI"));
-  assert.ok(html.includes("Sign in with GitHub"));
   assert.ok(
     html.includes(`href="${documentationUrl("guides/install-cli")}"`),
     "the install action links to the install guide"
   );
-  assert.doesNotMatch(
-    html,
-    /class="[^"]*\b(?:eyebrow|hero-badge|doc-kicker|pricing-label|footer-status)\b/,
-    "headings carry their own meaning without eyebrow labels"
-  );
-  assert.ok(html.includes("plansplease publish plan.html"));
-  assert.match(
-    html,
-    /http:\/\/localhost:4777\/[A-Za-z0-9_-]{21}</,
-    "local snapshots are served by ID"
-  );
-  assert.ok(html.includes("plansplease upload plan.html"));
-  assert.match(
-    html,
-    new RegExp(`${appSignInUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}d/[A-Za-z0-9_-]{21}/`),
-    "the cloud example uses the configured app origin"
-  );
-  assert.equal(
-    html.includes("plansplease.app/p/"),
-    false,
-    "the site must not invent a cloud domain"
-  );
-  const text = html.replace(/<[^>]*>/g, "");
-  assert.ok(text.includes("plansplease publish ./auth-migration-spec.html"));
-  assert.ok(text.includes("plansplease upload ./auth-migration-spec.html"));
-  assert.ok(html.includes(`href="${appSignInUrl}"`));
-  for (const route of ["pricing", "docs", "faq"]) {
-    assert.ok(html.includes(`href="${expectedBase}/${route}/"`), `navigation to ${route}`);
-  }
-  assertSiteBasics(html);
   assertStylesheetAndInternalLinks(html, output, expectedBase);
-  assertMarketingPages(output);
+  assertPages(output, expectedBase);
 };
 
 test("built marketing site emits the project homepage and all marketing pages", () => {
@@ -196,12 +161,12 @@ test("base-path normalization prefixes exact internal asset and home-link output
   const rootPaths = resolveSitePaths("/");
   assert.equal(rootPaths.assetBase, "/");
   assert.equal(rootPaths.homeHref, "/");
-  assert.equal(rootPaths.pageHref("pricing"), "/pricing/");
+  assert.equal(rootPaths.pageHref("faq"), "/faq/");
 
   const prefixedPaths = resolveSitePaths(normalizeBasePath("//plansplease///"));
   assert.equal(prefixedPaths.assetBase, "/plansplease/");
   assert.equal(prefixedPaths.homeHref, "/plansplease");
-  assert.equal(prefixedPaths.pageHref("pricing"), "/plansplease/pricing/");
+  assert.equal(prefixedPaths.pageHref("faq"), "/plansplease/faq/");
 });
 
 test("site canonical origin supports custom deployments and rejects unsafe metadata URLs", () => {

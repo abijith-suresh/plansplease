@@ -13,12 +13,12 @@ import {
   UnknownOptionError,
 } from "../dist/arguments.js";
 
-test("argument parsing preserves option boundaries and cloud URL forms", () => {
+test("argument parsing preserves option boundaries and named values", () => {
   const parsed = Effect.runSync(
-    parseOptions(["--json", "--cloud-url=https://example.test", "--", "--report.html"], {
+    parseOptions(["--json", "--name=Plan", "--", "--report.html"], {
       allowJson: true,
-      allowCloudUrl: true,
-      helpTopic: "upload",
+      valueOptions: ["--name"],
+      helpTopic: "publish",
     })
   );
 
@@ -26,25 +26,25 @@ test("argument parsing preserves option boundaries and cloud URL forms", () => {
     help: false,
     json: true,
     open: false,
-    cloudUrl: "https://example.test",
+    named: { "--name": "Plan" },
     operands: ["--report.html"],
   });
 });
 
 test("argument parsing keeps option failures typed", () => {
   const unknownOption = Effect.runSync(
-    Effect.flip(parseOptions(["--unknown"], { helpTopic: "upload" }))
+    Effect.flip(parseOptions(["--unknown"], { helpTopic: "publish" }))
   );
   const removedForceOption = Effect.runSync(
-    Effect.flip(parseOptions(["--force"], { helpTopic: "upload" }))
+    Effect.flip(parseOptions(["--force"], { helpTopic: "publish" }))
   );
-  const missingCloudUrl = Effect.runSync(
-    Effect.flip(parseOptions(["--cloud-url"], { allowCloudUrl: true, helpTopic: "login" }))
+  const missingName = Effect.runSync(
+    Effect.flip(parseOptions(["--name"], { valueOptions: ["--name"], helpTopic: "publish" }))
   );
 
   assert.ok(unknownOption instanceof UnknownOptionError);
   assert.ok(removedForceOption instanceof UnknownOptionError);
-  assert.ok(missingCloudUrl instanceof InvalidOptionValueError);
+  assert.ok(missingName instanceof InvalidOptionValueError);
   const publicUnknownOption = Effect.runSync(
     Effect.flip(
       run(
@@ -57,7 +57,7 @@ test("argument parsing keeps option failures typed", () => {
   assert.ok(publicUnknownOption instanceof PublicUnknownOptionError);
 });
 
-test("--name is validated before any upload or publication work", () => {
+test("--name is validated before any publication work", () => {
   assert.equal(Effect.runSync(parseNameOption(undefined)), undefined);
   assert.equal(Effect.runSync(parseNameOption("  Release   notes ")), "Release notes");
   const invalid = Effect.runSync(Effect.flip(parseNameOption("   ")));
@@ -65,10 +65,10 @@ test("--name is validated before any upload or publication work", () => {
   assert.equal(invalid.option, "--name");
 
   const writes: string[] = [];
-  const upload = Effect.runSync(
+  const publish = Effect.runSync(
     Effect.flip(
       run(
-        ["upload", "--name", "bell\u0007", "missing.html"],
+        ["publish", "--name", "bell\u0007", "missing.html"],
         () => undefined,
         (message) => {
           writes.push(message);
@@ -76,7 +76,7 @@ test("--name is validated before any upload or publication work", () => {
       )
     )
   );
-  assert.ok(upload instanceof PublicInvalidOptionValueError);
+  assert.ok(publish instanceof PublicInvalidOptionValueError);
   assert.match(
     writes.join(""),
     /Invalid --name: Snapshot name must not contain control characters/

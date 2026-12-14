@@ -9,7 +9,7 @@ import { documentationUrl } from "../lib/docs-url";
 
 <SiteLayout
   title="Features | plansplease"
-  description="Publish the HTML your coding agent writes to a local link that never changes, or upload a copy you can open from any device."
+  description="Publish the HTML your coding agent writes to a local link that never changes."
   activePath="features"
 >
   <section class="page-heading" aria-labelledby="features-title">
@@ -51,12 +51,14 @@ import { documentationUrl } from "../lib/docs-url";
       <article class="feature-card">
         <div class="feature-icon" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="7" y="2" width="10" height="20" rx="2" ry="2"></rect>
-            <line x1="11" y1="18" x2="13" y2="18"></line>
+            <line x1="22" y1="12" x2="2" y2="12"></line>
+            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+            <line x1="6" y1="16" x2="6.01" y2="16"></line>
+            <line x1="10" y1="16" x2="10.01" y2="16"></line>
           </svg>
         </div>
-        <h2>Open it from your phone</h2>
-        <p><code>plansplease upload</code> puts a copy in your cloud workspace. Sign in with GitHub on another device and the page is there.</p>
+        <h2>Pages stay until you delete them</h2>
+        <p>Nothing expires and there is no size cap unless you want one. Turn either on with <code>plansplease config</code> or from the manager's settings.</p>
       </article>
 
       <article class="feature-card">
@@ -67,7 +69,7 @@ import { documentationUrl } from "../lib/docs-url";
           </svg>
         </div>
         <h2>Your agent can publish for you</h2>
-        <p>Claude Code, Codex and Cursor can run the CLI and hand you the URL. Agents that support remote MCP servers can upload, read and list your cloud pages once you approve access.</p>
+        <p>Claude Code, Codex and Cursor can run the CLI and hand you the URL. The bundled agent skill tells them how.</p>
       </article>
 
       <article class="feature-card">
@@ -78,7 +80,7 @@ import { documentationUrl } from "../lib/docs-url";
           </svg>
         </div>
         <h2>Find any page again by name</h2>
-        <p>Pages take their name from the file, or from <code>--name</code>. The local manager and the cloud workspace list them, so you can open one, copy its link or delete it.</p>
+        <p>Pages take their name from the file, or from <code>--name</code>. The manager lists them, so you can open one, copy its link or delete it.</p>
       </article>
 
       <article class="feature-card">
@@ -88,8 +90,8 @@ import { documentationUrl } from "../lib/docs-url";
             <path d="M9 21v-7h6v7"></path>
           </svg>
         </div>
-        <h2>Local pages stay on your computer</h2>
-        <p><code>publish</code> serves pages to this machine only. Nothing leaves it until you run <code>upload</code>. Cloud pages open after you sign in, and preview links work for one hour.</p>
+        <h2>Your pages stay on your computer</h2>
+        <p><code>publish</code> serves pages to this machine only, and plansplease needs no account. Nothing is uploaded anywhere.</p>
       </article>
     </div>
 
@@ -102,8 +104,8 @@ import { documentationUrl } from "../lib/docs-url";
   <CtaSection
     id="features-cta-title"
     title="Give your agent's next page a link that lasts."
-    lede="Install the CLI and publish the next page your agent writes. Sign in with GitHub when you want it on your other devices too."
-    note="Free during alpha. Preview links work for one hour."
+    lede="Install the CLI and publish the next page your agent writes."
+    note="Free, with no account. Your pages stay on your computer."
   />
 </SiteLayout>
 

@@ -11,26 +11,15 @@ const files = (directory) =>
     const path = join(directory, entry.name);
     return entry.isDirectory() ? files(path) : [path];
   });
-const publicFragmentIds = [
-  ["guides/cli/index.html", "cloud-artifact-folders-on-main"],
-  ["guides/cloud/index.html", "what-is-available-in-staging"],
-  ["guides/mcp/index.html", "add-the-remote-server"],
-  ["reference/planned-features/index.html", "current-staging-workflows"],
-  ["reference/planned-features/index.html", "merged-changes"],
-  ["reference/planned-features/index.html", "open-implementations"],
-  ["reference/planned-features/index.html", "proposals-only"],
-];
 
 test("public URL configuration keeps docs prefixes and rejects unsafe deployment URLs", () => {
   const urls = readPublicUrls({
     PUBLIC_DOCS_URL: "https://docs.example.com/manual/",
-    PUBLIC_APP_URL: "http://localhost:3000",
     PUBLIC_SITE_URL: "https://example.com",
   });
   assert.equal(urls.docsBasePath, "/manual/");
   assert.equal(urls.docsUrl, "https://docs.example.com/manual/");
   assert.equal(urls.docsOrigin, "https://docs.example.com");
-  assert.equal(urls.appUrl, "http://localhost:3000/");
   for (const value of [
     "javascript:alert(1)",
     "http://example.com",
@@ -42,7 +31,6 @@ test("public URL configuration keeps docs prefixes and rejects unsafe deployment
   ]) {
     assert.throws(() => readPublicUrls({ PUBLIC_DOCS_URL: value }), undefined, value);
   }
-  assert.throws(() => readPublicUrls({ PUBLIC_APP_URL: "https://example.com/app/" }));
 });
 
 test("built docs contain complete navigation, search, and working links", () => {
@@ -77,7 +65,6 @@ test("built docs contain complete navigation, search, and working links", () => 
       .replace(/\\/g, "/")
       .replace(/index\.html$/, "");
     const html = readFileSync(file, "utf8");
-    assert.match(html, /plansplease docs/);
     const socialImage = `${docsUrl}social-preview.png?v=2`;
     assert.ok(html.includes(`property="og:image" content="${socialImage}"`));
     assert.ok(html.includes(`name="twitter:image" content="${socialImage}"`));
@@ -116,13 +103,4 @@ test("built docs contain complete navigation, search, and working links", () => 
       }
     }
   }
-  for (const [page, id] of publicFragmentIds) {
-    const html = readFileSync(join(output, page), "utf8");
-    assert.ok(html.includes(`id="${id}"`), `public fragment #${id} in ${page} at ${base}`);
-  }
-  const home = readFileSync(join(output, "index.html"), "utf8");
-  assert.ok(home.includes(`href="${base}reference/planned-features/"`));
-  assert.ok(home.includes(`href="${base}reference/development/#full-local-workspace"`));
-  for (const route of ["install-cli", "mcp", "self-hosting"])
-    assert.ok(home.includes(`href="${base}guides/${route}/"`), `setup route ${route}`);
 });

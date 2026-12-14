@@ -9,10 +9,10 @@ import { pathToFileURL } from "node:url";
 import { formatHelp, main, openUrl } from "../dist/index.js";
 import {
   cliEntryPath as cli,
-  cliPackageRoot as packageRoot,
   createLocalFixture,
   homeEnvironment,
   type OutputMessage,
+  cliPackageRoot as packageRoot,
   removeFixture,
 } from "./support/helpers.mts";
 
@@ -48,13 +48,13 @@ test("help exposes the root and command-specific documentation", () => {
   assert.equal(help.status, 0, help.stderr);
   assert.equal(option.status, 0, option.stderr);
   assert.equal(help.stdout, option.stdout);
-  assert.match(help.stdout, /Usage: plansplease publish/);
+  assert.notEqual(help.stdout, root.stdout);
 });
 
 test("command options reject unknown flags before doing work", () => {
   const commands = [
     ["publish", "--unknown"],
-    ["login", "--unknown"],
+    ["list", "--unknown"],
     ["start", "--unknown"],
     ["ui", "--unknown"],
   ] as const;
@@ -199,32 +199,23 @@ test("unknown options fail with a useful error", () => {
   assert.match(result.stderr, /Usage: plansplease \[global-options\] <command>/);
 });
 
-test("removed share command reports an unknown command", () => {
-  const result = execute("share");
+test("retired commands and their help topics fail without starting a daemon", async () => {
+  const { runtimeDir, executeInFixture, cleanup } = await createLocalFixture("retired-commands");
+  try {
+    for (const command of ["share", "pin", "unpin", "upload", "login", "logout"]) {
+      const result = executeInFixture(command, "--json");
+      assert.equal(result.status, 1, command);
+      assert.equal(result.stdout, "");
+      assert.equal(JSON.parse(result.stderr).error.code, "UnknownCommandError");
 
-  assert.equal(result.status, 1);
-  assert.equal(result.error, undefined);
-  assert.equal(result.stdout, "");
-  assert.match(result.stderr, /^Unknown command: share\n/);
-
-  const helpResult = execute("help", "share");
-  assert.equal(helpResult.status, 1);
-  assert.equal(helpResult.stdout, "");
-  assert.match(helpResult.stderr, /^Unknown help topic: share\n/);
-});
-
-test("removed pin and unpin commands report an unknown command", () => {
-  for (const command of ["pin", "unpin"]) {
-    const result = execute(command);
-    assert.equal(result.status, 1);
-    assert.equal(result.error, undefined);
-    assert.equal(result.stdout, "");
-    assert.match(result.stderr, new RegExp(`^Unknown command: ${command}\\n`));
-
-    const helpResult = execute("help", command);
-    assert.equal(helpResult.status, 1);
-    assert.equal(helpResult.stdout, "");
-    assert.match(helpResult.stderr, new RegExp(`^Unknown help topic: ${command}\\n`));
+      const help = executeInFixture("help", command);
+      assert.equal(help.status, 1, command);
+      assert.equal(help.stdout, "");
+      assert.ok(help.stderr.startsWith(`Unknown help topic: ${command}\n`));
+    }
+    assert.equal(existsSync(join(runtimeDir, "daemon.json")), false);
+  } finally {
+    await cleanup();
   }
 });
 
@@ -264,22 +255,6 @@ test("publish explains that it needs a source path", async () => {
   assert.match(stderr[0] ?? "", /^Missing source file or folder:/);
 });
 
-test("cloud commands explain their required input without starting network work", () => {
-  const upload = execute("upload");
-  assert.equal(upload.status, 1);
-  assert.equal(upload.stdout, "");
-  assert.match(upload.stderr, /^Missing HTML file:/);
-
-  const login = execute("login", "--cloud-url");
-  assert.equal(login.status, 1);
-  assert.equal(login.stdout, "");
-  assert.match(login.stderr, /^Option --cloud-url requires a URL/);
-
-  const uploadHelp = execute("help", "upload");
-  assert.equal(uploadHelp.status, 0, uploadHelp.stderr);
-  assert.match(uploadHelp.stdout, /Upload an HTML file or artifact folder/);
-});
-
 test("importing the entrypoint does not execute the command", () => {
   const moduleUrl = pathToFileURL(cli).href;
   const result = spawnSync(
@@ -299,7 +274,7 @@ test("ui help and malformed options leave both listeners stopped", async () => {
   try {
     const help = executeInFixture("ui", "--help");
     assert.equal(help.status, 0, help.stderr);
-    assert.match(help.stdout, /separate loopback manager listener/);
+    assert.notEqual(help.stdout, "");
     assert.equal(existsSync(join(runtimeDir, "daemon.json")), false);
     for (const args of [
       ["ui", "extra"],

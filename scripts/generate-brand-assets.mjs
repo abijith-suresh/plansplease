@@ -24,7 +24,7 @@ for (const [index, frame] of frames.entries()) {
 }
 const ico = Buffer.concat([directory, ...frames]);
 
-for (const app of ["site", "app", "docs"]) {
+for (const app of ["site", "docs"]) {
   const publicDirectory = new URL(`apps/${app}/public/`, root);
   await writeFile(new URL("favicon.svg", publicDirectory), icon);
   await writeFile(new URL("favicon.ico", publicDirectory), ico);
@@ -43,6 +43,4 @@ for (const app of ["site", "app", "docs"]) {
     .png()
     .toFile(fileURLToPath(new URL("social-preview.png", publicDirectory)));
 }
-process.stdout.write(
-  "Generated favicons, touch icons and social previews for site, app and docs.\n"
-);
+process.stdout.write("Generated favicons, touch icons and social previews for site and docs.\n");

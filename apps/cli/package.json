@@ -15,7 +15,7 @@
   "bin": {
     "plansplease": "./dist/index.js"
   },
-  "man": "./man/plansplease.1",
+  "man": "./dist/plansplease.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,11 +28,10 @@
   "files": [
     "dist",
     "skills",
-    "man",
     "README.md"
   ],
   "scripts": {
-    "build": "npm run build --workspace @plansplease/local && tsc --project tsconfig.json && node scripts/bundle.mjs && node scripts/make-executable.mjs dist/index.js && npm run build:manager",
+    "build": "npm run build --workspace @plansplease/local && tsc --project tsconfig.json && node scripts/bundle.mjs && node scripts/make-executable.mjs dist/index.js && node scripts/man.mjs && npm run build:manager",
     "prepack": "npm run build",
     "typecheck": "npm run build --workspace @plansplease/local && tsc --project tsconfig.json --noEmit && tsc --project ui/tsconfig.json",
     "test": "npm run build && npm run typecheck:test && node ../../scripts/node-test.mjs \"test/**/*.test.mts\"",

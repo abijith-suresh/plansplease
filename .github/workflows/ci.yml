@@ -23,8 +23,6 @@ jobs:
       pull-requests: read
     outputs:
       cli: ${{ steps.filter.outputs.cli }}
-      app: ${{ steps.filter.outputs.app }}
-      cloud: ${{ steps.filter.outputs.cloud }}
       site: ${{ steps.filter.outputs.site }}
       docs: ${{ steps.filter.outputs.docs }}
       workflows: ${{ steps.filter.outputs.workflows }}
@@ -46,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           all() {
-            printf '%s=true\n' cli app cloud site docs workflows >> "$GITHUB_OUTPUT"
+            printf '%s=true\n' cli site docs workflows >> "$GITHUB_OUTPUT"
           }
           case "$GITHUB_EVENT_NAME" in
             pull_request)
@@ -82,8 +80,6 @@ jobs:
           }
 
           filter cli "apps/cli/|packages/|$shared"
-          filter app "apps/app/|packages/core/|$shared"
-          filter cloud "apps/cloud/|apps/cli/src/cloud(-file)?\.ts$|packages/|$shared"
           filter site "apps/site/|$shared"
           filter docs "apps/docs/|$shared"
           filter workflows "$workflows"
@@ -167,12 +163,6 @@ jobs:
       - *install
       - name: Pack from clean build outputs and run CLI lifecycle smoke
         run: node scripts/cross-platform-smoke.mjs
-      - name: Test installed sharing with daemon and production protocol fixtures
-        env:
-          PLANSPLEASE_TEST_PACK_BUILT: "1"
-        run: npm run test:upload:installed
-      - name: Test cloud CLI flow
-        run: node --test apps/cli/test/cloud.test.mts
 
   cli-smoke-windows:
     name: packed CLI smoke (Windows)
@@ -210,11 +200,7 @@ jobs:
             console.log(npmPackFilename(JSON.parse(readFileSync(process.argv[1], "utf8"))));
           ' "$RUNNER_TEMP/pack.json")"
           echo "tarball=$RUNNER_TEMP/$tarball" >> "$GITHUB_OUTPUT"
-      - name: Test installed legacy upload and keyed protocol against local fixtures
-        env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-        run: npm run test:upload:installed
-      - name: Test installed offline pins, restart, finite quota and concurrency
+      - name: Test installed offline retention, restart, storage cap and concurrency
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
         run: node scripts/offline-retention-smoke.mjs
@@ -267,68 +253,6 @@ jobs:
           test -f "$skills_project/.agents/skills/create-html/SKILL.md"
           test -f "$skills_project/.agents/skills/create-html/references/browser-native-patterns.md"
 
-  app-checks:
-    name: app-checks
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - *checkout
-      - *mise
-      - *install
-      - &workspace-tests
-        name: Check workspace boundaries and brand assets
-        run: node scripts/node-test.mjs scripts/workspace-boundary.test.mjs scripts/brand-assets.test.mjs
-      - name: Verify cloud app
-        env:
-          PLANSPLEASE_BUILD_SESSION: ${{ runner.temp }}/build-session
-        run: |
-          npm exec -- biome format apps/app
-          npm exec -- biome lint apps/app
-          npm run typecheck --workspace @plansplease/app
-          npm test --workspace @plansplease/app
-          npm run build --workspace @plansplease/app
-
-  cloud-checks:
-    name: cloud-checks
-    needs: changes
-    if: needs.changes.outputs.cloud == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: plansplease
-          POSTGRES_PASSWORD: plansplease
-          POSTGRES_DB: plansplease_test
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U plansplease -d plansplease_test"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
-    steps:
-      - *checkout
-      - *mise
-      - *install
-      - name: Verify cloud service
-        env:
-          DATABASE_URL: postgres://plansplease:plansplease@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/plansplease_test
-          PLANSPLEASE_BUILD_SESSION: ${{ runner.temp }}/build-session
-        run: |
-          npm exec -- biome format apps/cloud
-          npm exec -- biome lint apps/cloud
-          npm run typecheck --workspace @plansplease/cloud
-          npm test --workspace @plansplease/cloud
-          npm run build --workspace @plansplease/cloud
-
   site-checks:
     name: site-checks
     needs: changes
@@ -341,7 +265,9 @@ jobs:
       - *checkout
       - *mise
       - *install
-      - *workspace-tests
+      - &workspace-tests
+        name: Check workspace boundaries and brand assets
+        run: node scripts/node-test.mjs scripts/workspace-boundary.test.mjs scripts/brand-assets.test.mjs
       - name: Verify marketing site
         env:
           PLANSPLEASE_BUILD_SESSION: ${{ runner.temp }}/build-session
@@ -402,39 +328,6 @@ jobs:
             test "$result" = "$EXPECTED"
           done
 
-  app:
-    name: app
-    if: ${{ !cancelled() }}
-    needs: [changes, app-checks]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Require the expected cloud app result
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          EXPECTED: ${{ needs.changes.outputs.app == 'true' && 'success' || 'skipped' }}
-          RESULT: ${{ needs.app-checks.result }}
-        run: &require-result |
-          echo "changes=$CHANGES expected=$EXPECTED result=$RESULT"
-          test "$CHANGES" = success
-          test "$RESULT" = "$EXPECTED"
-
-  cloud:
-    name: cloud
-    if: ${{ !cancelled() }}
-    needs: [changes, cloud-checks]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Require the expected cloud service result
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          EXPECTED: ${{ needs.changes.outputs.cloud == 'true' && 'success' || 'skipped' }}
-          RESULT: ${{ needs.cloud-checks.result }}
-        run: *require-result
-
   site:
     name: site
     if: ${{ !cancelled() }}
@@ -448,7 +341,10 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           EXPECTED: ${{ needs.changes.outputs.site == 'true' && 'success' || 'skipped' }}
           RESULT: ${{ needs.site-checks.result }}
-        run: *require-result
+        run: &require-result |
+          echo "changes=$CHANGES expected=$EXPECTED result=$RESULT"
+          test "$CHANGES" = success
+          test "$RESULT" = "$EXPECTED"
 
   docs:
     name: docs
@@ -493,7 +389,7 @@ jobs:
   gate:
     name: gate
     if: ${{ !cancelled() }}
-    needs: [changes, cli, app, cloud, site, docs, policy]
+    needs: [changes, cli, site, docs, policy]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

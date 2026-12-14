@@ -1,17 +1,24 @@
 ---
 title: Install the CLI
-description: Install a repository build and publish your first HTML page.
+description: Install plansplease and publish your first HTML page.
 ---
-import { Code } from '@astrojs/starlight/components';
-
-The `@abijith-suresh/plansplease` package installs the `plansplease` command. It
-previews pages on your computer and uploads them to an account workspace.
+The `@abijith-suresh/plansplease` package installs the `plansplease` command.
 You need Node.js **24.19.0 or later** and npm **11 or later**.
 
 ## Install
 
-The CLI is not published to npm yet. Activate mise in your shell and build an
-installable tarball from the repository.
+Prerelease builds are on npm under the `dev` tag. There is no stable release
+yet, so install that tag:
+
+```sh
+npm install --global @abijith-suresh/plansplease@dev
+plansplease --version
+```
+
+### From the repository
+
+To build the current source instead, activate [mise](https://mise.jdx.dev) in
+your shell and pack the CLI:
 
 ```sh
 git clone https://github.com/abijith-suresh/plansplease.git
@@ -19,13 +26,7 @@ cd plansplease
 mise install
 npm ci
 npm pack --workspace @abijith-suresh/plansplease --pack-destination .
-```
-
-Replace `FILE.tgz` below with the filename printed by `npm pack`:
-
-```sh
-npm install --global --ignore-scripts ./FILE.tgz
-plansplease --version
+npm install --global --ignore-scripts ./abijith-suresh-plansplease-*.tgz
 ```
 
 ## Preview a page
@@ -44,20 +45,12 @@ To preview HTML with CSS, JavaScript or images, publish a folder containing
 plansplease publish --open ./my-page/
 ```
 
-Local links work on this computer. Publish again after editing to create a new snapshot.
+Links work on this computer. Publish again after editing to create a new
+snapshot. See the [CLI guide](../cli/) for everything else, or
+[troubleshooting](../../reference/troubleshooting/) if setup fails.
 
-## Upload to your account
+## Upgrade
 
-The cloud workspace is in alpha and has no public address yet; see
-[cloud status](../../reference/planned-features/). To try uploads now, run the
-[cloud service locally](../../reference/development/#full-local-workspace).
-
-<Code code="plansplease login --cloud-url http://localhost:3001\nplansplease upload --open ./page.html" lang="sh" />
-
-`login` opens your browser. Sign in and authorize the CLI. Upload a standalone
-HTML file or a folder with root `index.html`; each upload is limited to
-**8 MiB**. CLI folders may include supported assets. MCP bundle uploads accept
-UTF-8 text assets.
-
-See the [CLI reference](../cli/) for retrieval, daemon management, and other commands,
-or [troubleshooting](../../reference/troubleshooting/) if setup fails.
+Run `plansplease stop` before installing a new version. The CLI refuses to reuse
+a daemon from a different version and asks you to stop it first. Your snapshots
+stay on disk.

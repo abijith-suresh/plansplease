@@ -11,7 +11,7 @@ export function resolveSitePaths(baseUrl: string) {
 }
 
 export function readSiteOrigin(value?: string): string {
-  const url = new URL(value ?? "https://plansplease-site-staging.up.railway.app");
+  const url = new URL(value ?? "http://localhost:4321");
   const localHttp =
     url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (

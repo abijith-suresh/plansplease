@@ -13,8 +13,6 @@ const workspaces = [
   ["packages/daemon", "@plansplease/daemon"],
   ["packages/local", "@plansplease/local"],
   ["apps/cli", "@abijith-suresh/plansplease"],
-  ["apps/app", "@plansplease/app"],
-  ["apps/cloud", "@plansplease/cloud"],
   ["apps/site", "@plansplease/site"],
   ["apps/docs", "@plansplease/docs"],
 ];
@@ -58,7 +56,7 @@ test("source checks inspect imports, exports, type imports, and literal module c
     `
     import "@plansplease/daemon";
     export * from "@plansplease/storage";
-    type Document = import("@plansplease/app").Document;
+    type Page = import("@plansplease/site").Page;
     const load = () => import("@plansplease/local");
     const legacy = require("@abijith-suresh/plansplease");
   `
@@ -67,9 +65,9 @@ test("source checks inspect imports, exports, type imports, and literal module c
     auditWorkspaceBoundaries(root).map(({ specifier }) => specifier),
     [
       "@abijith-suresh/plansplease",
-      "@plansplease/app",
       "@plansplease/daemon",
       "@plansplease/local",
+      "@plansplease/site",
       "@plansplease/storage",
     ]
   );
@@ -78,16 +76,16 @@ test("source checks inspect imports, exports, type imports, and literal module c
 test("relative and TypeScript path imports resolve to their workspace", (t) => {
   const { root, write } = fixture(t);
   write("packages/daemon/src/index.ts", "export const daemon = true;");
-  write("apps/app/tsconfig.json", {
+  write("apps/site/tsconfig.json", {
     compilerOptions: { paths: { "@internal/*": ["../../packages/daemon/src/*"] } },
   });
   write(
-    "apps/app/src/index.ts",
+    "apps/site/src/index.ts",
     'import "@internal/index"; import "../../../packages/daemon/src/index.ts";'
   );
   assert.deepEqual(edges(root), [
-    { file: "apps/app/src/index.ts", target: "@plansplease/daemon" },
-    { file: "apps/app/src/index.ts", target: "@plansplease/daemon" },
+    { file: "apps/site/src/index.ts", target: "@plansplease/daemon" },
+    { file: "apps/site/src/index.ts", target: "@plansplease/daemon" },
   ]);
 });
 
@@ -96,7 +94,7 @@ test("Astro frontmatter, scripts, and expressions use the same import check", (t
   write(
     "apps/site/src/page.astro",
     `---
-import "@plansplease/app";
+import "@abijith-suresh/plansplease";
 ---
 <script>import "@plansplease/daemon";</script>
 <div>{import("@plansplease/storage")}</div>
@@ -105,7 +103,7 @@ import "@plansplease/app";
   );
   assert.deepEqual(
     auditWorkspaceBoundaries(root).map(({ specifier }) => specifier),
-    ["@plansplease/app", "@plansplease/daemon", "@plansplease/storage"]
+    ["@abijith-suresh/plansplease", "@plansplease/daemon", "@plansplease/storage"]
   );
 });
 

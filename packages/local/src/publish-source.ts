@@ -147,7 +147,7 @@ const readEntry = async (entry: SourceEntry, maxBytes: number, root: string) => 
   }
 };
 
-const prepareBundle = async (root: string, maxBytes: number): Promise<PreparedPublishSource> => {
+const prepareBundle = async (root: string): Promise<PreparedPublishSource> => {
   const resolvedRoot = await realpath(root);
   const snapshots: DirectorySnapshot[] = [];
   const entries = await collectEntries(root, resolvedRoot, snapshots);
@@ -156,12 +156,11 @@ const prepareBundle = async (root: string, maxBytes: number): Promise<PreparedPu
   }
   const sourceBytes = entries.reduce((total, entry) => total + entry.size, 0);
   validateSourceFileSize(sourceBytes);
-  if (sourceBytes > maxBytes) throw new Error("Page folder exceeds its byte limit.");
 
   let collectedBytes = 0;
   const files: Array<SourceEntry & { readonly contents: Buffer }> = [];
   for (const entry of entries.sort((left, right) => left.path.localeCompare(right.path))) {
-    const contents = await readEntry(entry, maxBytes - collectedBytes, resolvedRoot);
+    const contents = await readEntry(entry, V1_MAX_HTML_SIZE_BYTES - collectedBytes, resolvedRoot);
     collectedBytes += contents.byteLength;
     files.push({ ...entry, contents });
   }
@@ -180,8 +179,6 @@ const prepareBundle = async (root: string, maxBytes: number): Promise<PreparedPu
   const header = createBundleHeader(manifest);
   const totalSize = BUNDLE_HEADER_BYTES + manifest.byteLength + offset;
   validateSourceFileSize(totalSize);
-  if (totalSize > maxBytes)
-    throw new Error("Page folder exceeds its byte limit including its manifest.");
 
   const bundle = Buffer.alloc(totalSize);
   Buffer.from(header).copy(bundle, 0);
@@ -209,20 +206,14 @@ const prepareBundle = async (root: string, maxBytes: number): Promise<PreparedPu
   };
 };
 
-export const preparePublishSource = async (
-  inputPath: string,
-  options: { maxBytes?: number } = {}
-): Promise<PreparedPublishSource> => {
-  const maxBytes = options.maxBytes ?? V1_MAX_HTML_SIZE_BYTES;
-  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || maxBytes > V1_MAX_HTML_SIZE_BYTES)
-    throw new Error("Invalid page folder byte limit.");
+export const preparePublishSource = async (inputPath: string): Promise<PreparedPublishSource> => {
   const absolutePath = resolve(inputPath);
   const stats = await lstat(absolutePath);
   if (stats.isSymbolicLink()) {
     throw new Error(`The source must not be a symbolic link: ${inputPath}.`);
   }
   if (stats.isDirectory()) {
-    return prepareBundle(absolutePath, maxBytes);
+    return prepareBundle(absolutePath);
   }
   if (!stats.isFile()) {
     throw new Error(`The source must be a regular HTML file or a page folder: ${inputPath}.`);

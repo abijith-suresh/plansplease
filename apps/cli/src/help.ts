@@ -1,8 +1,5 @@
 export const COMMANDS = [
   "publish",
-  "upload",
-  "login",
-  "logout",
   "get",
   "start",
   "status",
@@ -25,9 +22,6 @@ const ROOT_HELP = `Usage: plansplease [global-options] <command> [options]
 
 Commands:
   publish <file|folder>  Publish a snapshot and print its URL
-  upload <file|folder>   Upload an HTML page or artifact to your cloud workspace
-  login                  Sign in to your cloud workspace
-  logout                 Revoke and remove this computer's saved cloud sign-in
   get <id|url>           Write a stored snapshot to standard output
   start                  Start or reuse the local daemon
   status                 Show daemon status without starting it
@@ -57,8 +51,7 @@ Skills CLI installs to the project by default; add -g for optional user-wide ins
 const COMMAND_HELP: Record<HelpTopic, string> = {
   "build-info": `Usage: plansplease build-info [--json]
 
-Print this CLI's version as JSON without starting a daemon, reading
-credentials, or contacting the cloud.
+Print this CLI's version as JSON without starting a daemon.
 `,
   publish: `Usage: plansplease publish [options] <file|folder>
 
@@ -75,36 +68,6 @@ Options:
   --open                 Open the published URL in the default browser
   --name <name>          Name the snapshot instead of using the file or folder name
   --json                 Print the snapshot id, name and URL as one JSON object
-`,
-  upload: `Usage: plansplease upload [options] <file.html|folder>
-
-Upload an HTML file or artifact folder to your cloud workspace and print its link.
-Run plansplease login first. Folders need index.html; the total cloud limit is 8 MiB.
-The title follows the same naming rule as plansplease publish.
-
-Options:
-  -h, --help             Show this help message
-  --open                 Open the returned link in the default browser
-  --name <name>          Title the document instead of using the file or folder name
-  --json                 Print the document id and URL as one JSON object
-`,
-  login: `Usage: plansplease login [options]
-
-Open the selected cloud app's account sign-in in your browser and authorize this
-computer for uploads. Credentials are saved in the private plansplease data
-directory.
-
-Options:
-  -h, --help             Show this help message
-  --cloud-url <url>      Sign in to a specific cloud app origin
-
-Set PLANSPLEASE_CLOUD_URL or use --cloud-url to select an app origin. Use the local
-workspace URL when testing locally.
-`,
-  logout: `Usage: plansplease logout
-
-Revoke the saved cloud sign-in on the app, then remove it from this
-computer. Revocation requires a connection.
 `,
   get: `Usage: plansplease get [options] <id|url>
 
@@ -202,7 +165,7 @@ Options:
 `,
   delete: `Usage: plansplease delete [options] <id>
 
-Delete one local snapshot by id. Cloud copies are independent.
+Delete one local snapshot by id.
 Active reads retain the snapshot until the read finishes.
 Partial file removal reports recovery=clean; run plansplease clean for reconciliation.
 Exit 1 means retained, stale, or partial. A missing snapshot returns exit 0.
