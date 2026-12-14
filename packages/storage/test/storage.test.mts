@@ -316,7 +316,9 @@ test("serializes concurrent fresh openers and lets both observe the committed sc
     let blocker: DatabaseSync | undefined;
     const openers: Array<ReturnType<typeof openWorker>> = [];
     try {
-      blocker = new DatabaseSync(databasePath);
+      // Each waiting opener briefly takes a SHARED lock between BEGIN IMMEDIATE
+      // retries, so COMMIT needs the same bounded busy timeout openStorage uses.
+      blocker = new DatabaseSync(databasePath, { timeout: 5_000 });
       blocker.exec("BEGIN IMMEDIATE");
       openers.push(openWorker(databasePath));
       openers.push(openWorker(databasePath));
