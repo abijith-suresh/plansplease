@@ -1,11 +1,10 @@
 ---
-title: CLI reference
-description: Local publication, retrieval, daemon management, and cloud artifact uploads.
+title: CLI guide
+description: Publish, retrieve, list and delete snapshots, manage the daemon, and set storage limits.
 ---
-import { Code } from '@astrojs/starlight/components';
-
-Install the `plansplease` command from a [repository-built tarball](../install-cli/)
-before running these examples.
+[Install the CLI](../install-cli/) before running these examples. For every
+command and option, run `plansplease help <command>` or `man plansplease`; both
+come from the same help text.
 
 ## Local snapshots
 
@@ -28,7 +27,6 @@ Dashes and underscores become spaces and only the first letter is capitalized.
 A page folder, whose entry is `index.html`, is named after the folder. Pass
 `--name "<name>"` to choose another name. Runs of whitespace collapse to one
 space, and a name must be 1 to 200 characters without control characters.
-Cloud uploads use the same rule for their title, and `--name` applies there too.
 
 Stores created by an earlier version keep working without a reset. Snapshots
 published before names existed have no name and are shown by their ID.
@@ -44,8 +42,8 @@ redirect to serve `index.html`.
 plansplease get <id-or-exact-local-url> > recovered.html
 ```
 
-`get` writes exact HTML bytes to standard output. It accepts local references
-for the local daemon's current port, not cloud links. Current CLI retrieval
+`get` writes exact HTML bytes to standard output. It accepts IDs and exact
+local URLs for the daemon's current port. Current CLI retrieval
 does not follow the folder-root redirect, so use the browser to view a local
 artifact folder and its assets.
 
@@ -63,7 +61,7 @@ plansplease clean
 storage operations and, when [expiry](#storage-limits) is on, removes snapshots
 that have not been opened for that many days, in one pass. Active reads keep their snapshots until the reads finish. The daemon
 runs the same cleanup at startup and every 24 hours. The CLI uses the platform
-data directory for snapshots, daemon state, and the saved cloud sign-in.
+data directory for snapshots, daemon state, and settings.
 
 ## Storage limits
 
@@ -95,8 +93,6 @@ automatic cleanup deletes nothing until it is fixed or removed.
 
 `usage` shows how many snapshots are stored, their total size, and both limits.
 The manager's **Settings** view shows the same and can turn each limit on or off.
-
-<span id="cloud-artifact-folders-on-main"></span>
 
 ## Local browser manager
 
@@ -152,34 +148,17 @@ The manager validates the exact Host and Origin and authenticates reads and
 mutations. Published scripts cannot use its API. Browser session tokens cannot
 control the native daemon API, and the daemon secret is never given to the
 browser. There is no permissive CORS or ambient localhost-cookie authority.
-The cloud service, hosted MCP, cloud uploads and cloud deletions remain separate.
-
-## Cloud upload
-
-<Code code={`plansplease login --cloud-url http://localhost:3001\nplansplease upload --open ./report.html\nplansplease upload --json ./report.html\nplansplease logout`} lang="sh" />
-
-Login opens browser sign-in and authorizes this computer. The service lets the
-saved credential upload, list and delete your documents, but the CLI only uploads
-with it. Use the workspace or MCP to read and manage cloud documents.
-Logout revokes it on the server before removing the local credential; it needs
-a connection. Browser sign-out and CLI logout are separate operations.
-
-Use `--cloud-url` on `login`, or `PLANSPLEASE_CLOUD_URL`, to select another app origin.
-Existing saved credentials remain tied to the origin used at login.
-Cloud uploads accept standalone HTML or an artifact folder up to 8 MiB. The
-example uses a [locally running cloud service](../../reference/development/#full-local-workspace);
-cloud status is in the [features reference](../../reference/planned-features/).
 
 ## Automation
 
 Errors go to stderr and failures return exit status 1. Successful commands write
-their result to stdout. `--json` emits one JSON value for publication, cloud
-upload, status, start, stop, restart, clean, list, usage, delete, and config. Avoid parsing human-readable
+their result to stdout. `--json` emits one JSON value for publish, status,
+start, stop, restart, clean, list, usage, delete, config and ui. Avoid parsing human-readable
 status messages.
 
 ```sh
 plansplease help
-plansplease help upload
+plansplease help publish
 npx skills add https://github.com/abijith-suresh/plansplease/tree/main/apps/cli/skills
 ```
 
@@ -215,8 +194,7 @@ It does not measure physical disk use, SQLite allocation, staging, or orphan fil
 With a cap on, a publication that would go past it fails with how much space is
 in use and suggests `plansplease delete <id>` or a larger cap.
 
-Deletion requires the snapshot ID. It never deletes cloud
-copies. An active read retains both the metadata and file; retry after the read
+Deletion requires the snapshot ID. An active read retains both the metadata and file; retry after the read
 finishes. Deletion can return `deleted`, `not_found`, `retained`, `stale`, or
 `partial`. Only `deleted` and `not_found` exit with status 0. Removal flags describe
 confirmed changes; `fileState` can be `unknown` after a storage failure.
@@ -228,5 +206,5 @@ passes. Reconciliation also runs after daemon restart. A metadata commit
 whose acknowledgement fails is partial unless a read proves the snapshot
 is still retained; then retry deletion. `recovery: "inspect"`
 means the metadata state could not be established; list again before choosing
-any retry. No automatic retry or cloud deletion occurs. If a response is lost, list again and use cleanup
+any retry. No automatic retry occurs. If a response is lost, list again and use cleanup
 for residual storage.

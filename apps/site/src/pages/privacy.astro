@@ -5,55 +5,47 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 
 <SiteLayout
   title="Privacy | plansplease"
-  description="What plansplease stores during alpha, where it stores it, and who can open your pages."
+  description="What plansplease stores, where it keeps it, and who can open your pages."
   activePath="privacy"
 >
   <section class="page-heading" aria-labelledby="privacy-title">
     <div>
-      <h1 id="privacy-title">Your pages stay on your computer until you upload them.</h1>
-      <p>What plansplease stores during alpha, where it keeps it, and who can open it.</p>
+      <h1 id="privacy-title">Your pages stay on your computer.</h1>
+      <p>What plansplease stores, where it keeps it, and who can open it.</p>
     </div>
   </section>
 
   <section class="privacy-content" aria-label="Privacy details">
     <div class="privacy-grid">
       <article class="privacy-card">
-        <h2>Local pages never leave your machine</h2>
+        <h2>Nothing is uploaded</h2>
         <p>
-          <code>plansplease publish</code> serves pages only to this computer. Nothing is sent
-          anywhere unless you run <code>plansplease upload</code>.
+          plansplease has no account and no server. The CLI sends no telemetry, and published
+          pages are stored in a data folder in your user profile.
         </p>
       </article>
-
       <article class="privacy-card">
-        <h2>Your workspace shows only your pages</h2>
+        <h2>Links work only on this computer</h2>
         <p>
-          Cloud pages belong to the GitHub account that uploaded them. An agent you connect over
-          MCP sees only the account that approved it.
+          Pages are served from <code>127.0.0.1</code>, so other devices can't open them. Each link
+          carries a random ID, and a page opens only for someone who has its link.
         </p>
       </article>
-
       <article class="privacy-card">
-        <h2>Preview links work for one hour</h2>
+        <h2>Pages can still reach the web</h2>
         <p>
-          Cloud pages open only after you sign in. Opening one creates a preview link that works for
-          one hour, and anyone with that link can open the page until it expires. Don't upload
-          secrets or anything sensitive during alpha.
+          A page runs in your browser like any other. If it loads fonts, scripts or data from
+          another site, that site sees the request.
         </p>
       </article>
-
       <article class="privacy-card">
-        <h2>Deleting a cloud page removes it from your list</h2>
+        <h2>You decide when pages go</h2>
         <p>
-          Delete it from the workspace or through MCP and it disappears from your list right away.
-          Deleting a local page never touches your cloud copy, and the reverse holds too.
+          Pages stay until you delete them with <code>plansplease delete</code> or from the manager.
+          You can turn on automatic expiry with <code>plansplease config</code>.
         </p>
       </article>
     </div>
-
-    <p class="page-note">
-      This page covers the alpha. We'll publish fuller terms before plansplease leaves alpha.
-    </p>
   </section>
 </SiteLayout>
 

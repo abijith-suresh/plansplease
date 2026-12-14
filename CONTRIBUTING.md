@@ -38,8 +38,6 @@ npm test --workspace @abijith-suresh/plansplease
 npm test --workspace @plansplease/docs
 ```
 
-The cloud service tests need Postgres. The [cloud README](apps/cloud/README.md) shows how to start it with Docker and run the service locally.
-
 The installed manager browser test packs the CLI, installs it into a temporary prefix and drives the real UI in Chromium. Install the browser once, then run it:
 
 ```sh
@@ -47,13 +45,20 @@ npx playwright install chromium
 npm run test:manager:browser
 ```
 
-Set `PLANSPLEASE_BROWSER_ARTIFACT_DIR` to keep desktop and mobile screenshots. Don't run `scripts/cross-platform-smoke.mjs` at the same time as other tests, because it deletes build output to test a clean package build.
+Set `PLANSPLEASE_BROWSER_ARTIFACT_DIR` to keep desktop and mobile screenshots. Don't run `scripts/cross-platform-smoke.mjs` at the same time as other tests, because it deletes build output to test a clean package build. `scripts/offline-retention-smoke.mjs` installs a packed CLI and checks restarts, the storage cap and expiry.
+
+## Documentation
+
+- `apps/cli/src/help.ts` is the command reference. The CLI build generates the man page from it, so change the help text, not the generated file.
+- `apps/cli/skills` holds the guidance agents follow. Update it when commands or limits change.
+- `README.md` stays short: what plansplease does, how to install it and the first commands. Longer guides live in `apps/docs`.
+- Tests check behavior and contracts, never documentation wording.
 
 ## Code boundaries
 
-- `apps/` holds the CLI, the cloud service, the marketing site and the docs site. `packages/` holds code shared across workspaces.
+- `apps/` holds the CLI, the marketing site and the docs site. `packages/` holds code shared across workspaces.
 - Declare a cross-workspace dependency by package name in the owning `package.json`. `scripts/workspace-boundary.mjs` lists the allowed edges and the check fails on any other.
-- `@plansplease/core` is pure. Keep filesystem, network and cloud I/O in the adapters.
+- `@plansplease/core` is pure. Keep filesystem and network I/O in the adapters.
 - In Effect code, turn thrown errors into typed errors where they enter orchestration. Use scopes for resources that must be released. Add a `Context.Service` only when a capability is shared or has a real lifecycle.
 
 ## CI
@@ -62,7 +67,7 @@ Every PR runs one required check, `gate`. It passes when every job picked by the
 
 ## Releases
 
-Changes to shipped files in `apps/cli` or the packages it bundles need a changeset. Run `npm run changeset`, select `@abijith-suresh/plansplease` and choose patch, minor or major. Write the summary for users. `changedFilePatterns` in `.changeset/config.json` decides which files count: tests, test tsconfigs, READMEs, `AGENTS.md`, the changelog and `dist/` don't. The site, the docs and the cloud service never need one, and neither do Dependabot PRs. If a change to a counted file ships nothing, run `npx changeset --empty`.
+Changes to shipped files in `apps/cli` or the packages it bundles need a changeset. Run `npm run changeset`, select `@abijith-suresh/plansplease` and choose patch, minor or major. Write the summary for users. `changedFilePatterns` in `.changeset/config.json` decides which files count: tests, test tsconfigs, READMEs, `AGENTS.md`, the changelog and `dist/` don't. The site and the docs never need one, and neither do Dependabot PRs. If a change to a counted file ships nothing, run `npx changeset --empty`.
 
 The `changeset` CI job runs the shared check from `abijith-suresh/workflows`. It reads its rules from the PR's base branch.
 

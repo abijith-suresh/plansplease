@@ -21,11 +21,3 @@ For accessible status, update a concise `role="status"` region rather than movin
 focus for every background change. For a true alert, use `role="alert"` sparingly.
 Use `inert` when temporarily disabling an underlying surface, and restore focus to
 the invoking control when a dialog or popover closes.
-
-## Preview hosting
-
-Cloud previews run with opaque origins. Their CSP sandbox blocks native form
-submissions, and browser storage or network requests may be unavailable. Keep
-forms useful without relying on submission to a remote endpoint, handle rejected
-storage or requests when they are an enhancement, and explain any action that
-requires leaving the preview.

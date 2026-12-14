@@ -1,14 +1,14 @@
 ---
 import "@plansplease/design/index.css";
 import "../styles/site.css";
-// biome-ignore lint/correctness/noUnusedImports: Astro uses the layout helper below.
-import { appSignInUrl } from "../lib/app-url";
+// biome-ignore lint/correctness/noUnusedImports: Astro uses the install guide URL below.
+import { documentationUrl } from "../lib/docs-url";
 import { resolveSitePaths } from "../lib/public-site-url";
 
 interface Props {
   title: string;
   description: string;
-  activePath?: "features" | "cli" | "about" | "docs" | "pricing" | "faq" | "privacy" | "mcp" | "";
+  activePath?: "features" | "cli" | "about" | "docs" | "faq" | "privacy" | "";
   canonical?: string;
 }
 
@@ -29,7 +29,6 @@ const navItems = [
   { key: "features", label: "Features" },
   { key: "docs", label: "Docs" },
   { key: "cli", label: "CLI" },
-  { key: "pricing", label: "Pricing" },
   { key: "faq", label: "FAQ" },
 ] as const;
 ---
@@ -85,7 +84,7 @@ const navItems = [
               </a>
             ))
           }
-          <a class="btn btn-secondary site-nav-cta" href={appSignInUrl}>Sign in</a>
+          <a class="btn btn-secondary site-nav-cta" href={documentationUrl("guides/install-cli")}>Install</a>
         </nav>
 
         <details class="mobile-menu">
@@ -110,7 +109,7 @@ const navItems = [
               href={pageHref("about")}
               aria-current={activePath === "about" ? "page" : undefined}
             >About</a>
-            <a class="btn btn-primary mobile-menu-cta" href={appSignInUrl}>Sign in with GitHub</a>
+            <a class="btn btn-primary mobile-menu-cta" href={documentationUrl("guides/install-cli")}>Install the CLI</a>
           </nav>
         </details>
       </div>
@@ -137,7 +136,6 @@ const navItems = [
             <p class="footer-heading">Product</p>
             <nav class="footer-links" aria-label="Product links">
               <a class="footer-link" href={pageHref("features")}>Features</a>
-              <a class="footer-link" href={pageHref("pricing")}>Pricing</a>
               <a class="footer-link" href={pageHref("cli")}>CLI</a>
             </nav>
           </div>
@@ -156,13 +154,12 @@ const navItems = [
             <nav class="footer-links" aria-label="Project links">
               <a class="footer-link" href="https://github.com/abijith-suresh/plansplease">GitHub</a>
               <a class="footer-link" href={pageHref("privacy")}>Privacy</a>
-              <a class="footer-link" href={appSignInUrl}>Sign in</a>
             </nav>
           </div>
         </div>
 
         <div class="site-footer-bottom">
-          <p>plansplease is in alpha. Cloud pages open after you sign in, and preview links work for one hour. Don't upload anything sensitive yet.</p>
+          <p>plansplease runs on your computer. Your pages stay there until you delete them.</p>
         </div>
       </div>
     </footer>

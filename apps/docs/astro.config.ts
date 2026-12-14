@@ -22,7 +22,6 @@ export default defineConfig({
   vite: {
     envDir: process.env["PLANSPLEASE_ENV_DIR"] ?? process.cwd(),
     define: {
-      "import.meta.env.PUBLIC_APP_URL": JSON.stringify(urls.appUrl),
       "import.meta.env.PUBLIC_SITE_URL": JSON.stringify(urls.siteUrl),
       "import.meta.env.PUBLIC_DOCS_URL": JSON.stringify(urls.docsUrl),
     },
@@ -30,7 +29,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "plansplease docs",
-      description: "Guides for local previews, cloud documents, and MCP agents.",
+      description: "Guides for previewing agent-made HTML on your computer.",
       favicon: "/favicon.svg?v=2",
       customCss: ["./src/styles/docs.css"],
       tableOfContents: false,
@@ -126,17 +125,12 @@ export default defineConfig({
       sidebar: [
         { label: "Get started", slug: "index" },
         {
-          label: "Setup",
+          label: "Guides",
           items: [
             { label: "Install the CLI", slug: "guides/install-cli" },
-            { label: "Connect MCP", slug: "guides/mcp" },
-            { label: "Self-hosting", slug: "guides/self-hosting" },
+            { slug: "guides/cli" },
+            { slug: "guides/agents" },
           ],
-        },
-        {
-          label: "Guides",
-          collapsed: true,
-          items: [{ slug: "guides/cli" }, { slug: "guides/cloud" }, { slug: "guides/agents" }],
         },
         {
           label: "Reference",
@@ -145,8 +139,6 @@ export default defineConfig({
             { slug: "reference/troubleshooting" },
             { slug: "reference/privacy-and-limits" },
             { slug: "reference/architecture" },
-            { slug: "reference/development" },
-            { slug: "reference/planned-features" },
           ],
         },
       ],

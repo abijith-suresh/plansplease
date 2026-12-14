@@ -1,37 +1,49 @@
 # plansplease
 
-plansplease gives an HTML page a URL with one command. Point it at an HTML file or a folder with `index.html`, and it stores an immutable snapshot and serves it from a small daemon on your computer. Edit the source and publish again to get a new URL; the old one keeps showing the old version.
+Coding agents write plans, reviews and prototypes as HTML. plansplease gives each
+page a URL on your computer. Point it at an HTML file, or a folder with
+`index.html`, and it keeps a snapshot and serves it from a small local daemon.
+Edit the file and publish again for a new URL; the old one keeps showing what
+you published first.
 
-The same files can go to a cloud workspace tied to your account, so agents can read them over MCP. The cloud workspace is in alpha.
+Everything stays on your computer. There is no account and nothing is uploaded.
 
 ## Install
 
-You need Node.js 24.19.0 or later and npm 11 or later. The package is not on npm yet, so build it from this repository. The build uses [mise](https://mise.jdx.dev) for its toolchain; activate it in your shell first.
+You need Node.js 24.19.0 or later and npm 11 or later. There is no stable
+release yet; prerelease builds are on npm under the `dev` tag:
 
 ```sh
-git clone https://github.com/abijith-suresh/plansplease.git
-cd plansplease
-mise install
-npm ci
-npm pack --workspace @abijith-suresh/plansplease --pack-destination .
-npm install --global --ignore-scripts ./abijith-suresh-plansplease-*.tgz
+npm install --global @abijith-suresh/plansplease@dev
 plansplease --version
 ```
 
-## First commands
+The [install guide](apps/docs/src/content/docs/guides/install-cli.mdx) also shows
+how to build it from this repository.
+
+## Use it
 
 ```sh
-plansplease publish ./report.html
-plansplease publish --open ./site/
-plansplease list
-plansplease ui
-plansplease help
+plansplease publish ./report.html     # prints a local URL
+plansplease publish --open ./site/    # a folder with index.html, opened in your browser
+plansplease list                      # your snapshots
+plansplease ui                        # a link to browse them in the browser
+plansplease delete <id>
 ```
 
-`publish` prints the snapshot's local URL. Add `--open` to also open it in your browser. `list` shows stored snapshots and `ui` prints a one-use link to a browser manager for them. Snapshots stay until you delete them; `plansplease config` can turn on an optional size cap or expiry.
+Snapshots stay until you delete them. `plansplease config` can turn on a size cap
+or expiry if you want one. Run `plansplease help <command>` or `man plansplease`
+for every option.
 
-The [CLI guide](apps/docs/src/content/docs/guides/cli.mdx) covers every command, cloud uploads and storage settings. [Connect MCP](apps/docs/src/content/docs/guides/mcp.mdx) covers agents.
+To let your coding agent publish for you, install the bundled skills:
 
-## Contributing
+```sh
+npx skills add https://github.com/abijith-suresh/plansplease/tree/main/apps/cli/skills
+```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and releases, and [AGENTS.md](AGENTS.md) for the project rules.
+## More
+
+- [CLI guide](apps/docs/src/content/docs/guides/cli.mdx)
+- [Agent workflows](apps/docs/src/content/docs/guides/agents.md)
+- [Troubleshooting](apps/docs/src/content/docs/reference/troubleshooting.mdx)
+- [Contributing](CONTRIBUTING.md)

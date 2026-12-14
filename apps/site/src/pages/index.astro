@@ -5,17 +5,15 @@ import CtaSection from "../components/CtaSection.astro";
 import SectionIntro from "../components/SectionIntro.astro";
 // biome-ignore lint/correctness/noUnusedImports: Astro uses this layout component below.
 import SiteLayout from "../layouts/SiteLayout.astro";
-import { appSignInUrl } from "../lib/app-url";
 // biome-ignore lint/correctness/noUnusedImports: Astro uses these guide URLs in the hero below.
 import { documentationUrl } from "../lib/docs-url";
 
-// Example output mirrors the CLI: publish and upload each print one URL.
-// Local snapshots are served by ID from the loopback daemon; cloud documents
-// open under /d/<id>/ on the configured app origin.
+// Example output mirrors the CLI: publish prints one URL. Snapshots are served
+// by ID from the loopback daemon.
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses this value in the hero below.
 const localUrl = "http://localhost:4777/Vq3kX9mN2pL7rT8wYc5bH";
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses this value in the hero below.
-const cloudUrl = `${appSignInUrl.replace(/\/$/, "")}/d/0d7Kq3xZpL9vR2mNc8TfY/`;
+const folderUrl = "http://localhost:4777/Hd8pQ2wL6nX4cZ9rT3vKm";
 
 const headline = [
   { text: "Turn the HTML your coding agent writes", muted: false },
@@ -36,13 +34,13 @@ const steps = [
     command: "plansplease publish ./auth-migration-spec.html",
   },
   {
-    title: "Open it on your other devices",
-    body: "Upload a copy to your cloud workspace, then sign in with GitHub on your phone or laptop to open it. Preview links work for one hour.",
-    command: "plansplease upload ./auth-migration-spec.html",
+    title: "Bring the page's assets along",
+    body: "Publish a folder with index.html and its CSS, scripts and images come with it. The whole page opens from one URL.",
+    command: "plansplease publish ./auth-prototype/",
   },
   {
     title: "Find it again by name",
-    body: "Pages are named after their file. The local manager and the cloud workspace list them so you can open one, copy its link or delete it.",
+    body: "Pages are named after their file. Run plansplease ui to list them, open one, copy its link or delete it.",
   },
 ];
 ---
@@ -71,8 +69,8 @@ const steps = [
 
       <p class="hero-lede">
         Claude Code, Codex and Cursor write plans, specs, code reviews and prototypes as HTML.
-        plansplease gives each page a URL that always shows the version you published, on your
-        computer or in your cloud workspace.
+        plansplease gives each page a URL on your computer that always shows the version you
+        published.
       </p>
 
       <div class="hero-actions">
@@ -82,16 +80,16 @@ const steps = [
             <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
           </svg>
         </a>
-        <a class="btn btn-secondary btn-lg" href={appSignInUrl}>Sign in with GitHub</a>
+        <a class="btn btn-secondary btn-lg" href={documentationUrl("")}>Read the docs</a>
       </div>
 
-      <p class="hero-note">Free during alpha. The CLI isn't on npm yet, so the guide builds it from source.</p>
+      <p class="hero-note">Free, with no account. Your pages stay on your computer.</p>
     </div>
 
     <figure class="hero-stage">
       <figcaption class="visually-hidden">
-        Example terminal session. plansplease publish plan.html prints a local URL, and
-        plansplease upload plan.html prints a cloud URL.
+        Example terminal session. plansplease publish prints a local URL for a file and
+        for a folder with its assets.
       </figcaption>
 
       <div class="window terminal" data-theme="dark">
@@ -108,13 +106,13 @@ const steps = [
           <p class="t-line t-out t-step-3">
             <span class="t-url">{localUrl}</span>
           </p>
-          <p class="t-line t-comment t-step-4"># keep a copy for your other devices</p>
+          <p class="t-line t-comment t-step-4"># a folder keeps its css and scripts</p>
           <p class="t-line t-cmd t-step-5">
             <span class="t-prompt" aria-hidden="true">$</span>
-            <span class="t-type">plansplease upload plan.html</span>
+            <span class="t-type">plansplease publish prototype/</span>
           </p>
           <p class="t-line t-out t-step-6">
-            <span class="t-url is-cloud">{cloudUrl}</span>
+            <span class="t-url">{folderUrl}</span>
           </p>
           <p class="t-line t-idle t-step-7" aria-hidden="true">
             <span class="t-prompt">$</span><span class="t-cursor"></span>
@@ -258,8 +256,8 @@ const steps = [
       </h2>
       <p>
         Agents write HTML because a page can hold diagrams and working controls. Without a link,
-        that page gets lost in a temp folder. Publish it from the CLI, or let your agent upload it
-        through MCP, and you can open it again next week.
+        that page gets lost in a temp folder. Publish it from the CLI, or let your agent run the
+        command for you, and you can open it again next week.
       </p>
     </div>
   </section>
@@ -267,8 +265,8 @@ const steps = [
   <CtaSection
     id="cta-title"
     title="Give your agent's next page a link that lasts."
-    lede="Install the CLI and publish the next page your agent writes. Sign in with GitHub when you want it on your other devices too."
-    note="Free during alpha. Preview links work for one hour."
+    lede="Install the CLI and publish the next page your agent writes."
+    note="Free, with no account. Your pages stay on your computer."
   />
 </SiteLayout>
 
@@ -479,11 +477,6 @@ const steps = [
     text-underline-offset: 3px;
   }
 
-  .t-url.is-cloud {
-    color: var(--pp-accent);
-    text-decoration-color: color-mix(in oklab, var(--pp-accent) 45%, transparent);
-  }
-
   .t-cursor {
     display: inline-block;
     width: 0.6em;
@@ -500,7 +493,7 @@ const steps = [
   .t-step-3 { animation: line-in 450ms var(--site-ease-out) 2600ms both; }
   .t-step-4 { animation: line-in 400ms var(--site-ease-out) 3300ms both; }
   .t-step-5 { animation: line-show 1ms linear 3550ms both; }
-  .t-step-5 .t-type { animation: type 680ms steps(28, end) 3550ms both; }
+  .t-step-5 .t-type { animation: type 720ms steps(30, end) 3550ms both; }
   .t-step-6 { animation: line-in 450ms var(--site-ease-out) 4400ms both; }
   .t-step-7 { animation: line-show 1ms linear 4700ms both; }
 
