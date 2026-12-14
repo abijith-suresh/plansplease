@@ -32,5 +32,5 @@ test("a clean build is included by the package dry run", () => {
     /"path": "skills\/create-html\/references\/browser-native-patterns\.md"/
   );
   assert.match(result.stdout, /"path": "skills\/create-html\/assets\/document\.html"/);
-  assert.match(result.stdout, /"path": "man\/plansplease\.1"/);
+  assert.match(result.stdout, /"path": "dist\/plansplease\.1"/);
 });
