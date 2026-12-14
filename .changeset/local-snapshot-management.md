@@ -1,5 +1,5 @@
 ---
-"@abijith-suresh/plansplease": patch
+"@abijith-suresh/plansplease": minor
 ---
 
-Add bounded daemon-owned snapshot inventory, logical storage usage and selected-generation deletion through the local application and CLI. Preserve active reads and immutable file identity, report partial deletion for cleanup recovery, and remove client-side SQLite timeout sampling.
+`plansplease list` pages through your local snapshots, and `plansplease delete <id>` deletes one. `plansplease build-info` prints the installed version as JSON.

@@ -1,5 +1,5 @@
 ---
-"@abijith-suresh/plansplease": patch
+"@abijith-suresh/plansplease": minor
 ---
 
-Redesign the local manager around a left sidebar and a dense snapshot table. Sort by name or created date in either direction; the column headers show the sort with `aria-sort`, and it lasts for the browser session. Copy and delete show toasts, delete and stop ask for confirmation in the page, and rows work from the keyboard (arrow keys, C to copy, Delete to delete). On a phone the sidebar becomes a top bar with a menu. The "last opened" column is gone.
+`plansplease ui` opens a local manager in your browser. It runs on its own local port and prints a one-use launch link. The manager lists your snapshots in a table you can sort by name or created date, copies links, deletes snapshots and stops the daemon after you confirm, and has a Settings view for the size cap and expiry. Rows work from the keyboard: arrow keys move, C copies and Delete deletes. The manager follows your system light or dark theme, and on a phone the sidebar becomes a top bar with a menu.

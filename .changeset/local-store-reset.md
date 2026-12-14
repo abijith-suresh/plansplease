@@ -2,4 +2,4 @@
 "@abijith-suresh/plansplease": patch
 ---
 
-Old local stores ask to be reset instead of being migrated.
+If your local data was written by an incompatible earlier version, plansplease asks you to reset it instead of trying to convert it.
