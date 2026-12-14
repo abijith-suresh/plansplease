@@ -65,6 +65,8 @@ Set `PLANSPLEASE_BROWSER_ARTIFACT_DIR` to keep desktop and mobile screenshots. D
 
 Every PR runs one required check, `gate`. It passes when every job picked by the changed paths passes and the skipped ones were skipped on purpose. CLI changes run quality checks on Linux, packed-install smoke tests on macOS and Windows, the browser test, and an install check on the minimum runtime (Node 24.19.0, npm 11). A separate check enforces Conventional Commit PR titles.
 
+Dependabot checks npm and GitHub Actions weekly. Patch and minor npm updates auto-merge once CI passes; major npm updates, `@types/node` majors (excluded to match the Node 24 floor), and GitHub Actions updates stay manual.
+
 ## Releases
 
 Changes to shipped files in `apps/cli` or the packages it bundles need a changeset. Run `npm run changeset`, select `@abijith-suresh/plansplease` and choose patch, minor or major. Write the summary for users. `changedFilePatterns` in `.changeset/config.json` decides which files count: tests, test tsconfigs, READMEs, `AGENTS.md`, the changelog and `dist/` don't. The site and the docs never need one, and neither do Dependabot PRs. If a change to a counted file ships nothing, run `npx changeset --empty`.
