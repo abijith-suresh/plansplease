@@ -412,7 +412,7 @@ const runSmoke = async () => {
     const stubSource = [
       "import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';",
       "import { join } from 'node:path';",
-      "const args = process.argv.slice(3);",
+      "const args = process.argv.slice(2);",
       "if (args[0] === 'view') process.stdout.write(process.env.SMOKE_TARGET_VERSION + '\\n');",
       "else if (args[0] === 'root') process.stdout.write(process.env.SMOKE_GLOBAL_ROOT + '\\n');",
       "else if (args[0] === 'prefix') process.stdout.write(process.env.SMOKE_PREFIX + '\\n');",
@@ -438,12 +438,22 @@ const runSmoke = async () => {
     ].join("\n");
     writeFileSync(join(stubDir, "stub.mjs"), stubSource);
     writeFileSync(join(stubDir, "installed.mjs"), installedSource);
-    const stubPath = join(stubDir, "stub.mjs");
+    // The CLI resolves npm-cli.js/npx-cli.js next to the PATH shim, so the
+    // stub scripts live in the sibling layout the resolver looks for; the
+    // shims on PATH are markers for that lookup.
+    const cliScriptDir =
+      process.platform === "win32"
+        ? join(stubDir, "node_modules", "npm", "bin")
+        : join(stubDir, "..", "lib", "node_modules", "npm", "bin");
+    mkdirSync(cliScriptDir, { recursive: true });
+    for (const name of ["npm", "npx"]) {
+      writeFileSync(join(cliScriptDir, `${name}-cli.js`), stubSource);
+    }
     if (process.platform === "win32") {
       for (const name of ["npm", "npx"]) {
         writeFileSync(
           join(stubDir, `${name}.cmd`),
-          `@echo off\r\n"${process.execPath}" "${stubPath}" ${name} %*\r\n`
+          `@echo off\r\n"${process.execPath}" "${join(cliScriptDir, `${name}-cli.js`)}" %*\r\n`
         );
       }
     } else {
@@ -451,7 +461,7 @@ const runSmoke = async () => {
         const wrapper = join(stubDir, name);
         writeFileSync(
           wrapper,
-          `#!/bin/sh\nexec "${process.execPath}" "${stubPath}" ${name} "$@"\n`
+          `#!/bin/sh\nexec "${process.execPath}" "${join(cliScriptDir, `${name}-cli.js`)}" "$@"\n`
         );
         chmodSync(wrapper, 0o755);
       }

@@ -305,25 +305,32 @@ export const isShellSafeArg = (arg: string): boolean => {
 };
 
 /**
- * Where npm's `npm-cli.js`/`npx-cli.js` would live for the Node binary at
- * `execPath`, checking both the Windows layout (`<prefix>/node_modules/...`)
- * and the POSIX layout (`<prefix>/lib/node_modules/...`).
+ * Where npm's `npm-cli.js`/`npx-cli.js` would live relative to a directory
+ * containing a node binary or an npm/npx shim, checking both the Windows
+ * layout (`<prefix>/node_modules/...`) and the POSIX layout
+ * (`<prefix>/lib/node_modules/...`).
  */
+export const nodeCliScriptCandidatesForDir = (
+  name: string,
+  platform: NodeJS.Platform,
+  dir: string
+): readonly string[] => {
+  const file = `${name}-cli.js`;
+  return platform === "win32"
+    ? [join(dir, "node_modules", "npm", "bin", file)]
+    : [
+        join(dir, "..", "lib", "node_modules", "npm", "bin", file),
+        join(dir, "node_modules", "npm", "bin", file),
+        join(dir, "lib", "node_modules", "npm", "bin", file),
+      ];
+};
+
+/** Where npm's CLI script would live for the Node binary at `execPath`. */
 export const nodeCliScriptCandidates = (
   name: string,
   platform: NodeJS.Platform,
   execPath: string
-): readonly string[] => {
-  const binDir = dirname(execPath);
-  const file = `${name}-cli.js`;
-  return platform === "win32"
-    ? [join(binDir, "node_modules", "npm", "bin", file)]
-    : [
-        join(binDir, "..", "lib", "node_modules", "npm", "bin", file),
-        join(binDir, "node_modules", "npm", "bin", file),
-        join(binDir, "lib", "node_modules", "npm", "bin", file),
-      ];
-};
+): readonly string[] => nodeCliScriptCandidatesForDir(name, platform, dirname(execPath));
 
 /** The first existing npm CLI script for this Node binary, if any. */
 export const resolveNodeCliScript = (
@@ -332,6 +339,15 @@ export const resolveNodeCliScript = (
   execPath: string,
   exists: PathProbe = existsSync
 ): string | undefined => nodeCliScriptCandidates(name, platform, execPath).find(exists);
+
+/** The npm CLI script sitting next to a PATH-found npm/npx shim, if any. */
+export const resolveSiblingCliScript = (
+  name: string,
+  platform: NodeJS.Platform,
+  shimPath: string,
+  exists: PathProbe = existsSync
+): string | undefined =>
+  nodeCliScriptCandidatesForDir(name, platform, dirname(shimPath)).find(exists);
 
 const WINDOWS_EXECUTABLE_EXTENSIONS = [".cmd", ".bat", ".exe", ".com", ""] as const;
 
@@ -365,18 +381,16 @@ export const findOnPath = (
   return undefined;
 };
 
-const normalizedDir = (path: string, platform: NodeJS.Platform): string => {
-  const resolved = resolve(path);
-  return platform === "win32" ? resolved.toLowerCase() : resolved;
-};
-
 /**
  * How to run `name` (npm/npx) without ever interpolating into a shell.
- * Prefers spawning this Node binary with the `npm-cli.js`/`npx-cli.js` that
- * ships next to it. A custom `npm`/`npx` found earlier on PATH (for example
- * a stub in tests) is honored directly instead. The `.cmd` shim through a
- * shell is a Windows-only fallback used only when every argument is
- * shell-safe; paths with spaces work in every mode.
+ * Spawns this Node binary (`process.execPath`) with the
+ * `npm-cli.js`/`npx-cli.js` script: first the one sitting next to the
+ * npm/npx shim found on PATH (which is how a stub on PATH, or a packaged
+ * shim directory, is honored), then the one shipped next to this Node
+ * binary. Only when neither script exists does it fall back to running the
+ * PATH executable directly — on Windows that is the `.cmd` shim through a
+ * shell, used only when every argument is shell-safe. The package spec and
+ * every argument are passed as separate argv entries in the normal path.
  */
 export const invocationFor = (
   platform: NodeJS.Platform,
@@ -386,6 +400,7 @@ export const invocationFor = (
     readonly execPath?: string;
     readonly pathEnv?: string | undefined;
     readonly pathFound?: string | null;
+    readonly pathScript?: string | null;
     readonly nodeScript?: string | null;
     readonly isExecutable?: PathProbe;
     readonly exists?: PathProbe;
@@ -397,52 +412,42 @@ export const invocationFor = (
       ? options.pathFound
       : (findOnPath(name, platform, options.pathEnv ?? process.env["PATH"], options.isExecutable) ??
         null);
+  const pathScript =
+    options.pathScript !== undefined
+      ? options.pathScript
+      : pathFound === null
+        ? null
+        : (resolveSiblingCliScript(name, platform, pathFound, options.exists) ?? null);
   const nodeScript =
     options.nodeScript !== undefined
       ? options.nodeScript
       : (resolveNodeCliScript(name, platform, execPath, options.exists) ?? null);
+  const script = pathScript ?? nodeScript;
   const timeoutMs = invocationTimeoutMs(name, args);
-  const nodeInvocation = (): CommandInvocation =>
-    nodeScript === null
-      ? (() => {
-          throw new Error(`No npm CLI script for ${name} was found next to ${execPath}.`);
-        })()
-      : { command: execPath, args: [nodeScript, ...args], shell: false, timeoutMs };
-
-  const customPath =
-    pathFound !== null &&
-    normalizedDir(dirname(pathFound), platform) !== normalizedDir(dirname(execPath), platform)
-      ? pathFound
-      : null;
-
-  const shellFallback = (command: string): CommandInvocation => {
-    if (!args.every(isShellSafeArg)) {
-      if (nodeScript !== null) {
-        return nodeInvocation();
-      }
-      throw new Error(`Refusing to run ${name} through a Windows shell with unsafe arguments.`);
-    }
-    return { command, args, shell: true, timeoutMs };
-  };
-
-  if (customPath !== null) {
-    if (platform === "win32" && /\.(cmd|bat)$/iu.test(customPath)) {
-      return shellFallback(customPath.includes(" ") ? `"${customPath}"` : customPath);
-    }
-    return { command: customPath, args, shell: false, timeoutMs };
-  }
-  if (nodeScript !== null) {
-    return nodeInvocation();
+  if (script !== null) {
+    return { command: execPath, args: [script, ...args], shell: false, timeoutMs };
   }
   if (pathFound !== null) {
     if (platform === "win32" && /\.(cmd|bat)$/iu.test(pathFound)) {
-      return shellFallback(pathFound.includes(" ") ? `"${pathFound}"` : pathFound);
+      if (!args.every(isShellSafeArg)) {
+        throw new Error(`Refusing to run ${name} through a Windows shell with unsafe arguments.`);
+      }
+      return {
+        command: pathFound.includes(" ") ? `"${pathFound}"` : pathFound,
+        args,
+        shell: true,
+        timeoutMs,
+      };
     }
     return { command: pathFound, args, shell: false, timeoutMs };
   }
-  return platform === "win32"
-    ? shellFallback(`${name}.cmd`)
-    : { command: name, args, shell: false, timeoutMs };
+  if (platform === "win32") {
+    if (!args.every(isShellSafeArg)) {
+      throw new Error(`Refusing to run ${name} through a Windows shell with unsafe arguments.`);
+    }
+    return { command: `${name}.cmd`, args, shell: true, timeoutMs };
+  }
+  return { command: name, args, shell: false, timeoutMs };
 };
 
 export type CapturedCommand = Readonly<{

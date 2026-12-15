@@ -192,16 +192,24 @@ test("npm and npx invocations prefer the node-bundled CLI script and never need 
       timeoutMs: 120_000,
     }
   );
-  // A custom npm earlier on PATH (a stub) is honored directly, no shell.
+  // A custom npm earlier on PATH (a stub): its sibling CLI script runs
+  // under this Node binary, still with no shell.
   assert.deepEqual(
     invocationFor("linux", "npm", ["view", "x", "version"], {
       execPath: "/opt/node/bin/node",
       pathFound: "/tmp/stub/npm",
+      pathScript: "/tmp/stub/lib/node_modules/npm/bin/npm-cli.js",
       nodeScript: "/opt/node/lib/node_modules/npm/bin/npm-cli.js",
     }),
-    { command: "/tmp/stub/npm", args: ["view", "x", "version"], shell: false, timeoutMs: 120_000 }
+    {
+      command: "/opt/node/bin/node",
+      args: ["/tmp/stub/lib/node_modules/npm/bin/npm-cli.js", "view", "x", "version"],
+      shell: false,
+      timeoutMs: 120_000,
+    }
   );
-  // Windows custom .cmd stub in a spaced path: shell fallback, quoted.
+  // Windows stub in a spaced path: the sibling npx-cli.js runs directly,
+  // so spaced paths never reach a shell at all.
   const spaced = invocationFor(
     "win32",
     "npx",
@@ -209,16 +217,19 @@ test("npm and npx invocations prefer the node-bundled CLI script and never need 
     {
       execPath: "C:\\node\\node.exe",
       pathFound: "C:\\stub dir\\npx.cmd",
+      pathScript: "C:\\stub dir\\node_modules\\npm\\bin\\npx-cli.js",
       nodeScript: null,
     }
   );
-  assert.equal(spaced.shell, true);
-  assert.equal(spaced.command, '"C:\\stub dir\\npx.cmd"');
+  assert.equal(spaced.shell, false);
+  assert.equal(spaced.command, "C:\\node\\node.exe");
+  assert.deepEqual(spaced.args[0], "C:\\stub dir\\node_modules\\npm\\bin\\npx-cli.js");
   assert.equal(spaced.timeoutMs, 300_000);
   // Unsafe args never go through a shell when a node script is available.
   const unsafe = invocationFor("win32", "npm", ["install", "-g", "x & calc"], {
     execPath: "C:\\node\\node.exe",
     pathFound: "C:\\stub\\npm.cmd",
+    pathScript: null,
     nodeScript: "C:\\node\\node_modules\\npm\\bin\\npm-cli.js",
   });
   assert.equal(unsafe.command, "C:\\node\\node.exe");
@@ -230,6 +241,7 @@ test("npm and npx invocations prefer the node-bundled CLI script and never need 
       invocationFor("win32", "npm", ["install", "-g", "x & calc"], {
         execPath: "C:\\node\\node.exe",
         pathFound: "C:\\stub\\npm.cmd",
+        pathScript: null,
         nodeScript: null,
       }),
     /Refusing to run npm through a Windows shell/u
@@ -239,6 +251,7 @@ test("npm and npx invocations prefer the node-bundled CLI script and never need 
     invocationFor("win32", "npm", ["root", "-g"], {
       execPath: "C:\\node\\node.exe",
       pathFound: null,
+      pathScript: null,
       nodeScript: null,
     }),
     { command: "npm.cmd", args: ["root", "-g"], shell: true, timeoutMs: 120_000 }
@@ -583,9 +596,9 @@ test("LastSelectedAgents are read tolerantly from the lock file", async () => {
 
 const STUB_SOURCE = [
   "import { appendFileSync, chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';",
-  "import { dirname, join } from 'node:path';",
-  "const tool = process.argv[2];",
-  "const args = process.argv.slice(3);",
+  "import { basename, dirname, join } from 'node:path';",
+  "const tool = basename(process.argv[1] ?? '').startsWith('npx') ? 'npx' : 'npm';",
+  "const args = process.argv.slice(2);",
   "appendFileSync(process.env.FAKE_TOOL_LOG, JSON.stringify({ tool, args }) + '\\n');",
   "const exitWith = (code, stdout = '', stderr = '') => { if (stdout) process.stdout.write(stdout); if (stderr) process.stderr.write(stderr); process.exit(code); };",
   "if (tool === 'npx') {",
@@ -688,14 +701,31 @@ const withFakeTools = async (
       symlinkSync(packageRoot, packageLink, process.platform === "win32" ? "junction" : "dir");
     }
     const nodePath = JSON.stringify(process.execPath);
-    const stubQuoted = JSON.stringify(stubPath);
+    // The stub lives where the CLI resolves npm-cli.js/npx-cli.js: sibling
+    // to the stub npm/npx shims on PATH (Windows layout), or under lib/
+    // next to them (POSIX layout). The shims themselves are PATH markers.
+    const cliScriptDir =
+      process.platform === "win32"
+        ? join(stubDir, "node_modules", "npm", "bin")
+        : join(root, "lib", "node_modules", "npm", "bin");
+    mkdirSync(cliScriptDir, { recursive: true });
+    for (const name of ["npm", "npx"]) {
+      writeFileSync(join(cliScriptDir, `${name}-cli.js`), STUB_SOURCE);
+    }
     if (process.platform === "win32") {
-      writeFileSync(join(stubDir, "npm.cmd"), `@echo off\r\n${nodePath} ${stubQuoted} npm %*\r\n`);
-      writeFileSync(join(stubDir, "npx.cmd"), `@echo off\r\n${nodePath} ${stubQuoted} npx %*\r\n`);
+      for (const name of ["npm", "npx"]) {
+        writeFileSync(
+          join(stubDir, `${name}.cmd`),
+          `@echo off\r\n${nodePath} ${JSON.stringify(join(cliScriptDir, `${name}-cli.js`))} %*\r\n`
+        );
+      }
     } else {
       for (const name of ["npm", "npx"]) {
         const wrapper = join(stubDir, name);
-        writeFileSync(wrapper, `#!/bin/sh\nexec ${nodePath} ${stubQuoted} ${name} "$@"\n`);
+        writeFileSync(
+          wrapper,
+          `#!/bin/sh\nexec ${nodePath} ${JSON.stringify(join(cliScriptDir, `${name}-cli.js`))} "$@"\n`
+        );
         chmodSync(wrapper, 0o755);
       }
     }
