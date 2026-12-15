@@ -68,6 +68,8 @@ type BinaryInvocation = Readonly<{
   readonly command: string;
   readonly argsPrefix: readonly string[];
   readonly shell: boolean;
+  /** The file whose existence makes this candidate runnable. */
+  readonly existsPath: string;
 }>;
 
 const lastToken = (output: string): string =>
@@ -152,12 +154,29 @@ const newBinaryCandidates = async (
     }
   };
   const addShim = (path: string) => {
-    add({
-      command: path,
-      argsPrefix: [],
-      shell: platform === "win32" && path.endsWith(".cmd"),
-    });
+    if (platform === "win32") {
+      // A .cmd shim cannot be spawned directly and must never go through
+      // shell:true (DEP0190 quoting mangling); run it via cmd.exe instead.
+      add({
+        command: process.env["ComSpec"] ?? "cmd.exe",
+        argsPrefix: ["/d", "/s", "/c", path],
+        shell: false,
+        existsPath: path,
+      });
+    } else {
+      add({ command: path, argsPrefix: [], shell: false, existsPath: path });
+    }
   };
+
+  // The new install's entry point first: spawn this Node binary with the
+  // global root's dist/index.js. The installed shims are tried next.
+  const entryPath = join(globalPackagePath(globalRoot), "dist", "index.js");
+  add({
+    command: process.execPath,
+    argsPrefix: [entryPath],
+    shell: false,
+    existsPath: entryPath,
+  });
 
   try {
     const { code, text } = await captureText(deps, "npm", ["prefix", "-g"]);
@@ -168,7 +187,7 @@ const newBinaryCandidates = async (
       );
     }
   } catch {
-    // The derived shim and package entry below are fallbacks.
+    // The derived shim below is a fallback.
   }
 
   if (platform === "win32") {
@@ -180,21 +199,10 @@ const newBinaryCandidates = async (
     addShim(join(prefix, "bin", "plansplease"));
   }
 
-  add({
-    command: process.execPath,
-    argsPrefix: [join(globalPackagePath(globalRoot), "dist", "index.js")],
-    shell: false,
-  });
   return candidates;
 };
 
-const candidateExists = (candidate: BinaryInvocation): boolean => {
-  const entry = candidate.argsPrefix[0];
-  if (entry !== undefined) {
-    return existsSync(entry);
-  }
-  return existsSync(candidate.command);
-};
+const candidateExists = (candidate: BinaryInvocation): boolean => existsSync(candidate.existsPath);
 
 const runCandidateVersion = async (
   deps: UpdateCommandDeps,
@@ -215,9 +223,10 @@ const runCandidateVersion = async (
 };
 
 /**
- * Verifies the update by running the installed shim users actually invoke
- * (resolved from the npm global bin directory, `.cmd` on Windows), falling
- * back to the package's JS entry point only when no shim answers.
+ * Verifies the update by running the new install's entry point via this
+ * Node binary (`<global root>/@abijith-suresh/plansplease/dist/index.js`),
+ * then the installed shim users actually invoke (resolved from the npm
+ * global bin directory; a `.cmd` shim runs through cmd.exe, never a shell).
  */
 const verifyNewBinary = async (
   deps: UpdateCommandDeps,

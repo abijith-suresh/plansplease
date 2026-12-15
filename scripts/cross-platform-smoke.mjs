@@ -410,7 +410,7 @@ const runSmoke = async () => {
     const stubDir = join(workspace, "npm stub");
     mkdirSync(stubDir, { recursive: true });
     const stubSource = [
-      "import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';",
+      "import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
       "import { join } from 'node:path';",
       "const args = process.argv.slice(2);",
       "if (args[0] === 'view') process.stdout.write(process.env.SMOKE_TARGET_VERSION + '\\n');",
@@ -419,6 +419,7 @@ const runSmoke = async () => {
       "else if (args[0] === 'install') {",
       "  const prefix = process.env.SMOKE_PREFIX;",
       "  const installed = join(process.env.SMOKE_STUB_DIR, 'installed.mjs');",
+      "  writeFileSync(process.env.SMOKE_ENTRY_PATH, readFileSync(installed, 'utf8'));",
       "  if (process.platform === 'win32') {",
       "    writeFileSync(join(prefix, 'plansplease.cmd'), '@echo off\\r\\n\"' + process.execPath + '\" \"' + installed + '\" %*\\r\\n');",
       "  } else {",
@@ -471,6 +472,7 @@ const runSmoke = async () => {
         ...environment,
         PATH: `${stubDir}${delimiter}${process.env.PATH ?? ""}`,
         SMOKE_STUB_DIR: stubDir,
+        SMOKE_ENTRY_PATH: join(installedRoot, "dist", "index.js"),
         SMOKE_TARGET_VERSION: stubTarget,
         SMOKE_PREFIX: installPrefix,
         SMOKE_GLOBAL_ROOT:
