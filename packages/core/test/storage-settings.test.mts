@@ -51,6 +51,57 @@ test("serialization omits limits that are off and round-trips", () => {
   assert.throws(() => serializeStorageSettings({ capBytes: -1, expiryDays: null }));
 });
 
+test("the skill preference round-trips beside the limits and survives partial changes", () => {
+  const skill = {
+    choice: "installed" as const,
+    version: "0.2.0",
+    at: "2026-12-15T00:00:00.000Z",
+  };
+  assert.deepEqual(parseStorageSettings(JSON.stringify({ skill })), {
+    capBytes: null,
+    expiryDays: null,
+    skill,
+  });
+  assert.deepEqual(
+    parseStorageSettings(serializeStorageSettings({ capBytes: null, expiryDays: null, skill })),
+    {
+      capBytes: null,
+      expiryDays: null,
+      skill,
+    }
+  );
+  assert.equal(
+    serializeStorageSettings({ capBytes: null, expiryDays: null, skill }),
+    '{\n  "skill": {\n    "choice": "installed",\n    "version": "0.2.0",\n    "at": "2026-12-15T00:00:00.000Z"\n  }\n}\n'
+  );
+  const current = { capBytes: 4096, expiryDays: null, skill };
+  assert.deepEqual(mergeStorageSettings(current, { capBytes: null }), {
+    capBytes: null,
+    expiryDays: null,
+    skill,
+  });
+  const declined = {
+    choice: "declined" as const,
+    version: "0.2.0",
+    at: "2026-12-15T00:00:00.000Z",
+  };
+  assert.deepEqual(mergeStorageSettings(current, { skill: declined }), {
+    capBytes: 4096,
+    expiryDays: null,
+    skill: declined,
+  });
+  for (const text of [
+    '{"skill": "installed"}',
+    '{"skill": {"choice": "maybe"}}',
+    '{"skill": {"choice": "installed", "version": 3}}',
+    '{"skill": {"choice": "installed", "at": "not a date"}}',
+    '{"skill": {"choice": "installed", "extra": true}}',
+    '{"skill": null}',
+  ]) {
+    assert.throws(() => parseStorageSettings(text), InvalidStorageSettingsError, text);
+  }
+});
+
 test("a partial change keeps other limits, and null turns a limit off", () => {
   const current = { capBytes: 4096, expiryDays: 7 };
   assert.deepEqual(mergeStorageSettings(current, { expiryDays: null }), {

@@ -1,7 +1,9 @@
+import { validateSkillPreference, type SkillPreference } from "./skill-preference.js";
+
 /**
- * Optional local storage limits. Both are off by default: snapshots stay until
- * they are deleted. This module only validates and formats; adapters own the
- * settings file.
+ * Optional local storage limits plus the agent-skill preference. Both limits
+ * are off by default: snapshots stay until they are deleted. This module only
+ * validates and formats; adapters own the settings file.
  */
 
 export const STORAGE_SETTINGS_FILE_NAME = "settings.json";
@@ -24,6 +26,8 @@ export type StorageSettings = Readonly<{
   capBytes: number | null;
   /** Days since a snapshot was last opened before cleanup removes it, or null to keep it. */
   expiryDays: number | null;
+  /** Recorded agent-skill install choice; absent until the user is asked or runs `plansplease skill`. */
+  readonly skill?: SkillPreference;
 }>;
 
 export const DEFAULT_STORAGE_SETTINGS: StorageSettings = Object.freeze({
@@ -69,11 +73,12 @@ const validateExpiryDays = (value: unknown): number => {
   return value;
 };
 
-const SETTINGS_KEYS = ["capBytes", "expiryDays"] as const;
+const SETTINGS_KEYS = ["capBytes", "expiryDays", "skill"] as const;
 
 /**
- * Validates a decoded settings object. A missing key means that limit is off;
- * unknown keys and null values are refused so a typo never silently disables a limit.
+ * Validates a decoded settings object. A missing limit key means that limit
+ * is off; unknown keys and null limit values are refused so a typo never
+ * silently disables a limit.
  */
 const validateStorageSettings = (value: unknown): StorageSettings => {
   if (!isRecord(value)) {
@@ -84,12 +89,21 @@ const validateStorageSettings = (value: unknown): StorageSettings => {
   );
   if (unknown.length > 0) {
     throw new InvalidStorageSettingsError(
-      `Unknown setting${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}. Expected only capBytes and expiryDays.`
+      `Unknown setting${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}. Expected only capBytes, expiryDays and skill.`
     );
+  }
+  let skill: SkillPreference | undefined;
+  if (value["skill"] !== undefined) {
+    try {
+      skill = validateSkillPreference(value["skill"]);
+    } catch (cause) {
+      throw new InvalidStorageSettingsError(cause instanceof Error ? cause.message : String(cause));
+    }
   }
   return Object.freeze({
     capBytes: value["capBytes"] === undefined ? null : validateStorageCapBytes(value["capBytes"]),
     expiryDays: value["expiryDays"] === undefined ? null : validateExpiryDays(value["expiryDays"]),
+    ...(skill === undefined ? {} : { skill }),
   });
 };
 
@@ -106,26 +120,37 @@ export const parseStorageSettings = (text: string): StorageSettings => {
 const validLimit = <A>(value: A | null, validate: (value: unknown) => number) =>
   value === null ? null : validate(value);
 
-/** Stable file contents. Limits that are off are omitted. */
+/** Stable file contents. Limits that are off and an absent skill preference are omitted. */
 export const serializeStorageSettings = (settings: StorageSettings) => {
   const capBytes = validLimit(settings.capBytes, validateStorageCapBytes);
   const expiryDays = validLimit(settings.expiryDays, validateExpiryDays);
+  const skill = settings.skill === undefined ? undefined : validateSkillPreference(settings.skill);
   return `${JSON.stringify(
     {
       ...(capBytes === null ? {} : { capBytes }),
       ...(expiryDays === null ? {} : { expiryDays }),
+      ...(skill === undefined ? {} : { skill }),
     },
     null,
     2
   )}\n`;
 };
 
-/** Applies a partial change. A key set to null turns that limit off; a missing key keeps it. */
+/**
+ * Applies a partial change. A limit set to null turns that limit off; a
+ * missing key keeps it. The skill preference follows the same missing-key rule.
+ */
 export const mergeStorageSettings = (
   current: StorageSettings,
   change: Partial<StorageSettings>
-): StorageSettings =>
-  Object.freeze({
+): StorageSettings => {
+  const skill =
+    change.skill === undefined
+      ? current.skill === undefined
+        ? undefined
+        : validateSkillPreference(current.skill)
+      : validateSkillPreference(change.skill);
+  return Object.freeze({
     capBytes: validLimit(
       change.capBytes === undefined ? current.capBytes : change.capBytes,
       validateStorageCapBytes
@@ -134,7 +159,9 @@ export const mergeStorageSettings = (
       change.expiryDays === undefined ? current.expiryDays : change.expiryDays,
       validateExpiryDays
     ),
+    ...(skill === undefined ? {} : { skill }),
   });
+};
 
 const SIZE_UNITS = [
   ["TiB", 1024 ** 4],

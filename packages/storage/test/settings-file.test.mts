@@ -43,6 +43,26 @@ test("a partial update keeps the other limit and null turns one off", () =>
     assert.deepEqual(await readStorageSettings(directory), { capBytes: null, expiryDays: 7 });
   }));
 
+test("the skill preference is stored in settings.json and kept across limit updates", () =>
+  withDirectory(async (directory) => {
+    const skill = {
+      choice: "installed" as const,
+      version: "0.2.0",
+      at: "2026-12-15T00:00:00.000Z",
+    };
+    assert.deepEqual(await updateStorageSettings(directory, { skill }), {
+      capBytes: null,
+      expiryDays: null,
+      skill,
+    });
+    assert.deepEqual(JSON.parse(await readFile(storageSettingsPath(directory), "utf8")), { skill });
+    assert.deepEqual(await updateStorageSettings(directory, { expiryDays: 30 }), {
+      capBytes: null,
+      expiryDays: 30,
+      skill,
+    });
+  }));
+
 test("an invalid file is an error that names the file, never a silent default", () =>
   withDirectory(async (directory) => {
     await writeStorageSettings(directory, { capBytes: null, expiryDays: null });

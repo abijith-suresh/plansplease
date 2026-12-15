@@ -11,6 +11,8 @@ export const COMMANDS = [
   "config",
   "delete",
   "ui",
+  "skill",
+  "update",
   "help",
   "build-info",
 ] as const;
@@ -33,6 +35,10 @@ Commands:
   delete <id>            Delete one local snapshot
   clean                  Remove expired snapshots and reconcile storage
   ui                     Start the local manager and print a one-use launch link
+  skill [install|remove|status]
+                         Install, remove or inspect the bundled agent skill
+  update [--channel dev|stable] [--check]
+                         Update plansplease from npm (global installs only)
   build-info             Print the installed CLI version as JSON
   help [command]         Show help for a command
 
@@ -42,13 +48,13 @@ Global options:
 
 Use plansplease <command> --help for command options.
 
-With a global npm install, find the matching skill under npm root -g:
-  @abijith-suresh/plansplease/skills/plansplease/SKILL.md
+With a global npm install, the matching skills ship under npm root -g:
+  @abijith-suresh/plansplease/skills (plansplease and create-html)
 
-Install project skills with the Vercel Skills CLI:
-  npx skills add https://github.com/abijith-suresh/plansplease/tree/main/apps/cli/skills
-  npx skills add ./apps/cli/skills              (from a local checkout)
-Skills CLI installs to the project by default; add -g for optional user-wide installation.
+Install the bundled skills user-wide for coding agents:
+  plansplease skill install
+Update plansplease:
+  plansplease update
 `;
 
 const COMMAND_HELP: Record<HelpTopic, string> = {
@@ -191,6 +197,36 @@ Options:
   -h, --help             Show this help message
   --open                 Explicitly open the manager in the default browser
   --json                 Print url, origin and expiresAt as one JSON object
+`,
+  skill: `Usage: plansplease skill [options] [install|remove|status]
+
+Install, remove or inspect the agent skills bundled with this exact CLI
+version (plansplease and create-html). skill install writes them user-wide
+with the Vercel Skills CLI, so coding agents such as Claude Code, Codex,
+OpenCode and Copilot can use plansplease without being shown this help.
+With no subcommand, skill shows status. The choice is remembered in
+settings.json, and plansplease update refreshes an installed skill.
+
+Options:
+  -h, --help             Show this help message
+  --json                 Print the skill state as one JSON object
+`,
+  update: `Usage: plansplease update [options]
+
+Update a global npm installation of plansplease from npm. The channel
+defaults to the installed version's channel (a -dev. prerelease uses dev,
+anything else uses stable/latest); --channel switches channel, including
+an explicit downgrade to that channel's version. The running daemon is
+stopped first, the new binary is verified, and an installed agent skill
+is refreshed. Local checkouts, npx runs and other package managers are
+refused with the npm command to run instead.
+
+Options:
+  -h, --help             Show this help message
+  --channel <dev|stable> Update from the dev or stable channel
+  --check                Only report the installed and available versions
+  --json                 Print one JSON object with ok, channel, from, to,
+                         updated and skillRefreshed (plus code on failure)
 `,
   help: `Usage: plansplease help [command]
 

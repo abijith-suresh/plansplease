@@ -67,6 +67,18 @@ export class ConfigCommandError extends Data.TaggedError("ConfigCommandError")<{
   readonly message: string;
 }> {}
 
+export class SkillCommandError extends Data.TaggedError("SkillCommandError")<{
+  readonly command?: string;
+  readonly cause: unknown;
+  readonly message: string;
+}> {}
+
+export class UpdateCommandError extends Data.TaggedError("UpdateCommandError")<{
+  readonly code?: string;
+  readonly cause: unknown;
+  readonly message: string;
+}> {}
+
 export class OutputCommandError extends Data.TaggedError("OutputCommandError")<{
   readonly cause: unknown;
   readonly message: string;
@@ -82,6 +94,8 @@ export type CliError =
   | OpenBrowserCommandError
   | GetCommandError
   | ConfigCommandError
+  | SkillCommandError
+  | UpdateCommandError
   | OutputCommandError;
 
 export const describe = (cause: unknown) =>
@@ -192,7 +206,7 @@ export const formatError = (error: CliError, format: OutputFormat, notice?: stri
   }
 
   const details: JsonErrorDetails = {
-    code: error._tag,
+    code: error instanceof UpdateCommandError && error.code !== undefined ? error.code : error._tag,
     message: conciseErrorMessage(error.message),
   };
   if (error instanceof UnknownOptionError) {
@@ -216,6 +230,8 @@ export const formatError = (error: CliError, format: OutputFormat, notice?: stri
     details.reference = error.reference;
   } else if (error instanceof ConfigCommandError) {
     if (error.key !== undefined) details.key = error.key;
+  } else if (error instanceof SkillCommandError) {
+    if (error.command !== undefined) details.command = error.command;
   }
   return formatJson({ error: details, notice });
 };

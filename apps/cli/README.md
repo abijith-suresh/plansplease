@@ -18,6 +18,8 @@ prerelease build from npm using the `dev` tag.
 npm install --global @abijith-suresh/plansplease@dev
 ```
 
+On first run, it offers to install the agent skill (or run `plansplease skill install`). Update with `plansplease update`.
+
 ## Give your agent a task
 
 If your agent can run terminal commands on this computer, try this request.

@@ -149,23 +149,54 @@ mutations. Published scripts cannot use its API. Browser session tokens cannot
 control the native daemon API, and the daemon secret is never given to the
 browser. There is no permissive CORS or ambient localhost-cookie authority.
 
+## Agent skill and updates
+
+```sh
+plansplease skill install
+plansplease skill status --json
+plansplease skill remove
+plansplease update --check
+plansplease update
+plansplease update --channel stable
+```
+
+`skill install` installs the `plansplease` and `create-html` skills bundled
+with the installed CLI version user-wide, using the pinned Vercel Skills
+CLI, so coding agents know the commands in this guide without reading
+`--help`. `skill remove` removes them again, and `skill status` reports
+whether they are installed, the recorded skill version against the CLI
+version, and the stored choice (`installed` or `declined` in
+`settings.json`). On an interactive first run, plansplease offers the
+install once; agents and scripts are never prompted.
+
+`update` updates a global npm installation from npm: the channel defaults
+to the installed version's channel (`-dev.` prereleases use the `dev` tag,
+everything else `latest`), `--check` only reports, and an explicit
+`--channel` may deliberately downgrade. It stops the daemon through the
+normal stop path first, installs the exact target, verifies the new
+binary, and refreshes an installed skill. Local checkouts, `npx` runs and
+other package managers are refused with the exact
+`npm install -g @abijith-suresh/plansplease@<version>` command to run
+instead. `update --json` prints one object with `ok`, `channel`, `from`,
+`to`, `updated` and `skillRefreshed` (plus a `code` such as
+`no-stable-release` or `unsupported-install` on failure).
+
 ## Automation
 
 Errors go to stderr and failures return exit status 1. Successful commands write
 their result to stdout. `--json` emits one JSON value for publish, status,
-start, stop, restart, clean, list, usage, delete, config and ui. Avoid parsing human-readable
-status messages.
+start, stop, restart, clean, list, usage, delete, config, ui, skill and
+update. Avoid parsing human-readable status messages.
 
 ```sh
 plansplease help
 plansplease help publish
-npx skills add https://github.com/abijith-suresh/plansplease/tree/main/apps/cli/skills
+plansplease skill install
 ```
 
-Use `npx skills add ./apps/cli/skills` from a plansplease checkout. Vercel Skills
-CLI installs into the current project by default; add `-g` for optional
-user-wide installation across projects, and `-a codex -y` for a non-interactive
-Codex installation.
+`plansplease skill install` installs the bundled skills user-wide for
+coding agents. It uses the copy inside the installed package, so it always
+matches your CLI version.
 
 ## Inventory and deletion
 

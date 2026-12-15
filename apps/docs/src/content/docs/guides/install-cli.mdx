@@ -15,6 +15,8 @@ npm install --global @abijith-suresh/plansplease@dev
 plansplease --version
 ```
 
+On first run, it offers to install the agent skill (or run `plansplease skill install`). Update with `plansplease update`.
+
 ### From the repository
 
 To build the current source instead, activate [mise](https://mise.jdx.dev) in
@@ -51,6 +53,9 @@ snapshot. See the [CLI guide](../cli/) for everything else, or
 
 ## Upgrade
 
-Run `plansplease stop` before installing a new version. The CLI refuses to reuse
-a daemon from a different version and asks you to stop it first. Your snapshots
-stay on disk.
+Run `plansplease update` to move a global npm installation to the newest
+version on its channel (`--channel dev` or `--channel stable` switches
+channel, and `--check` only reports what is available). Update stops the
+daemon first, verifies the new binary, and refreshes the agent skill when
+it was installed. The CLI refuses to reuse a daemon from a different
+version and asks you to stop it first; your snapshots stay on disk.
