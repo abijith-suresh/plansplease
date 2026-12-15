@@ -50,7 +50,7 @@ source. Fix the source and publish again; nothing was stored.
 
 Publishing, usage and config stop with a message naming `settings.json`
 when the file is malformed or contains unknown keys. Fix the JSON (valid
-keys are `capBytes`, `expiryDays` and `skill`) or delete the file to turn
+keys are `capBytes` and `expiryDays`) or delete the file to turn
 both storage limits off. Automatic cleanup deletes nothing until the file
 is valid again.
 
