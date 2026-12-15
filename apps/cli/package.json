@@ -44,7 +44,7 @@
     "@plansplease/local": "0.1.0",
     "@types/node": "24.19.5",
     "esbuild": "0.28.2",
-    "solid-js": "1.9.17",
+    "solid-js": "2.0.5",
     "vite": "8.4.2",
     "vite-plugin-solid": "2.11.17"
   },
