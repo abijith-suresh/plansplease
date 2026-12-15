@@ -64,8 +64,9 @@ export const waitFor = async <T,>(
   condition: () => T | false | undefined | PromiseLike<T | false | undefined>,
   timeout = 5_000
 ): Promise<T> => {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
+  // Monotonic deadline: a wall-clock step must not shorten (or lengthen) the wait.
+  const deadline = performance.now() + timeout;
+  while (performance.now() < deadline) {
     try {
       const value = await condition();
       if (value !== undefined && value !== false) {

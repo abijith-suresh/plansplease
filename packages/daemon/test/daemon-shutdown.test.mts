@@ -44,12 +44,12 @@ test("shutdown cancels a slow request-originated publication before staging", ()
       });
       publishPromise.catch(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, 100));
-      const startedAt = Date.now();
+      const startedAt = performance.now();
       const result = await runEffect(
         daemon.stopDaemon(daemon.resolveDaemonConfigForTest({ appDataDir, runtimeDir, port }))
       );
       assert.equal(result.state, "stopped");
-      assert.ok(Date.now() - startedAt < daemon.DAEMON_SHUTDOWN_TIMEOUT_MS + 2_000);
+      assert.ok(performance.now() - startedAt < daemon.DAEMON_SHUTDOWN_TIMEOUT_MS + 2_000);
       await publishPromise.catch(() => undefined);
       await waitForExit(child);
       metadataStore = Effect.runSync(openStorage(join(appDataDir, "metadata.sqlite")));
@@ -145,12 +145,12 @@ test("an uncooperative operation is terminated before descriptor recovery", () =
       });
       publishPromise.catch(() => undefined);
       await new Promise<void>((resolve) => setTimeout(resolve, 100));
-      const startedAt = Date.now();
+      const startedAt = performance.now();
       const result = await runEffect(
         daemon.stopDaemon(daemon.resolveDaemonConfigForTest({ appDataDir, runtimeDir, port }))
       );
       assert.equal(result.state, "stopped");
-      assert.ok(Date.now() - startedAt < daemon.DAEMON_SHUTDOWN_TIMEOUT_MS + 2_000);
+      assert.ok(performance.now() - startedAt < daemon.DAEMON_SHUTDOWN_TIMEOUT_MS + 2_000);
       await publishPromise.catch(() => undefined);
       const exit = await waitForExit(child);
       assert.ok(exit.signal === "SIGKILL" || exit.code !== 0);
@@ -178,16 +178,46 @@ test("shutdown force-closes an idle connection by its deadline", () =>
         connection.once("error", reject);
         connection.once("connect", () => resolve());
       });
-      const startedAt = Date.now();
+      const startedAt = performance.now();
       const result = await runEffect(
         daemon.stopDaemon(daemon.resolveDaemonConfigForTest({ appDataDir, runtimeDir, port }))
       );
       assert.equal(result.state, "stopped");
       const exit = await waitForExit(child, daemon.DAEMON_SHUTDOWN_TIMEOUT_MS + 5_000);
       assert.equal(exit.code, 0);
-      assert.ok(Date.now() - startedAt <= daemon.DAEMON_SHUTDOWN_TIMEOUT_MS + 3_000);
+      assert.ok(performance.now() - startedAt <= daemon.DAEMON_SHUTDOWN_TIMEOUT_MS + 3_000);
     } finally {
       socket?.destroy();
+      await stopChild(child);
+    }
+  }));
+
+test("status settles on stopped while shutdown is in flight", () =>
+  withTempDirectory("plansplease-daemon-status-shutdown-", async (fixture) => {
+    const appDataDir = join(fixture, "app-data");
+    const runtimeDir = join(appDataDir, "runtime");
+    const port = await freePort();
+    const child = startChild(appDataDir, runtimeDir, port);
+    const config = daemon.resolveDaemonConfigForTest({ appDataDir, runtimeDir, port });
+
+    try {
+      const descriptor = await waitFor(() => descriptorAt(runtimeDir));
+      await waitForReady(port, descriptor.secret);
+      const stopping = runEffect(daemon.stopDaemon(config));
+      // The daemon closes its listener before removing its descriptor, so polling
+      // status through shutdown used to fail with "endpoint unavailable" from the
+      // still-live PID. It must settle on stopped instead.
+      let state = await runEffect(daemon.inspectDaemon(config));
+      const deadline = performance.now() + daemon.DAEMON_SHUTDOWN_TIMEOUT_MS + 10_000;
+      while (state.state !== "stopped") {
+        assert.ok(performance.now() < deadline, "status did not settle on stopped");
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        state = await runEffect(daemon.inspectDaemon(config));
+      }
+      assert.equal((await stopping).state, "stopped");
+      const exit = await waitForExit(child, daemon.DAEMON_SHUTDOWN_TIMEOUT_MS + 5_000);
+      assert.equal(exit.code, 0);
+    } finally {
       await stopChild(child);
     }
   }));
