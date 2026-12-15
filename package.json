@@ -30,7 +30,7 @@
     "test:manager:browser:steps": "npm run build --workspace @abijith-suresh/plansplease && node scripts/manager-browser-smoke.mjs"
   },
   "devDependencies": {
-    "@astrojs/compiler": "2.13.1",
+    "@astrojs/compiler": "4.0.0",
     "@biomejs/biome": "2.6.10",
     "@changesets/cli": "2.31.1",
     "playwright": "1.66.0",
