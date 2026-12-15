@@ -1,16 +1,20 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { LocalApplication } from "@plansplease/local";
 import { Effect } from "effect";
 import { InvalidOptionValueError, parseOptions } from "../arguments.js";
 import {
+  assessUpdateCheck,
   channelTag,
+  COMMAND_TIMEOUTS,
   compareVersions,
   evaluateUpdateTarget,
   globalPackagePath,
   inferChannel,
   invocationFor,
   isGlobalInstall,
+  isPlaceholderVersion,
   isUpdateChannel,
   isValidVersion,
   parseVersionOutput,
@@ -31,6 +35,12 @@ import {
   type CliError,
   type StdoutWriter,
 } from "../output.js";
+import {
+  canonicalSkillsDir,
+  canonicalSkillsPresent,
+  readSkillPreference,
+  resolveAppDataDir,
+} from "./skill.js";
 
 export type UpdateCommandDeps = Readonly<{
   readonly version: string;
@@ -39,6 +49,9 @@ export type UpdateCommandDeps = Readonly<{
   readonly capture?: CommandCapture;
   readonly inherit?: CommandInherit;
   readonly platform?: NodeJS.Platform;
+  readonly appDataDir?: string;
+  readonly homeDir?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }>;
 
 type UpdateResult = Readonly<{
@@ -63,6 +76,14 @@ const lastToken = (output: string): string =>
     .split(/\s+/u)
     .filter((token) => token !== "")
     .at(-1) ?? "";
+
+/** The last non-empty line, trimmed at the ends only — paths may contain spaces. */
+const lastLine = (output: string): string =>
+  output
+    .split(/\r?\n/u)
+    .filter((line) => line.trim() !== "")
+    .at(-1)
+    ?.trim() ?? "";
 
 const shortOutput = (text: string): string => {
   const collapsed = text.trim().replace(/\s+/gu, " ");
@@ -109,7 +130,7 @@ const lookupTargetVersion = async (
 
 const lookupGlobalRoot = async (deps: UpdateCommandDeps): Promise<string> => {
   const { code, text } = await captureText(deps, "npm", ["root", "-g"]);
-  const root = lastToken(text);
+  const root = lastLine(text);
   if (code !== 0 || root === "") {
     throw new Error("npm root -g did not return a directory");
   }
@@ -140,7 +161,7 @@ const newBinaryCandidates = async (
 
   try {
     const { code, text } = await captureText(deps, "npm", ["prefix", "-g"]);
-    const prefix = lastToken(text);
+    const prefix = lastLine(text);
     if (code === 0 && prefix !== "") {
       addShim(
         platform === "win32" ? join(prefix, "plansplease.cmd") : join(prefix, "bin", "plansplease")
@@ -167,38 +188,48 @@ const newBinaryCandidates = async (
   return candidates;
 };
 
+const candidateExists = (candidate: BinaryInvocation): boolean => {
+  const entry = candidate.argsPrefix[0];
+  if (entry !== undefined) {
+    return existsSync(entry);
+  }
+  return existsSync(candidate.command);
+};
+
+const runCandidateVersion = async (
+  deps: UpdateCommandDeps,
+  candidate: BinaryInvocation
+): Promise<string | undefined> => {
+  const capture = deps.capture ?? captureCommand;
+  try {
+    const result = await capture({
+      command: candidate.command,
+      args: [...candidate.argsPrefix, "--version"],
+      shell: candidate.shell,
+      timeoutMs: COMMAND_TIMEOUTS.versionVerifyMs,
+    });
+    return result.code === 0 ? parseVersionOutput(`${result.stdout}\n${result.stderr}`) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Verifies the update by running the installed shim users actually invoke
+ * (resolved from the npm global bin directory, `.cmd` on Windows), falling
+ * back to the package's JS entry point only when no shim answers.
+ */
 const verifyNewBinary = async (
   deps: UpdateCommandDeps,
   globalRoot: string,
   target: string
 ): Promise<BinaryInvocation> => {
-  const capture = deps.capture ?? captureCommand;
   const seen: string[] = [];
   for (const candidate of await newBinaryCandidates(deps, globalRoot)) {
-    const entry = candidate.argsPrefix[0];
-    if (
-      candidate.command !== process.execPath &&
-      entry === undefined &&
-      !existsSync(candidate.command)
-    ) {
+    if (!candidateExists(candidate)) {
       continue;
     }
-    if (entry !== undefined && !existsSync(entry)) {
-      continue;
-    }
-    let version: string | undefined;
-    try {
-      const result = await capture({
-        command: candidate.command,
-        args: [...candidate.argsPrefix, "--version"],
-        shell: candidate.shell,
-      });
-      if (result.code === 0) {
-        version = parseVersionOutput(`${result.stdout}\n${result.stderr}`);
-      }
-    } catch {
-      version = undefined;
-    }
+    const version = await runCandidateVersion(deps, candidate);
     if (version === target) {
       return candidate;
     }
@@ -211,6 +242,19 @@ const verifyNewBinary = async (
       ? `npm installed ${PACKAGE_NAME}, but the new binary reports ${seen.join(", ")} instead of ${target}.`
       : `npm installed ${PACKAGE_NAME}, but the new plansplease binary could not be run to verify version ${target}.`
   );
+};
+
+/** Whether any candidate binary still answers `--version` with a version. */
+const binaryAnswers = async (deps: UpdateCommandDeps, globalRoot: string): Promise<boolean> => {
+  for (const candidate of await newBinaryCandidates(deps, globalRoot)) {
+    if (!candidateExists(candidate)) {
+      continue;
+    }
+    if ((await runCandidateVersion(deps, candidate)) !== undefined) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const executeUpdate = async (
@@ -232,6 +276,11 @@ const executeUpdate = async (
   const writeResult = async (result: UpdateResult, text: string): Promise<number> => {
     if (json) {
       await stdout(`${JSON.stringify(result)}\n`);
+      if (!result.ok) {
+        // The JSON object stays machine-readable on stdout; the human
+        // message (including any recovery command) goes to stderr.
+        stderr(text.endsWith("\n") ? text : `${text}\n`);
+      }
     } else if (result.ok) {
       await stdout(text);
     } else {
@@ -249,10 +298,62 @@ const executeUpdate = async (
   try {
     to = await lookupTargetVersion(deps, channel);
   } catch (cause) {
-    return fail("update-failed", `Could not check for a plansplease update: ${describe(cause)}`);
+    return fail(
+      "update-check-failed",
+      `Could not check for a plansplease update: ${describe(cause)}`
+    );
   }
 
-  const decision = evaluateUpdateTarget({ from, to, explicitChannel, check });
+  if (check) {
+    // A check is read-only and works for any install method: it reports the
+    // versions and notes when a real update would be refused.
+    const assessment = assessUpdateCheck({ from, to, explicitChannel });
+    let installMethod = "unsupported";
+    try {
+      const globalRoot = await lookupGlobalRoot(deps);
+      if (isGlobalInstall({ packageRoot: deps.packageRoot, globalRoot })) {
+        installMethod = "global-npm";
+      }
+    } catch {
+      installMethod = "unsupported";
+    }
+    const reasons: string[] = [];
+    if (assessment.refusalCode !== undefined && assessment.note !== undefined) {
+      reasons.push(assessment.note);
+    }
+    if (installMethod === "unsupported" && assessment.updateAvailable) {
+      reasons.push(
+        "An update would be refused because this is not a global npm installation (unsupported-install)."
+      );
+    }
+    const note = reasons.length > 0 ? reasons.join(" ") : undefined;
+    const report = {
+      from,
+      to,
+      channel,
+      updateAvailable: assessment.updateAvailable,
+      installMethod,
+      ...(note === undefined ? {} : { note }),
+    };
+    const mainText = isPlaceholderVersion(to)
+      ? `plansplease ${from} (${channel}). The ${channel} channel reports ${to}, which looks like a placeholder.`
+      : compareVersions(to, from) === 0
+        ? `plansplease ${from} is up to date (${channel}); npm reports ${to}.`
+        : compareVersions(to, from) < 0 && !explicitChannel
+          ? `The ${channel} channel reports ${to}, which is older than the installed ${from}.`
+          : compareVersions(to, from) < 0
+            ? `Downgrade available: plansplease ${from} → ${to} (${channel}).`
+            : `Update available: plansplease ${from} → ${to} (${channel}).`;
+    const text = `${mainText} Install method: ${installMethod}.${note === undefined ? "" : ` ${note}`}\n`;
+    if (json) {
+      await stdout(`${JSON.stringify(report)}\n`);
+    } else {
+      await stdout(text);
+    }
+    return 0;
+  }
+
+  const decision = evaluateUpdateTarget({ from, to, explicitChannel, check: false });
   if (decision.action === "refuse") {
     return fail(decision.code, decision.message);
   }
@@ -260,15 +361,6 @@ const executeUpdate = async (
     return writeResult(
       { ok: true, channel, from, to, updated: false, skillRefreshed: false },
       `plansplease ${from} is up to date (${channel}).\n`
-    );
-  }
-  if (check) {
-    const newer = compareVersions(to, from) > 0;
-    return writeResult(
-      { ok: true, channel, from, to, updated: false, skillRefreshed: false },
-      newer
-        ? `Update available: plansplease ${from} → ${to} (${channel}). Run plansplease update${explicitChannel ? ` --channel ${channel}` : ""}.\n`
-        : `The ${channel} channel reports plansplease ${to}, which is older than the installed ${from}. Run plansplease update --channel ${channel} to downgrade.\n`
     );
   }
 
@@ -289,36 +381,95 @@ const executeUpdate = async (
     );
   }
 
+  // Decide on a skill refresh from disk and the stored preference before
+  // anything is replaced: refresh when the choice is installed or when
+  // canonical skill copies are present.
+  let refreshSkill = false;
+  try {
+    const preference = await readSkillPreference(
+      deps.appDataDir ?? resolveAppDataDir(deps.env ?? process.env)
+    );
+    refreshSkill =
+      preference?.choice === "installed" ||
+      canonicalSkillsPresent(canonicalSkillsDir(deps.homeDir ?? homedir()));
+  } catch {
+    refreshSkill = false;
+  }
+
+  let wasRunning = false;
   try {
     const status = await Effect.runPromise(application.inspect());
-    if (status.state === "running") {
+    wasRunning = status.state === "running";
+    if (wasRunning) {
       await Effect.runPromise(application.stop());
       stderr("Stopped the running plansplease daemon before updating.\n");
     }
   } catch (cause) {
     return fail(
-      "update-failed",
-      `Could not stop the running plansplease daemon before updating: ${describe(cause)}`
+      "stop-failed",
+      `Could not stop the running plansplease daemon before updating: ${describe(cause)} Stop it with Ctrl+C there, then run update again.`
     );
   }
 
-  const inherit = deps.inherit ?? inheritCommand;
-  let installCode: number | null;
+  const recoverAfterFailure = async (code: string, lead: string): Promise<number> => {
+    const oldAnswers = await binaryAnswers(deps, globalRoot);
+    let relaunched = false;
+    if (oldAnswers && wasRunning) {
+      try {
+        await Effect.runPromise(application.start());
+        relaunched = true;
+      } catch {
+        relaunched = false;
+      }
+    }
+    const parts = [lead];
+    if (oldAnswers) {
+      parts.push(
+        wasRunning
+          ? relaunched
+            ? "The previous plansplease still answers --version and the daemon was restarted."
+            : "The previous plansplease still answers --version, but the daemon could not be restarted; run plansplease start."
+          : "The previous plansplease still answers --version."
+      );
+    } else {
+      parts.push("The previous plansplease no longer answers --version.");
+    }
+    parts.push(`Run \`${exactInstallCommand}\` to finish the update.`);
+    return fail(code, parts.join(" "));
+  };
+
+  const installInvocation = invocationFor(deps.platform ?? process.platform, "npm", [
+    "install",
+    "-g",
+    `${PACKAGE_NAME}@${to}`,
+  ]);
   try {
-    installCode = await inherit(
-      invocationFor(deps.platform ?? process.platform, "npm", [
-        "install",
-        "-g",
-        `${PACKAGE_NAME}@${to}`,
-      ])
-    );
+    if (json) {
+      // Captured so npm's own output cannot corrupt the one JSON object on
+      // stdout; truncated stderr is surfaced when the install fails.
+      const capture = deps.capture ?? captureCommand;
+      const result = await capture(installInvocation);
+      if (result.code !== 0) {
+        const detail = shortOutput(result.stderr);
+        return recoverAfterFailure(
+          "install-failed",
+          `${exactInstallCommand} failed${result.code === null ? "" : ` with code ${result.code}`}${detail === "" ? "" : `: ${detail}`}. plansplease was not updated.`
+        );
+      }
+    } else {
+      const inherit = deps.inherit ?? inheritCommand;
+      const installCode = await inherit(installInvocation);
+      if (installCode !== 0) {
+        return recoverAfterFailure(
+          "install-failed",
+          `${exactInstallCommand} failed${installCode === null ? "" : ` with code ${installCode}`}. plansplease was not updated.`
+        );
+      }
+    }
   } catch (cause) {
-    return fail("install-failed", `Could not run ${exactInstallCommand}: ${describe(cause)}`);
-  }
-  if (installCode !== 0) {
-    return fail(
+    return recoverAfterFailure(
       "install-failed",
-      `${exactInstallCommand} failed${installCode === null ? "" : ` with code ${installCode}`}. plansplease was not updated; run the command again to retry.`
+      `Could not run ${exactInstallCommand}: ${describe(cause)}`
     );
   }
 
@@ -326,33 +477,23 @@ const executeUpdate = async (
   try {
     verified = await verifyNewBinary(deps, globalRoot, to);
   } catch (cause) {
-    return fail(
+    return recoverAfterFailure(
       "verify-failed",
       `plansplease was installed, but verifying the new binary failed: ${describe(cause)}`
     );
   }
 
   let skillRefreshed = false;
-  let skillInstalled = false;
-  try {
-    const settings = await Effect.runPromise(application.readSettings());
-    skillInstalled = settings.skill?.choice === "installed";
-  } catch {
-    skillInstalled = false;
-  }
-  if (skillInstalled) {
+  if (refreshSkill) {
     try {
-      const args = [...verified.argsPrefix, "skill", "install"];
-      const code = json
-        ? (
-            await (deps.capture ?? captureCommand)({
-              command: verified.command,
-              args,
-              shell: verified.shell,
-            })
-          ).code
-        : await inherit({ command: verified.command, args, shell: verified.shell });
-      if (code === 0) {
+      const capture = deps.capture ?? captureCommand;
+      const result = await capture({
+        command: verified.command,
+        args: [...verified.argsPrefix, "skill", "install"],
+        shell: verified.shell,
+        timeoutMs: COMMAND_TIMEOUTS.skillsCliMs,
+      });
+      if (result.code === 0) {
         skillRefreshed = true;
       } else {
         stderr(

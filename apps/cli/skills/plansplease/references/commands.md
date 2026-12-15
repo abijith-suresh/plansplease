@@ -20,7 +20,7 @@ failure, 0 on success — except where a result below says otherwise.
 | `plansplease delete <id>` | `--json` | `{"id", "status", "message"?, ...}`; `deleted`/`not_found` exit 0, `retained`/`stale`/`partial` exit 1 |
 | `plansplease ui` | `--json`, `--open` | `{"url", "origin", "expiresAt"}`; the URL is a private one-use launch link |
 | `plansplease skill [install\|remove\|status]` | `--json` | install/remove: `{"installed", "preference", "version"}`; status: see below |
-| `plansplease update` | `--json`, `--check`, `--channel <dev\|stable>` | `{"ok", "channel", "from", "to", "updated", "skillRefreshed", "code"?}` |
+| `plansplease update` | `--json`, `--check`, `--channel <dev\|stable>` | update: `{"ok", "channel", "from", "to", "updated", "skillRefreshed", "code"?}`; `--check`: `{"from", "to", "channel", "updateAvailable", "installMethod", "note"?}` |
 | `plansplease build-info` | `--json` | `{"version"}` |
 | `plansplease --version` / `-v` | | `plansplease <version>` |
 | `plansplease help [command]` | | help text |
@@ -56,19 +56,32 @@ failure, 0 on success — except where a result below says otherwise.
   8 hours in page memory only. Stopping the daemon stops the manager and all
   previews.
 - **skill**: `install` writes the bundled `plansplease` and `create-html`
-  skills user-wide with the pinned Vercel Skills CLI (never a GitHub `main`
-  URL, so the skill always matches the CLI version); `remove` deletes them
-  again; no subcommand means `status`. `status --json` returns
-  `{"installed", "installedVersion", "cliVersion", "upToDate", "preference"}`
-  where `preference` is the stored
-  `{"choice": "installed"|"declined", "version", "at"}` or `null`.
+  skills with the pinned Vercel Skills CLI (never a GitHub `main` URL, so
+  the skill always matches the CLI version) for the agents you pick: in a
+  terminal the Skills CLI picker runs and the choice is remembered;
+  without a terminal the recorded agents are reused with `-y`, or the
+  Skills CLI defaults apply when none are recorded. `remove` deletes them
+  again and records a declined choice; no subcommand means `status`.
+  `status --json` returns `{"installed", "installedVersion", "cliVersion",
+  "upToDate", "agents", "canonicalSkillMatchesBundled", "preference"}`.
+  `installed` means both copies in `~/.agents/skills` are present and
+  byte-match the bundled skills; `preference` is the stored
+  `{"choice": "installed"|"declined", "version", "at", "agents"?}` from
+  `preferences.json`, or `null`. Ask the user before `skill remove`. Set
+  `PLANSPLEASE_NO_SKILL_PROMPT=1` (also `true`/`yes`) to turn off the
+  first-run offer.
 - **update**: only works for a global npm installation — it detects local
   checkouts, `npx` runs and other package managers, prints the exact
   `npm install -g @abijith-suresh/plansplease@<version>` command, and exits
   1 with code `unsupported-install`. The default channel comes from the
   installed version (`-dev.` prereleases use the `dev` dist-tag, everything
-  else `latest`). `--check` changes nothing. A real update stops the
-  daemon, installs the exact target version, verifies the new binary, and
-  refreshes the agent skill when it was installed. Refusals use JSON code
-  `no-stable-release` (placeholder or older target without an explicit
-  `--channel`).
+  else `latest`). Ask the user before running it. `--check` is read-only
+  (any install method, exit 0 unless the version lookup fails) and reports
+  `{"from", "to", "channel", "updateAvailable", "installMethod", "note"?}`.
+  A real update stops the daemon, installs the exact target version,
+  verifies the installed shim, and refreshes the agent skill
+  non-interactively when it was installed. Refusal codes:
+  `no-stable-release` (placeholder), `downgrade` (older target without an
+  explicit `--channel`), `unsupported-install`, `update-check-failed`
+  (the `npm view` lookup), and `stop-failed` (the daemon could not be
+  stopped). `--json` update output is a single object on stdout.

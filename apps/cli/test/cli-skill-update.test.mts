@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -11,30 +12,46 @@ import {
 } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter } from "node:path";
-import { join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { Effect } from "effect";
 import type { LocalApplication } from "@plansplease/local";
-import type { SkillPreference } from "@plansplease/core";
 import {
+  assessUpdateCheck,
   buildSkillInstallArgs,
   buildSkillRemoveArgs,
   channelTag,
   compareVersions,
   evaluateUpdateTarget,
+  findOnPath,
   inferChannel,
   invocationFor,
+  invocationTimeoutMs,
   isGlobalInstall,
+  isInsideCodingAgent,
   isPlaceholderVersion,
+  isShellSafeArg,
   NO_SKILL_PROMPT_ENV,
+  nodeCliScriptCandidates,
   PACKAGE_NAME,
   parseSkillPromptAnswer,
   parseVersionOutput,
+  resolveNodeCliScript,
   shouldPromptForSkill,
+  skillLockPath,
+  SKILL_PROMPT_QUESTION,
   SKILLS_CLI_VERSION,
 } from "../dist/cli-self.js";
-import { runSkillPrompt } from "../dist/commands/skill.js";
+import {
+  bundledSkillsMatchCanonical,
+  directoriesMatch,
+  readLastSelectedAgents,
+  readSkillPreference,
+  runSkillPrompt,
+  skillStatus,
+  type SkillCommandDeps,
+} from "../dist/commands/skill.js";
+import { runUpdateCommand } from "../dist/commands/update.js";
 import {
   cliEntryPath as cli,
   cliPackageRoot as packageRoot,
@@ -92,7 +109,7 @@ test("version comparison follows semver prerelease rules", () => {
   assert.equal(parseVersionOutput("not a version"), undefined);
 });
 
-test("placeholder and downgrade targets are refused unless explicitly requested", () => {
+test("placeholder and downgrade targets are refused with distinct codes, and check only reports", () => {
   assert.equal(isPlaceholderVersion("0.0.0-dev.20261215.1"), true);
   assert.equal(isPlaceholderVersion("0.0.0"), true);
   assert.equal(isPlaceholderVersion("0.0.1-dev.1"), false);
@@ -121,19 +138,10 @@ test("placeholder and downgrade targets are refused unless explicitly requested"
     check: false,
   });
   assert.equal(downgrade.action, "refuse");
-  if (downgrade.action === "refuse") assert.equal(downgrade.code, "no-stable-release");
+  if (downgrade.action === "refuse") assert.equal(downgrade.code, "downgrade");
   // An explicit channel is the user's downgrade request.
   assert.deepEqual(
     evaluateUpdateTarget({ from: cliVersion, to: older, explicitChannel: true, check: false }),
-    { action: "update" }
-  );
-  // A check only reports, so an older target is not refused there.
-  assert.deepEqual(
-    evaluateUpdateTarget({ from: cliVersion, to: older, explicitChannel: false, check: true }),
-    { action: "update" }
-  );
-  assert.deepEqual(
-    evaluateUpdateTarget({ from: cliVersion, to: newer, explicitChannel: false, check: false }),
     { action: "update" }
   );
   assert.deepEqual(
@@ -145,45 +153,159 @@ test("placeholder and downgrade targets are refused unless explicitly requested"
     }),
     { action: "up-to-date" }
   );
+
+  assert.deepEqual(assessUpdateCheck({ from: cliVersion, to: "0.0.0", explicitChannel: false }), {
+    updateAvailable: false,
+    refusalCode: "no-stable-release",
+    note: "An update would be refused because 0.0.0 looks like a placeholder release (no-stable-release).",
+  });
+  const olderCheck = assessUpdateCheck({ from: cliVersion, to: older, explicitChannel: false });
+  assert.equal(olderCheck.updateAvailable, false);
+  assert.equal(olderCheck.refusalCode, "downgrade");
+  assert.match(olderCheck.note ?? "", /older than the installed/u);
+  assert.deepEqual(assessUpdateCheck({ from: cliVersion, to: older, explicitChannel: true }), {
+    updateAvailable: true,
+  });
+  assert.deepEqual(assessUpdateCheck({ from: cliVersion, to: newer, explicitChannel: false }), {
+    updateAvailable: true,
+  });
+  assert.deepEqual(
+    assessUpdateCheck({ from: cliVersion, to: cliVersion, explicitChannel: false }),
+    {
+      updateAvailable: false,
+    }
+  );
 });
 
-test("the Windows npm and npx invocations use the .cmd shims through a shell", () => {
-  assert.deepEqual(invocationFor("win32", "npm", ["view", "x", "version"]), {
-    command: "npm.cmd",
-    args: ["view", "x", "version"],
-    shell: true,
+test("npm and npx invocations prefer the node-bundled CLI script and never need a shell", () => {
+  // The PATH shim next to node itself: spawn node with its npm-cli.js.
+  assert.deepEqual(
+    invocationFor("win32", "npm", ["view", "x", "version"], {
+      execPath: "C:\\node\\node.exe",
+      pathFound: "C:\\node\\npm.cmd",
+      nodeScript: "C:\\node\\node_modules\\npm\\bin\\npm-cli.js",
+    }),
+    {
+      command: "C:\\node\\node.exe",
+      args: ["C:\\node\\node_modules\\npm\\bin\\npm-cli.js", "view", "x", "version"],
+      shell: false,
+      timeoutMs: 120_000,
+    }
+  );
+  // A custom npm earlier on PATH (a stub) is honored directly, no shell.
+  assert.deepEqual(
+    invocationFor("linux", "npm", ["view", "x", "version"], {
+      execPath: "/opt/node/bin/node",
+      pathFound: "/tmp/stub/npm",
+      nodeScript: "/opt/node/lib/node_modules/npm/bin/npm-cli.js",
+    }),
+    { command: "/tmp/stub/npm", args: ["view", "x", "version"], shell: false, timeoutMs: 120_000 }
+  );
+  // Windows custom .cmd stub in a spaced path: shell fallback, quoted.
+  const spaced = invocationFor(
+    "win32",
+    "npx",
+    ["--yes", "skills@1.11.0", "add", "C:\\Users\\John Doe\\skills", "-g"],
+    {
+      execPath: "C:\\node\\node.exe",
+      pathFound: "C:\\stub dir\\npx.cmd",
+      nodeScript: null,
+    }
+  );
+  assert.equal(spaced.shell, true);
+  assert.equal(spaced.command, '"C:\\stub dir\\npx.cmd"');
+  assert.equal(spaced.timeoutMs, 300_000);
+  // Unsafe args never go through a shell when a node script is available.
+  const unsafe = invocationFor("win32", "npm", ["install", "-g", "x & calc"], {
+    execPath: "C:\\node\\node.exe",
+    pathFound: "C:\\stub\\npm.cmd",
+    nodeScript: "C:\\node\\node_modules\\npm\\bin\\npm-cli.js",
   });
-  assert.deepEqual(invocationFor("win32", "npx", ["--yes", "skills@1"]), {
-    command: "npx.cmd",
-    args: ["--yes", "skills@1"],
-    shell: true,
-  });
-  assert.deepEqual(invocationFor("linux", "npm", ["view"]), {
-    command: "npm",
-    args: ["view"],
-    shell: false,
-  });
-  assert.deepEqual(invocationFor("darwin", "npx", ["--yes"]), {
-    command: "npx",
-    args: ["--yes"],
-    shell: false,
+  assert.equal(unsafe.command, "C:\\node\\node.exe");
+  assert.equal(unsafe.shell, false);
+  assert.equal(unsafe.timeoutMs, 600_000);
+  // …and are refused outright when no node script exists.
+  assert.throws(
+    () =>
+      invocationFor("win32", "npm", ["install", "-g", "x & calc"], {
+        execPath: "C:\\node\\node.exe",
+        pathFound: "C:\\stub\\npm.cmd",
+        nodeScript: null,
+      }),
+    /Refusing to run npm through a Windows shell/u
+  );
+  // Bare fallback on Windows with safe args.
+  assert.deepEqual(
+    invocationFor("win32", "npm", ["root", "-g"], {
+      execPath: "C:\\node\\node.exe",
+      pathFound: null,
+      nodeScript: null,
+    }),
+    { command: "npm.cmd", args: ["root", "-g"], shell: true, timeoutMs: 120_000 }
+  );
+  assert.equal(isShellSafeArg("C:\\Users\\John Doe\\skills"), true);
+  assert.equal(isShellSafeArg("x&calc"), false);
+  assert.equal(isShellSafeArg("@abijith-suresh/plansplease@1.2.3"), true);
+  assert.equal(invocationTimeoutMs("npm", ["view"]), 120_000);
+  assert.equal(invocationTimeoutMs("npm", ["install", "-g", "x"]), 600_000);
+  assert.equal(invocationTimeoutMs("npx", ["--yes"]), 300_000);
+});
+
+test("node CLI script candidates and PATH lookup follow the platform layout", async () => {
+  const execPath = join("prefix", "bin", process.platform === "win32" ? "node.exe" : "node");
+  const candidates = nodeCliScriptCandidates("npm", process.platform, execPath);
+  assert.ok(candidates.length >= 1);
+  assert.equal(
+    resolveNodeCliScript("npm", process.platform, execPath, (p) => p === candidates[0]),
+    candidates[0]
+  );
+  assert.equal(
+    resolveNodeCliScript("npm", process.platform, execPath, () => false),
+    undefined
+  );
+
+  await withTempDirectory("plansplease-path-lookup-", async (root) => {
+    const stubDir = join(root, "stub bin");
+    mkdirSync(stubDir, { recursive: true });
+    const fileName = process.platform === "win32" ? "npm.cmd" : "npm";
+    const file = join(stubDir, fileName);
+    writeFileSync(file, "stub\n");
+    if (process.platform !== "win32") chmodSync(file, 0o755);
+    const found = findOnPath(
+      "npm",
+      process.platform,
+      `${stubDir}${process.platform === "win32" ? ";" : ":"}/usr/bin`
+    );
+    assert.equal(found, file);
+    assert.equal(findOnPath("npm", process.platform, join(root, "empty")), undefined);
   });
 });
 
-test("skill install and remove use the pinned Skills CLI non-interactively", () => {
+test("skill install delegates agent selection to the Skills CLI picker", () => {
   assert.equal(SKILLS_CLI_VERSION, "1.11.0");
-  assert.deepEqual(buildSkillInstallArgs("/opt/plansplease/skills"), [
+  const base = [
     "--yes",
     "skills@1.11.0",
     "add",
     "/opt/plansplease/skills",
     "-g",
-    "--agent",
-    "*",
     "--skill",
     "*",
-    "-y",
     "--copy",
+    "--no-telemetry",
+  ];
+  // Interactive: no --agent, no -y, so the picker runs.
+  assert.deepEqual(buildSkillInstallArgs("/opt/plansplease/skills", { interactive: true }), base);
+  // Non-interactive with stored agents: each id passed explicitly.
+  assert.deepEqual(
+    buildSkillInstallArgs("/opt/plansplease/skills", { agents: ["codex", "claude-code"] }),
+    [...base, "--agent", "codex", "claude-code", "-y"]
+  );
+  // Non-interactive without stored agents: -y only, Skills CLI defaults apply.
+  assert.deepEqual(buildSkillInstallArgs("/opt/plansplease/skills"), [...base, "-y"]);
+  assert.deepEqual(buildSkillInstallArgs("/opt/plansplease/skills", { agents: [] }), [
+    ...base,
+    "-y",
   ]);
   assert.deepEqual(buildSkillRemoveArgs(), [
     "--yes",
@@ -193,7 +315,41 @@ test("skill install and remove use the pinned Skills CLI non-interactively", () 
     "create-html",
     "-g",
     "-y",
+    "--no-telemetry",
   ]);
+});
+
+test("the Skills CLI lock path mirrors $XDG_STATE_HOME or ~/.agents", () => {
+  assert.equal(
+    skillLockPath({ XDG_STATE_HOME: "/state" }, "/home/user"),
+    join("/state", "skills", ".skill-lock.json")
+  );
+  assert.equal(skillLockPath({}, "/home/user"), join("/home/user", ".agents", ".skill-lock.json"));
+  assert.equal(
+    skillLockPath({ XDG_STATE_HOME: "" }, "/home/user"),
+    join("/home/user", ".agents", ".skill-lock.json")
+  );
+});
+
+test("directory comparison sorts file lists and compares bytes", async () => {
+  await withTempDirectory("plansplease-dir-match-", async (root) => {
+    const left = join(root, "left");
+    const right = join(root, "right");
+    mkdirSync(join(left, "sub"), { recursive: true });
+    mkdirSync(join(right, "sub"), { recursive: true });
+    writeFileSync(join(left, "b.txt"), "b");
+    writeFileSync(join(left, "sub", "a.txt"), "a");
+    writeFileSync(join(right, "sub", "a.txt"), "a");
+    writeFileSync(join(right, "b.txt"), "b");
+    assert.equal(directoriesMatch(left, right), true);
+    writeFileSync(join(right, "b.txt"), "changed");
+    assert.equal(directoriesMatch(left, right), false);
+    writeFileSync(join(right, "b.txt"), "b");
+    writeFileSync(join(right, "extra.txt"), "x");
+    assert.equal(directoriesMatch(left, right), false);
+    assert.equal(directoriesMatch(left, join(root, "missing")), false);
+    assert.equal(bundledSkillsMatchCanonical(join(root, "missing"), right), false);
+  });
 });
 
 test("global-install detection compares the real package path under npm root -g", async () => {
@@ -219,18 +375,40 @@ const promptGate = (overrides: Partial<Parameters<typeof shouldPromptForSkill>[0
   env: {},
   stdinIsTTY: true,
   stdoutIsTTY: true,
+  stderrIsTTY: true,
   hasStoredPreference: false,
   exitCode: 0,
   ...overrides,
 });
 
-test("the first-run prompt is gated on TTY, CI, flags, env var and stored preference", () => {
+test("the first-run prompt is gated on TTYs, CI, agent env, flags, env var and stored preference", () => {
   assert.equal(shouldPromptForSkill(promptGate()), true);
   assert.equal(shouldPromptForSkill(promptGate({ stdinIsTTY: false })), false);
   assert.equal(shouldPromptForSkill(promptGate({ stdoutIsTTY: false })), false);
+  assert.equal(shouldPromptForSkill(promptGate({ stderrIsTTY: false })), false);
   assert.equal(shouldPromptForSkill(promptGate({ env: { CI: "true" } })), false);
-  assert.equal(shouldPromptForSkill(promptGate({ env: { [NO_SKILL_PROMPT_ENV]: "1" } })), false);
+  for (const value of ["1", "true", "yes", "TRUE", " Yes "]) {
+    assert.equal(
+      shouldPromptForSkill(promptGate({ env: { [NO_SKILL_PROMPT_ENV]: value } })),
+      false,
+      value
+    );
+  }
   assert.equal(shouldPromptForSkill(promptGate({ env: { [NO_SKILL_PROMPT_ENV]: "0" } })), true);
+  for (const env of [
+    { CLAUDECODE: "1" },
+    { CLAUDE_CODE_ENTRYPOINT: "cli" },
+    { CODEX_SANDBOX: "seatbelt" },
+    { OPENCODE: "1" },
+    { OPENCODE_CONFIG: "x" },
+    { GEMINI_CLI: "1" },
+    { CURSOR_AGENT: "1" },
+    { AIDER_MODEL: "gpt" },
+  ]) {
+    assert.equal(shouldPromptForSkill(promptGate({ env })), false, JSON.stringify(env));
+    assert.equal(isInsideCodingAgent(env), true, JSON.stringify(env));
+  }
+  assert.equal(isInsideCodingAgent({ CODEX: "not-a-prefix-match" }), false);
   assert.equal(shouldPromptForSkill(promptGate({ hasStoredPreference: true })), false);
   assert.equal(shouldPromptForSkill(promptGate({ exitCode: 1 })), false);
   assert.equal(shouldPromptForSkill(promptGate({ args: [] })), false);
@@ -242,8 +420,8 @@ test("the first-run prompt is gated on TTY, CI, flags, env var and stored prefer
   assert.equal(shouldPromptForSkill(promptGate({ args: ["help", "publish"] })), false);
   assert.equal(shouldPromptForSkill(promptGate({ args: ["skill", "status"] })), false);
   assert.equal(shouldPromptForSkill(promptGate({ args: ["update"] })), false);
-  assert.equal(shouldPromptForSkill(promptGate({ args: ["update", "--check"] })), false);
   assert.equal(shouldPromptForSkill(promptGate({ args: ["build-info"] })), false);
+  assert.equal(shouldPromptForSkill(promptGate({ args: ["stop"] })), false);
 });
 
 test("prompt answers default to yes and only y or yes accept", () => {
@@ -253,87 +431,158 @@ test("prompt answers default to yes and only y or yes accept", () => {
   for (const answer of ["n", "N", "no", "never", "maybe"]) {
     assert.equal(parseSkillPromptAnswer(answer), false, JSON.stringify(answer));
   }
+  assert.equal(
+    SKILL_PROMPT_QUESTION,
+    "Install the plansplease agent skill so your coding agents know how to use plansplease? You'll choose which agents next. [Y/n] "
+  );
 });
 
-const fakeApplication = (initial?: SkillPreference) => {
-  let stored = initial;
-  const application = {
-    readSettings: () =>
-      Effect.succeed({
-        capBytes: null,
-        expiryDays: null,
-        path: "/unused/settings.json",
-        ...(stored === undefined ? {} : { skill: stored }),
-      }),
-    updateSettings: (change: { readonly skill?: SkillPreference }) => {
-      stored = change.skill ?? stored;
-      return Effect.succeed({
-        capBytes: null,
-        expiryDays: null,
-        path: "/unused/settings.json",
-        ...(stored === undefined ? {} : { skill: stored }),
-      });
-    },
-  } as unknown as LocalApplication;
-  return {
-    application,
-    stored: () => stored,
+test("skill status is decided from disk, not the preference alone", () => {
+  const recorded = {
+    choice: "installed" as const,
+    version: cliVersion,
+    at: "2026-12-15T00:00:00.000Z",
+    agents: ["codex"],
   };
-};
-
-test("the prompt stores declined, installs on yes, and stores nothing after a failed install", async () => {
-  const declined = fakeApplication();
-  await runSkillPrompt({
-    application: declined.application,
-    deps: { version: cliVersion, skillsDir: "/unused/skills", platform: "linux" },
-    ask: async () => "n\n",
+  assert.deepEqual(skillStatus(recorded, cliVersion, true), {
+    installed: true,
+    installedVersion: cliVersion,
+    cliVersion,
+    upToDate: true,
+    agents: ["codex"],
+    canonicalSkillMatchesBundled: true,
+    preference: recorded,
   });
-  assert.equal(declined.stored()?.choice, "declined");
-  assert.equal(declined.stored()?.version, cliVersion);
+  // Recorded but not on disk: not installed.
+  const missing = skillStatus(recorded, cliVersion, false);
+  assert.equal(missing.installed, false);
+  assert.equal(missing.canonicalSkillMatchesBundled, false);
+  assert.equal(missing.preference?.choice, "installed");
+  // On disk (byte-matching) without a recorded choice: installed.
+  const manual = skillStatus(null, cliVersion, true);
+  assert.equal(manual.installed, true);
+  assert.equal(manual.installedVersion, cliVersion);
+  assert.equal(manual.upToDate, true);
+  assert.deepEqual(manual.agents, []);
+});
 
-  const accepted = fakeApplication();
-  const seen: string[] = [];
-  await runSkillPrompt({
-    application: accepted.application,
-    deps: {
-      version: cliVersion,
-      skillsDir: "/unused/skills",
-      platform: "linux",
-      inherit: async (invocation) => {
-        seen.push(invocation.command);
+test("the prompt stores declined, installs interactively on explicit yes, and stores nothing on EOF, timeout or failure", async () => {
+  await withTempDirectory("plansplease-prompt-", async (root) => {
+    const makeDeps = (
+      inherit: NonNullable<SkillCommandDeps["inherit"]>
+    ): {
+      readonly deps: SkillCommandDeps;
+      readonly appDataDir: string;
+      readonly homeDir: string;
+    } => {
+      const appDataDir = join(root, `data-${Math.random().toString(36).slice(2)}`);
+      const homeDir = join(root, `home-${Math.random().toString(36).slice(2)}`);
+      mkdirSync(homeDir, { recursive: true });
+      return {
+        appDataDir,
+        homeDir,
+        deps: {
+          version: cliVersion,
+          skillsDir: join(packageRoot, "skills"),
+          appDataDir,
+          homeDir,
+          platform: "linux",
+          stdinIsTTY: true,
+          stdoutIsTTY: true,
+          env: {},
+          inherit,
+        },
+      };
+    };
+
+    // Explicit "no" stores declined.
+    {
+      const { deps, appDataDir } = makeDeps(async () => 0);
+      await runSkillPrompt({ deps, ask: async () => "n\n" });
+      const stored = await readSkillPreference(appDataDir);
+      assert.equal(stored?.choice, "declined");
+      assert.equal(stored?.version, cliVersion);
+    }
+
+    // Explicit Enter (empty answer) installs interactively: no --agent, no
+    // -y, and the picked agents are read back from the Skills lock file.
+    {
+      let seenArgs: readonly string[] = [];
+      const homeDirHolder: { value: string } = { value: "" };
+      const { deps, appDataDir, homeDir } = makeDeps(async (invocation) => {
+        seenArgs = invocation.args;
+        const lockPath = skillLockPath({}, homeDirHolder.value);
+        mkdirSync(dirname(lockPath), { recursive: true });
+        writeFileSync(
+          lockPath,
+          JSON.stringify({ version: 3, skills: {}, lastSelectedAgents: ["codex"] })
+        );
         return 0;
-      },
-    },
-    ask: async () => "",
-  });
-  assert.deepEqual(seen, ["npx"]);
-  assert.equal(accepted.stored()?.choice, "installed");
-  assert.equal(accepted.stored()?.version, cliVersion);
-  assert.match(accepted.stored()?.at ?? "", /^\d{4}-\d{2}-\d{2}T/u);
+      });
+      homeDirHolder.value = homeDir;
+      await runSkillPrompt({ deps, ask: async () => "" });
+      assert.ok(!seenArgs.includes("--agent"), seenArgs.join(" "));
+      assert.ok(!seenArgs.includes("-y"), seenArgs.join(" "));
+      const stored = await readSkillPreference(appDataDir);
+      assert.equal(stored?.choice, "installed");
+      assert.deepEqual(stored?.agents, ["codex"]);
+    }
 
-  const failed = fakeApplication();
-  const hints: string[] = [];
-  await runSkillPrompt({
-    application: failed.application,
-    deps: {
-      version: cliVersion,
-      skillsDir: "/unused/skills",
-      platform: "linux",
-      inherit: async () => {
+    // EOF (ask rejects, as readline does on close) stores nothing.
+    {
+      const { deps, appDataDir } = makeDeps(async () => 0);
+      await runSkillPrompt({
+        deps,
+        ask: async () => {
+          throw new Error("readline closed");
+        },
+      });
+      assert.equal(await readSkillPreference(appDataDir), null);
+    }
+
+    // Timeout stores nothing.
+    {
+      const { deps, appDataDir } = makeDeps(async () => 0);
+      await runSkillPrompt({
+        deps,
+        ask: () => new Promise<string>(() => undefined),
+        timeoutMs: 25,
+      });
+      assert.equal(await readSkillPreference(appDataDir), null);
+    }
+
+    // Failed install stores nothing and hints once.
+    {
+      const { deps, appDataDir } = makeDeps(async () => {
         throw new Error("offline");
-      },
-    },
-    ask: async () => "y",
-    notify: (message) => hints.push(message),
+      });
+      const hints: string[] = [];
+      await runSkillPrompt({
+        deps,
+        ask: async () => "y",
+        notify: (message) => hints.push(message),
+      });
+      assert.equal(await readSkillPreference(appDataDir), null);
+      assert.deepEqual(hints, [
+        "Could not install the plansplease agent skill. Run `plansplease skill install` later.\n",
+      ]);
+    }
   });
-  assert.equal(failed.stored(), undefined);
-  assert.deepEqual(hints, [
-    "Could not install the plansplease agent skill. Run `plansplease skill install` later.\n",
-  ]);
+});
+
+test("LastSelectedAgents are read tolerantly from the lock file", async () => {
+  await withTempDirectory("plansplease-lock-", async (root) => {
+    const lockPath = join(root, ".skill-lock.json");
+    assert.deepEqual(await readLastSelectedAgents(lockPath), []);
+    writeFileSync(lockPath, "not json");
+    assert.deepEqual(await readLastSelectedAgents(lockPath), []);
+    writeFileSync(lockPath, JSON.stringify({ lastSelectedAgents: ["codex", 42, ""] }));
+    assert.deepEqual(await readLastSelectedAgents(lockPath), ["codex"]);
+  });
 });
 
 const STUB_SOURCE = [
-  "import { appendFileSync, chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';",
+  "import { appendFileSync, chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';",
   "import { dirname, join } from 'node:path';",
   "const tool = process.argv[2];",
   "const args = process.argv.slice(3);",
@@ -343,11 +592,13 @@ const STUB_SOURCE = [
   "  const code = Number(process.env.FAKE_NPX_EXIT ?? '0');",
   "  if (code !== 0) exitWith(code, '', 'fake npx failure\\n');",
   "  const home = process.env.HOME ?? process.env.USERPROFILE ?? '';",
-  "  if (args.includes('add')) {",
+  "  const addIndex = args.indexOf('add');",
+  "  if (addIndex >= 0) {",
+  "    const bundled = args[addIndex + 1];",
   "    for (const name of ['plansplease', 'create-html']) {",
   "      const dir = join(home, '.agents', 'skills', name);",
-  "      mkdirSync(dir, { recursive: true });",
-  "      writeFileSync(join(dir, 'SKILL.md'), '# fake installed skill\\n');",
+  "      mkdirSync(dirname(dir), { recursive: true });",
+  "      cpSync(join(bundled, name), dir, { recursive: true });",
   "    }",
   "  }",
   "  if (args.includes('remove')) {",
@@ -360,6 +611,7 @@ const STUB_SOURCE = [
   "  if (args[0] === 'root') exitWith(0, process.env.FAKE_GLOBAL_ROOT + '\\n');",
   "  if (args[0] === 'prefix') exitWith(0, process.env.FAKE_GLOBAL_PREFIX + '\\n');",
   "  if (args[0] === 'install') {",
+  "    process.stdout.write('added 1 package in 1s\\n');",
   "    const code = Number(process.env.FAKE_INSTALL_EXIT ?? '0');",
   "    if (code !== 0) exitWith(code, '', 'fake npm install failure\\n');",
   "    const prefix = process.env.FAKE_GLOBAL_PREFIX;",
@@ -372,7 +624,6 @@ const STUB_SOURCE = [
   "      const shim = join(binDir, 'plansplease');",
   "      writeFileSync(shim, '#!/bin/sh\\nexec node \"' + join(stubDir, 'installed.mjs') + '\" \"$@\"\\n');",
   "      chmodSync(shim, 0o755);",
-  "      mkdirSync(dirname(shim), { recursive: true });",
   "    }",
   "    exitWith(0);",
   "  }",
@@ -385,7 +636,10 @@ const INSTALLED_SOURCE = [
   "import { appendFileSync } from 'node:fs';",
   "const args = process.argv.slice(2);",
   "if (process.env.FAKE_TOOL_LOG) appendFileSync(process.env.FAKE_TOOL_LOG, JSON.stringify({ tool: 'installed-binary', args }) + '\\n');",
-  "if (args[0] === '--version') process.stdout.write('plansplease ' + process.env.FAKE_TARGET_VERSION + '\\n');",
+  "if (args[0] === '--version') {",
+  "  process.stdout.write('plansplease ' + (process.env.FAKE_INSTALLED_VERSION ?? process.env.FAKE_TARGET_VERSION) + '\\n');",
+  "  process.exit(0);",
+  "}",
   "process.exit(Number(process.env.FAKE_SKILL_REFRESH_EXIT ?? '0'));",
   "",
 ].join("\n");
@@ -397,6 +651,7 @@ type FakeTools = Readonly<{
   readonly logPath: string;
   readonly environment: NodeJS.ProcessEnv;
   readonly run: (...args: string[]) => SpawnSyncReturns<string>;
+  readonly runWithEnv: (extra: NodeJS.ProcessEnv, ...args: string[]) => SpawnSyncReturns<string>;
   readonly readLog: () => readonly { readonly tool: string; readonly args: readonly string[] }[];
   readonly resetLog: () => void;
   readonly cleanup: () => Promise<void>;
@@ -404,10 +659,12 @@ type FakeTools = Readonly<{
 
 const withFakeTools = async (
   targetVersion: string,
-  options: Readonly<{ readonly globalInstall?: boolean }> = {},
+  options: Readonly<{ readonly globalInstall?: boolean; readonly spaced?: boolean }> = {},
   callback: (tools: FakeTools) => Promise<void>
 ): Promise<void> => {
-  const root = await mkdtemp(join(tmpdir(), "plansplease-fake-tools-"));
+  const root = await mkdtemp(
+    join(tmpdir(), options.spaced === true ? "plansplease fake tools-" : "plansplease-fake-tools-")
+  );
   const home = join(root, "home");
   const stubDir = join(root, "bin");
   const prefix = join(root, "global-prefix");
@@ -459,6 +716,11 @@ const withFakeTools = async (
       environment,
       run: (...args: string[]) =>
         spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: environment }),
+      runWithEnv: (extra, ...args: string[]) =>
+        spawnSync(process.execPath, [cli, ...args], {
+          encoding: "utf8",
+          env: { ...environment, ...extra },
+        }),
       readLog: () =>
         readFileSync(logPath, "utf8")
           .split("\n")
@@ -482,10 +744,24 @@ const withFakeTools = async (
   }
 };
 
-test("skill install, status and remove round-trip through the stored preference", async () => {
+const seedPreference = (tools: FakeTools, preference: Readonly<Record<string, unknown>>): void => {
+  mkdirSync(tools.appDataDir, { recursive: true });
+  writeFileSync(
+    join(tools.appDataDir, "preferences.json"),
+    `${JSON.stringify({ skill: preference }, null, 2)}\n`
+  );
+};
+
+test("skill install, status and remove round-trip through preferences.json without touching settings.json", async () => {
   await withFakeTools(newerVersion(), {}, async (tools) => {
     const capped = tools.run("config", "set", "storage-cap", "1GiB");
     assert.equal(capped.status, 0, capped.stderr);
+    seedPreference(tools, {
+      choice: "declined",
+      version: cliVersion,
+      at: "2026-01-01T00:00:00.000Z",
+      agents: ["codex"],
+    });
 
     const before = tools.run("skill", "status", "--json");
     assert.equal(before.status, 0, before.stderr);
@@ -494,7 +770,14 @@ test("skill install, status and remove round-trip through the stored preference"
       installedVersion: null,
       cliVersion,
       upToDate: false,
-      preference: null,
+      agents: ["codex"],
+      canonicalSkillMatchesBundled: false,
+      preference: {
+        choice: "declined",
+        version: cliVersion,
+        at: "2026-01-01T00:00:00.000Z",
+        agents: ["codex"],
+      },
     });
 
     tools.resetLog();
@@ -504,7 +787,7 @@ test("skill install, status and remove round-trip through the stored preference"
     const installedJson = JSON.parse(installed.stdout);
     assert.equal(installedJson.installed, true);
     assert.equal(installedJson.preference.choice, "installed");
-    assert.equal(installedJson.preference.version, cliVersion);
+    assert.deepEqual(installedJson.preference.agents, ["codex"]);
     assert.deepEqual(tools.readLog(), [
       {
         tool: "npx",
@@ -514,19 +797,25 @@ test("skill install, status and remove round-trip through the stored preference"
           "add",
           resolve(packageRoot, "skills"),
           "-g",
-          "--agent",
-          "*",
           "--skill",
           "*",
-          "-y",
           "--copy",
+          "--no-telemetry",
+          "--agent",
+          "codex",
+          "-y",
         ],
       },
     ]);
-    const settings = JSON.parse(readFileSync(join(tools.appDataDir, "settings.json"), "utf8"));
-    assert.equal(settings.capBytes, 1024 ** 3);
-    assert.equal(settings.skill.choice, "installed");
-    assert.equal(settings.skill.version, cliVersion);
+    // settings.json is left exactly as older CLIs expect it: limits only.
+    assert.deepEqual(JSON.parse(readFileSync(join(tools.appDataDir, "settings.json"), "utf8")), {
+      capBytes: 1024 ** 3,
+    });
+    const preferences = JSON.parse(
+      readFileSync(join(tools.appDataDir, "preferences.json"), "utf8")
+    );
+    assert.equal(preferences.skill.choice, "installed");
+    assert.deepEqual(preferences.skill.agents, ["codex"]);
 
     const status = tools.run("skill", "status", "--json");
     assert.equal(status.status, 0, status.stderr);
@@ -535,20 +824,27 @@ test("skill install, status and remove round-trip through the stored preference"
       installedVersion: cliVersion,
       cliVersion,
       upToDate: true,
-      preference: settings.skill,
+      agents: ["codex"],
+      canonicalSkillMatchesBundled: true,
+      preference: preferences.skill,
     });
     assert.match(tools.run("skill", "status").stdout, /agent skill installed/u);
 
-    // Changing a storage limit afterwards keeps the recorded choice.
-    assert.equal(tools.run("config", "unset", "storage-cap").status, 0);
-    const afterUnset = JSON.parse(readFileSync(join(tools.appDataDir, "settings.json"), "utf8"));
-    assert.equal(afterUnset.skill.choice, "installed");
+    // Tampering with the canonical copy flips installed to false on disk,
+    // even though the preference still says installed.
+    const canonicalSkill = join(tools.home, ".agents", "skills", "plansplease", "SKILL.md");
+    writeFileSync(canonicalSkill, `${readFileSync(canonicalSkill, "utf8")}tampered\n`);
+    const tampered = tools.run("skill", "status", "--json");
+    assert.equal(JSON.parse(tampered.stdout).installed, false);
+    assert.equal(JSON.parse(tampered.stdout).canonicalSkillMatchesBundled, false);
+    assert.equal(JSON.parse(tampered.stdout).preference.choice, "installed");
 
     tools.resetLog();
     const removed = tools.run("skill", "remove", "--json");
     assert.equal(removed.status, 0, removed.stderr);
     assert.equal(JSON.parse(removed.stdout).installed, false);
     assert.equal(JSON.parse(removed.stdout).preference.choice, "declined");
+    assert.equal(Object.hasOwn(JSON.parse(removed.stdout).preference, "agents"), false);
     assert.deepEqual(tools.readLog(), [
       {
         tool: "npx",
@@ -560,26 +856,44 @@ test("skill install, status and remove round-trip through the stored preference"
           "create-html",
           "-g",
           "-y",
+          "--no-telemetry",
         ],
       },
     ]);
+    assert.equal(existsSync(join(tools.home, ".agents", "skills", "plansplease")), false);
     assert.match(tools.run("skill").stdout, /not installed \(declined\)/u);
+    // The limit survives the whole round-trip.
+    assert.deepEqual(JSON.parse(readFileSync(join(tools.appDataDir, "settings.json"), "utf8")), {
+      capBytes: 1024 ** 3,
+    });
+  });
+});
+
+test("skill install and update detection work from spaced paths", async () => {
+  await withFakeTools(newerVersion(), { spaced: true }, async (tools) => {
+    const installed = tools.run("skill", "install", "--json");
+    assert.equal(installed.status, 0, installed.stderr);
+    assert.equal(JSON.parse(installed.stdout).installed, true);
+    assert.equal(
+      existsSync(join(tools.home, ".agents", "skills", "plansplease", "SKILL.md")),
+      true
+    );
+    // The global root itself contains spaces; parsing it must not truncate.
+    const check = tools.run("update", "--check", "--json");
+    assert.equal(check.status, 0, check.stderr);
+    assert.equal(JSON.parse(check.stdout).installMethod, "global-npm");
   });
 });
 
 test("a failed skill install stores nothing and exits 1", async () => {
   await withFakeTools(newerVersion(), {}, async (tools) => {
-    const environment = { ...tools.environment, FAKE_NPX_EXIT: "3" };
-    const result = spawnSync(process.execPath, [cli, "skill", "install", "--json"], {
-      encoding: "utf8",
-      env: environment,
-    });
+    const result = tools.runWithEnv({ FAKE_NPX_EXIT: "3" }, "skill", "install", "--json");
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
     const error = JSON.parse(result.stderr).error;
     assert.equal(error.code, "SkillCommandError");
     assert.match(error.message, /Could not install the plansplease agent skill/u);
-    assert.equal(existsSync(join(tools.appDataDir, "settings.json")), false);
+    assert.equal(existsSync(join(tools.appDataDir, "preferences.json")), false);
 
     for (const args of [
       ["skill", "bogus"],
@@ -593,54 +907,125 @@ test("a failed skill install stores nothing and exits 1", async () => {
   });
 });
 
-test("update --check reports the target and channel without installing", async () => {
+test("a preference write failure is a friendly one-line error, not a stack trace", async () => {
+  await withFakeTools(newerVersion(), {}, async (tools) => {
+    // The data directory path is a regular file, so preferences cannot be saved.
+    writeFileSync(tools.appDataDir, "not a directory");
+    const result = tools.run("skill", "install", "--json");
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    const error = JSON.parse(result.stderr).error;
+    assert.equal(error.code, "SkillCommandError");
+    assert.match(error.message, /Could not save plansplease preferences/u);
+    assert.doesNotMatch(result.stderr, /\n\s+at\s/u);
+  });
+});
+
+test("update --check is read-only, reports installMethod, and exits 0", async () => {
   const target = newerVersion();
   await withFakeTools(target, {}, async (tools) => {
     const result = tools.run("update", "--check", "--json");
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.deepEqual(JSON.parse(result.stdout), {
-      ok: true,
-      channel: "stable",
       from: cliVersion,
       to: target,
-      updated: false,
-      skillRefreshed: false,
+      channel: "stable",
+      updateAvailable: true,
+      installMethod: "global-npm",
     });
     assert.deepEqual(tools.readLog(), [
       { tool: "npm", args: ["view", `${PACKAGE_NAME}@latest`, "version"] },
+      { tool: "npm", args: ["root", "-g"] },
     ]);
+    const text = tools.run("update", "--check");
+    assert.equal(text.status, 0, text.stderr);
     assert.match(
-      tools.run("update", "--check").stdout,
+      text.stdout,
       new RegExp(`Update available: plansplease ${cliVersion} → ${target} \\(stable\\)`, "u")
     );
+    assert.match(text.stdout, /Install method: global-npm/u);
 
     tools.resetLog();
     const devTarget = `${target}-dev.20261215.1`;
-    const devResult = spawnSync(
-      process.execPath,
-      [cli, "update", "--check", "--json", "--channel", "dev"],
-      {
-        encoding: "utf8",
-        env: { ...tools.environment, FAKE_TARGET_VERSION: devTarget },
-      }
+    const devResult = tools.runWithEnv(
+      { FAKE_TARGET_VERSION: devTarget },
+      "update",
+      "--check",
+      "--json",
+      "--channel",
+      "dev"
     );
     assert.equal(devResult.status, 0, devResult.stderr);
     assert.deepEqual(JSON.parse(devResult.stdout), {
-      ok: true,
-      channel: "dev",
       from: cliVersion,
       to: devTarget,
-      updated: false,
-      skillRefreshed: false,
+      channel: "dev",
+      updateAvailable: true,
+      installMethod: "global-npm",
     });
     assert.deepEqual(tools.readLog(), [
       { tool: "npm", args: ["view", `${PACKAGE_NAME}@dev`, "version"] },
+      { tool: "npm", args: ["root", "-g"] },
     ]);
+  });
+
+  // Unsupported install method: still exit 0, with a refusal note.
+  await withFakeTools(target, { globalInstall: false }, async (tools) => {
+    const result = tools.run("update", "--check", "--json");
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), {
+      from: cliVersion,
+      to: target,
+      channel: "stable",
+      updateAvailable: true,
+      installMethod: "unsupported",
+      note: "An update would be refused because this is not a global npm installation (unsupported-install).",
+    });
+  });
+
+  // Placeholder: exit 0 with a note, never refused.
+  await withFakeTools("0.0.0-dev.20261215.1", {}, async (tools) => {
+    const result = tools.run("update", "--check", "--json");
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), {
+      from: cliVersion,
+      to: "0.0.0-dev.20261215.1",
+      channel: "stable",
+      updateAvailable: false,
+      installMethod: "global-npm",
+      note: "An update would be refused because 0.0.0-dev.20261215.1 looks like a placeholder release (no-stable-release).",
+    });
+  });
+
+  // Older target: exit 0 with a downgrade note.
+  const older = olderVersion();
+  await withFakeTools(older, {}, async (tools) => {
+    const result = tools.run("update", "--check", "--json");
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = JSON.parse(result.stdout);
+    assert.equal(parsed.updateAvailable, false);
+    assert.equal(parsed.installMethod, "global-npm");
+    assert.match(parsed.note, /\(downgrade\)/u);
+  });
+
+  // A failed lookup is the only --check failure.
+  await withFakeTools("not-a-version", {}, async (tools) => {
+    const result = tools.run("update", "--check", "--json");
+    assert.equal(result.status, 1);
+    assert.deepEqual(JSON.parse(result.stdout), {
+      ok: false,
+      channel: "stable",
+      from: cliVersion,
+      to: null,
+      updated: false,
+      skillRefreshed: false,
+      code: "update-check-failed",
+    });
   });
 });
 
-test("update refuses placeholder and implicit downgrade targets with no-stable-release", async () => {
+test("update refuses placeholder and implicit downgrade targets with distinct codes", async () => {
   await withFakeTools("0.0.0-dev.20261215.1", {}, async (tools) => {
     const result = tools.run("update", "--json");
     assert.equal(result.status, 1);
@@ -670,18 +1055,12 @@ test("update refuses placeholder and implicit downgrade targets with no-stable-r
       to: older,
       updated: false,
       skillRefreshed: false,
-      code: "no-stable-release",
+      code: "downgrade",
     });
     assert.equal(
       tools.readLog().some((entry) => entry.args[0] === "install"),
       false
     );
-
-    // --check only reports that the channel target is older.
-    const check = tools.run("update", "--check", "--json");
-    assert.equal(check.status, 0, check.stderr);
-    assert.equal(JSON.parse(check.stdout).ok, true);
-    assert.equal(JSON.parse(check.stdout).to, older);
   });
 });
 
@@ -714,18 +1093,20 @@ test("update refuses a non-global install with the exact npm command", async () 
   });
 });
 
-test("update installs the exact target, verifies the new binary and refreshes the skill", async () => {
+test("update installs the exact target, verifies the shim and refreshes the skill, with clean JSON stdout", async () => {
   const target = newerVersion();
   await withFakeTools(target, {}, async (tools) => {
-    mkdirSync(tools.appDataDir, { recursive: true });
-    writeFileSync(
-      join(tools.appDataDir, "settings.json"),
-      JSON.stringify({
-        skill: { choice: "installed", version: "0.0.1", at: "2026-01-01T00:00:00.000Z" },
-      })
-    );
+    seedPreference(tools, {
+      choice: "installed",
+      version: "0.0.1",
+      at: "2026-01-01T00:00:00.000Z",
+      agents: ["codex"],
+    });
     const result = tools.run("update", "--json");
     assert.equal(result.status, 0, result.stderr);
+    // The fake npm install echoes a line; in JSON mode it must be captured,
+    // so stdout is exactly one JSON object.
+    assert.equal(result.stdout.trim().split("\n").length, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: true,
       channel: "stable",
@@ -745,20 +1126,147 @@ test("update installs the exact target, verifies the new binary and refreshes th
       ]
     );
     const installIndex = log.findIndex((entry) => entry.args[0] === "install");
+    const versionIndex = log.findIndex(
+      (entry) => entry.tool === "installed-binary" && entry.args[0] === "--version"
+    );
     const refreshIndex = log.findIndex(
       (entry) => entry.tool === "installed-binary" && entry.args[0] === "skill"
     );
-    assert.ok(installIndex >= 0 && refreshIndex > installIndex);
+    assert.ok(installIndex >= 0 && versionIndex > installIndex && refreshIndex > versionIndex);
     assert.deepEqual(log[refreshIndex]?.args, ["skill", "install"]);
+  });
+});
+
+test("update text mode inherits the npm install output", async () => {
+  const target = newerVersion();
+  await withFakeTools(target, {}, async (tools) => {
+    const result = tools.run("update");
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /added 1 package in 1s/u);
+    assert.match(
+      result.stdout,
+      new RegExp(`plansplease updated ${cliVersion} → ${target} \\(stable\\)`, "u")
+    );
+  });
+});
+
+test("a failed skill refresh after a successful update warns but still succeeds", async () => {
+  const target = newerVersion();
+  await withFakeTools(target, {}, async (tools) => {
+    seedPreference(tools, {
+      choice: "installed",
+      version: "0.0.1",
+      at: "2026-01-01T00:00:00.000Z",
+      agents: ["codex"],
+    });
+    const result = tools.runWithEnv({ FAKE_SKILL_REFRESH_EXIT: "1" }, "update", "--json");
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), {
+      ok: true,
+      channel: "stable",
+      from: cliVersion,
+      to: target,
+      updated: true,
+      skillRefreshed: false,
+    });
+    assert.match(result.stderr, /could not be refreshed/u);
+  });
+});
+
+test("update refreshes a manually installed skill even without a stored preference", async () => {
+  const target = newerVersion();
+  await withFakeTools(target, {}, async (tools) => {
+    for (const name of ["plansplease", "create-html"]) {
+      cpSync(join(packageRoot, "skills", name), join(tools.home, ".agents", "skills", name), {
+        recursive: true,
+      });
+    }
+    assert.equal(await readSkillPreference(tools.appDataDir), null);
+    const result = tools.run("update", "--json");
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).skillRefreshed, true);
+  });
+});
+
+test("update refuses with stop-failed when the running daemon cannot be stopped", async () => {
+  await withTempDirectory("plansplease-stop-fail-", async (root) => {
+    const realPackage = join(root, "pkg");
+    const globalRoot = join(root, "lib", "node_modules");
+    mkdirSync(realPackage, { recursive: true });
+    mkdirSync(join(globalRoot, "@abijith-suresh"), { recursive: true });
+    symlinkSync(
+      realPackage,
+      join(globalRoot, "@abijith-suresh", "plansplease"),
+      process.platform === "win32" ? "junction" : "dir"
+    );
+    const target = newerVersion();
+    const calls: string[][] = [];
+    const callTimeouts: (number | undefined)[] = [];
+    const stdoutChunks: string[] = [];
+    const stderrChunks: string[] = [];
+    const application = {
+      inspect: () =>
+        Effect.succeed({
+          state: "running" as const,
+          pid: 1234,
+          host: "127.0.0.1",
+          port: 4777,
+          startedAt: 1,
+        }),
+      stop: () => Effect.fail(new Error("shutdown timeout")),
+      start: () => Effect.fail(new Error("should not be called")),
+    } as unknown as LocalApplication;
+    const code = await Effect.runPromise(
+      runUpdateCommand(
+        application,
+        ["--json"],
+        (message) => {
+          stdoutChunks.push(String(message));
+        },
+        {
+          version: cliVersion,
+          packageRoot: realPackage,
+          appDataDir: join(root, "data"),
+          homeDir: join(root, "home"),
+          stderr: (message) => stderrChunks.push(message),
+          capture: async (invocation) => {
+            calls.push([...invocation.args]);
+            callTimeouts.push(invocation.timeoutMs);
+            const flat = invocation.args.join(" ");
+            if (flat.includes("view")) return { code: 0, stdout: `${target}\n`, stderr: "" };
+            if (flat.includes("root")) return { code: 0, stdout: `${globalRoot}\n`, stderr: "" };
+            return { code: 0, stdout: "", stderr: "" };
+          },
+          inherit: async () => 0,
+        }
+      )
+    );
+    assert.equal(code, 1);
+    assert.deepEqual(JSON.parse(stdoutChunks.join("")), {
+      ok: false,
+      channel: "stable",
+      from: cliVersion,
+      to: target,
+      updated: false,
+      skillRefreshed: false,
+      code: "stop-failed",
+    });
+    assert.match(stderrChunks.join(""), /Stop it with Ctrl\+C there, then run update again\./u);
+    assert.equal(
+      calls.some((args) => args.includes("install")),
+      false
+    );
+    // The npm view lookup carries the 120s timeout.
+    const viewIndex = calls.findIndex((args) => args.includes("view"));
+    assert.ok(viewIndex >= 0);
+    assert.equal(callTimeouts[viewIndex], 120_000);
   });
 });
 
 test("update stops a running daemon through the existing stop path first", async () => {
   const target = newerVersion();
-  // Build fake-tool environment pieces by hand so the daemon fixture controls
-  // the app-data and runtime directories used by both processes.
   await withFakeTools(target, {}, async (tools) => {
-    const { appDataDir, runtimeDir, executeInFixture, cleanup } = await createLocalFixture(
+    const { runtimeDir, executeInFixture, cleanup } = await createLocalFixture(
       "skill-update-daemon",
       {
         PATH: tools.environment["PATH"],
@@ -780,12 +1288,52 @@ test("update stops a running daemon through the existing stop path first", async
       assert.equal(JSON.parse(result.stdout).updated, true);
       assert.match(result.stderr, /Stopped the running plansplease daemon/u);
       assert.equal(JSON.parse(executeInFixture("status", "--json").stdout).state, "stopped");
-      assert.ok(appDataDir.length > 0);
     } finally {
       await cleanup();
     }
   });
 });
+
+for (const scenario of [
+  { name: "install", code: "install-failed", extra: { FAKE_INSTALL_EXIT: "1" } },
+  { name: "verify", code: "verify-failed", extra: { FAKE_INSTALLED_VERSION: "0.0.1" } },
+] as const) {
+  test(`a failed ${scenario.name} relaunches the daemon and prints the recovery command`, async () => {
+    const target = newerVersion();
+    await withFakeTools(target, {}, async (tools) => {
+      const { executeInFixture, cleanup } = await createLocalFixture(
+        `skill-update-recover-${scenario.name}`,
+        {
+          PATH: tools.environment["PATH"],
+          FAKE_TOOL_LOG: tools.logPath,
+          FAKE_STUB_DIR: tools.environment["FAKE_STUB_DIR"],
+          FAKE_GLOBAL_ROOT: tools.environment["FAKE_GLOBAL_ROOT"],
+          FAKE_GLOBAL_PREFIX: tools.environment["FAKE_GLOBAL_PREFIX"],
+          FAKE_TARGET_VERSION: target,
+          ...scenario.extra,
+        }
+      );
+      try {
+        assert.equal(executeInFixture("start").status, 0);
+        assert.equal(JSON.parse(executeInFixture("status", "--json").stdout).state, "running");
+        const result = executeInFixture("update", "--json");
+        assert.equal(result.status, 1);
+        const parsed = JSON.parse(result.stdout);
+        assert.equal(parsed.ok, false);
+        assert.equal(parsed.code, scenario.code);
+        assert.equal(parsed.updated, false);
+        assert.match(result.stderr, /still answers --version and the daemon was restarted/u);
+        assert.match(
+          result.stderr,
+          new RegExp(`npm install -g ${PACKAGE_NAME.replace("/", "\\/")}@${target}`, "u")
+        );
+        assert.equal(JSON.parse(executeInFixture("status", "--json").stdout).state, "running");
+      } finally {
+        await cleanup();
+      }
+    });
+  });
+}
 
 test("update validates its options before looking anything up", async () => {
   await withFakeTools(newerVersion(), {}, async (tools) => {

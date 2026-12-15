@@ -19,8 +19,10 @@ installed CLI.
 ## Install the bundled agent skills
 
 Run `plansplease skill install` to install the skills that ship inside your
-installed CLI version, user-wide, so coding agents such as Claude Code,
-Codex, OpenCode and Copilot know how to use plansplease in every project:
+installed CLI version for the agents you choose. In a terminal, the Vercel
+Skills CLI picker lets you pick which agents receive them — support varies
+by client, and not every agent reads the same directory — and that choice
+is remembered for later non-interactive installs and updates:
 
 ```sh
 plansplease skill install
@@ -30,13 +32,13 @@ plansplease skill remove
 
 This uses the bundled copy, so the skill always matches your CLI version —
 never a GitHub `main` URL, which can be ahead of it. On first run,
-plansplease also offers to install the skill interactively; declining is
-remembered, and `plansplease update` refreshes an installed skill.
+plansplease also offers to install the skill interactively (singly, and
+never inside a coding agent); declining is remembered, and
+`plansplease update` refreshes an installed skill. Set
+`PLANSPLEASE_NO_SKILL_PROMPT=1` to turn the offer off.
 
 - `create-html` helps the agent write a standalone page that works offline.
 - `plansplease` covers publishing, naming, finding and deleting snapshots.
-
-Your agent must support user-wide Agent Skills; support varies by client.
 
 ## Ask for a page
 

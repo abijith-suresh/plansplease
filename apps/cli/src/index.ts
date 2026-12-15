@@ -20,7 +20,12 @@ import {
   runDocumentCommand,
 } from "./commands/local.js";
 import { runConfigCommand } from "./commands/config.js";
-import { runSkillCommand, runSkillPrompt } from "./commands/skill.js";
+import {
+  readSkillPreference,
+  resolveAppDataDir,
+  runSkillCommand,
+  runSkillPrompt,
+} from "./commands/skill.js";
 import { runUpdateCommand } from "./commands/update.js";
 import { shouldPromptForSkill } from "./cli-self.js";
 import { createInterface } from "node:readline/promises";
@@ -193,7 +198,7 @@ const command = (
   if (argument === "config") return runConfigCommand(application, trailing, stdout);
 
   if (argument === "skill")
-    return runSkillCommand(application, trailing, stdout, {
+    return runSkillCommand(trailing, stdout, {
       version: VERSION,
       skillsDir: SKILLS_DIR,
     });
@@ -233,17 +238,16 @@ const runFirstRunSkillPrompt = async (
         env: process.env,
         stdinIsTTY: process.stdin.isTTY === true,
         stdoutIsTTY: process.stdout.isTTY === true,
+        stderrIsTTY: process.stderr.isTTY === true,
         hasStoredPreference: false,
         exitCode,
       })
     ) {
       return;
     }
-    const application = createApplication();
     let hasStoredPreference = false;
     try {
-      const settings = await Effect.runPromise(application.readSettings());
-      hasStoredPreference = settings.skill !== undefined;
+      hasStoredPreference = (await readSkillPreference(resolveAppDataDir(process.env))) !== null;
     } catch {
       return;
     }
@@ -253,7 +257,6 @@ const runFirstRunSkillPrompt = async (
     const readline = createInterface({ input: process.stdin, output: process.stderr });
     try {
       await runSkillPrompt({
-        application,
         deps: { version: VERSION, skillsDir: SKILLS_DIR },
         ask: (question) => readline.question(question),
         notify: (message) => stderr(message),

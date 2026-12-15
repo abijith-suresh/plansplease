@@ -106,14 +106,21 @@ plansplease update
 ```
 
 - `skill install` installs the skill bundled with the installed CLI version
-  user-wide for coding agents; `skill remove` removes it. Run them when the
-  user asks, or when `skill status` shows the installed skill is for a
-  different CLI version.
+  for the agents you pick: in a terminal, the Skills CLI picker chooses;
+  without a terminal, the agents from your last picker choice are reused.
+  `skill remove` removes it. Run them when the user asks, or when
+  `skill status` shows the installed copy is missing, differs from the
+  bundled skill, or is for a different CLI version. **Ask the user before
+  running `plansplease skill remove`.**
 - `update` updates a global npm installation, stops the daemon first, and
   refreshes the skill when it was installed. It refuses local checkouts and
   other install methods with the exact `npm install -g ...` command to run.
-  Use `update --check` to only report versions, and pass
-  `--channel dev` or `--channel stable` to switch channels.
+  Use `update --check` to only report versions and the install method, and
+  pass `--channel dev` or `--channel stable` to switch channels. **Ask the
+  user before running `plansplease update`.**
+- The one-time first-run install offer never appears inside a coding agent
+  or a script, and can be turned off with `PLANSPLEASE_NO_SKILL_PROMPT=1`
+  (also `true`/`yes`).
 
 ## Output and safety
 

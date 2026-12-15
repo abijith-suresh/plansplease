@@ -62,26 +62,46 @@ currently printed. Port 4777 is preferred but not guaranteed.
 
 ## update refuses or fails
 
+Ask the user before running `plansplease update` at all.
+
 - `unsupported-install`: this copy is a local checkout, an `npx` run, or
   another package manager's install. Run the exact
   `npm install -g @abijith-suresh/plansplease@<version>` command printed.
   Never use `sudo`.
-- `no-stable-release`: npm reported a placeholder (`0.0.0-…`) or a version
-  older than the installed one. For a deliberate downgrade pass
-  `--channel dev` or `--channel stable` explicitly; otherwise wait for a
-  real release. `--check` only reports and is safe to run anywhere.
-- Offline or registry errors: nothing was installed. Restore npm registry
-  access (the user's own npm config, registry and proxy are respected) and
-  run `plansplease update` again.
-- If verification of the new binary fails, the previous global install may
-  be partially replaced: re-run `plansplease update`, or install the target
-  version directly with the printed npm command.
+- `no-stable-release`: npm reported a placeholder (`0.0.0` or `0.0.0-…`).
+  Wait for a real release, or pick the other channel.
+- `downgrade`: the channel's version is older than the installed one. For
+  a deliberate downgrade pass `--channel dev` or `--channel stable`
+  explicitly.
+- `update-check-failed`: the `npm view` lookup itself failed (offline,
+  registry, proxy). Nothing changed; restore access to the user's npm
+  registry and retry. `update --check` still exits 0 for every other
+  outcome and reports `installMethod` plus a `note` when a real update
+  would be refused.
+- `stop-failed`: the running daemon could not be stopped (for example a
+  foreground instance). Stop it with Ctrl+C there, then run update again.
+  Nothing was replaced.
+- If installing or verifying the new binary fails after the daemon was
+  stopped, update checks whether the previous binary still answers
+  `--version` and restarts the daemon when it does. Either way it prints
+  the exact `npm install -g @abijith-suresh/plansplease@<version>` command
+  to finish the update. If the skill refresh fails after a successful
+  update, the update still succeeded; run `plansplease skill install` to
+  refresh the skill.
 
 ## skill install fails
 
 `plansplease skill install` needs `npx` and npm registry access the first
-time. When it fails, nothing is stored and the CLI keeps working; tell the
-user to run `plansplease skill install` later once `npx` works. Use
+time. In a terminal it shows the Skills CLI agent picker — the skill goes
+to the agents you pick, and that choice is remembered for later
+non-interactive installs and updates. When an install fails, nothing is
+stored and the CLI keeps working; tell the user to run
+`plansplease skill install` later once `npx` works. Use
 `plansplease skill status --json` to confirm the recorded choice, the
-installed skill version and the CLI version. `plansplease skill remove`
-records a declined choice and is never prompted about again.
+agents, whether both copies in `~/.agents/skills` byte-match the bundled
+skills, and the versions. Ask the user before `plansplease skill remove`;
+it records a declined choice (clearing the recorded agents) and is never
+prompted about again. The first-run offer is never shown inside a coding
+agent, after a `stop` command, or after a failed command; EOF or 60
+seconds without an answer stores nothing. Set
+`PLANSPLEASE_NO_SKILL_PROMPT=1` (also `true`/`yes`) to turn it off.

@@ -161,25 +161,34 @@ plansplease update --channel stable
 ```
 
 `skill install` installs the `plansplease` and `create-html` skills bundled
-with the installed CLI version user-wide, using the pinned Vercel Skills
-CLI, so coding agents know the commands in this guide without reading
-`--help`. `skill remove` removes them again, and `skill status` reports
-whether they are installed, the recorded skill version against the CLI
-version, and the stored choice (`installed` or `declined` in
-`settings.json`). On an interactive first run, plansplease offers the
-install once; agents and scripts are never prompted.
+with the installed CLI version, using the pinned Vercel Skills CLI, for the
+agents you pick: in a terminal its picker chooses the agents, and that
+choice is remembered for non-interactive installs and updates. `skill
+remove` removes them again (ask the user first), and `skill status` reports
+whether both copies in `~/.agents/skills` byte-match the bundled skills,
+the recorded agents, and the stored choice (`installed` or `declined` in
+`preferences.json`, a separate file so older CLIs keep reading
+`settings.json` untouched). On an interactive first run, plansplease offers
+the install once and then shows the picker; agents, scripts, CI and failed
+or `stop` commands are never prompted, EOF or 60 seconds without an answer
+stores nothing, and `PLANSPLEASE_NO_SKILL_PROMPT=1` (also `true`/`yes`)
+turns the offer off.
 
-`update` updates a global npm installation from npm: the channel defaults
-to the installed version's channel (`-dev.` prereleases use the `dev` tag,
-everything else `latest`), `--check` only reports, and an explicit
+`update` updates a global npm installation from npm (ask the user first):
+the channel defaults to the installed version's channel (`-dev.`
+prereleases use the `dev` tag, everything else `latest`), and an explicit
 `--channel` may deliberately downgrade. It stops the daemon through the
-normal stop path first, installs the exact target, verifies the new
-binary, and refreshes an installed skill. Local checkouts, `npx` runs and
-other package managers are refused with the exact
+normal stop path first, installs the exact target, verifies the installed
+shim, and refreshes an installed skill non-interactively. Local checkouts,
+`npx` runs and other package managers are refused with the exact
 `npm install -g @abijith-suresh/plansplease@<version>` command to run
-instead. `update --json` prints one object with `ok`, `channel`, `from`,
-`to`, `updated` and `skillRefreshed` (plus a `code` such as
-`no-stable-release` or `unsupported-install` on failure).
+instead. `update --json` prints one object on stdout: for an update,
+`ok`, `channel`, `from`, `to`, `updated` and `skillRefreshed` (plus a
+`code` such as `downgrade`, `no-stable-release` or
+`unsupported-install` on failure); for `--check`, which is read-only, works
+for any install method and exits 0 unless the lookup fails, it prints
+`from`, `to`, `channel`, `updateAvailable` and `installMethod` (plus a
+`note` when a real update would be refused).
 
 ## Automation
 
@@ -194,8 +203,8 @@ plansplease help publish
 plansplease skill install
 ```
 
-`plansplease skill install` installs the bundled skills user-wide for
-coding agents. It uses the copy inside the installed package, so it always
+`plansplease skill install` installs the bundled skills for the agents you
+choose. It uses the copy inside the installed package, so it always
 matches your CLI version.
 
 ## Inventory and deletion

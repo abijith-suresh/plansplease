@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { createServer, createConnection } from "node:net";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -349,10 +357,126 @@ const runSmoke = async () => {
     assertSuccessful(after, "stopped packed CLI status");
     assert.match(text(after.stdout), /not running/);
     await assert.rejects(fetch(manager.origin, { signal: AbortSignal.timeout(1000) }));
+
+    // Skill install/remove against the temporary home, using the real pinned
+    // Skills CLI. Seeding the recorded agents makes the non-interactive
+    // install pass --agent codex -y (Codex reads ~/.agents/skills).
+    mkdirSync(appData, { recursive: true });
+    writeFileSync(
+      join(appData, "preferences.json"),
+      `${JSON.stringify({
+        skill: {
+          choice: "declined",
+          version: manifest.version,
+          at: new Date().toISOString(),
+          agents: ["codex"],
+        },
+      })}\n`
+    );
+    const skillInstalled = execute(["skill", "install", "--json"]);
+    assertSuccessful(skillInstalled, "packed CLI skill install");
+    assert.equal(JSON.parse(text(skillInstalled.stdout)).installed, true);
+    assert.ok(
+      existsSync(join(home, ".agents", "skills", "plansplease", "SKILL.md")),
+      "skill installs into the temporary home"
+    );
+    const skillStatus = JSON.parse(text(execute(["skill", "status", "--json"]).stdout));
+    assert.equal(skillStatus.installed, true, "packed CLI skill status reports installed");
+    assert.deepEqual(skillStatus.agents, ["codex"]);
+    assert.equal(skillStatus.canonicalSkillMatchesBundled, true);
+    const skillRemoved = execute(["skill", "remove", "--json"]);
+    assertSuccessful(skillRemoved, "packed CLI skill remove");
+    assert.equal(
+      existsSync(join(home, ".agents", "skills", "plansplease", "SKILL.md")),
+      false,
+      "skill remove deletes the canonical copy"
+    );
+    const afterSkillRemove = JSON.parse(text(execute(["skill", "status", "--json"]).stdout));
+    assert.equal(afterSkillRemove.installed, false);
+    assert.deepEqual(afterSkillRemove.agents, []);
+    assert.equal(afterSkillRemove.preference.choice, "declined");
+
     await testInstalledRetention({
       root,
       installed: join(installedRoot, "dist/index.js"),
       workspace,
+    });
+
+    // One stubbed update against the real installed prefix layout: a fake
+    // npm on PATH answers view/root/prefix and replaces the shim on install.
+    const versionMatch = /^(\d+)\.(\d+)\.(\d+)/u.exec(manifest.version);
+    assert.ok(versionMatch !== null, "packed CLI version starts with x.y.z");
+    const stubTarget = `${versionMatch[1]}.${versionMatch[2]}.${Number(versionMatch[3]) + 1}`;
+    const stubDir = join(workspace, "npm stub");
+    mkdirSync(stubDir, { recursive: true });
+    const stubSource = [
+      "import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';",
+      "import { join } from 'node:path';",
+      "const args = process.argv.slice(3);",
+      "if (args[0] === 'view') process.stdout.write(process.env.SMOKE_TARGET_VERSION + '\\n');",
+      "else if (args[0] === 'root') process.stdout.write(process.env.SMOKE_GLOBAL_ROOT + '\\n');",
+      "else if (args[0] === 'prefix') process.stdout.write(process.env.SMOKE_PREFIX + '\\n');",
+      "else if (args[0] === 'install') {",
+      "  const prefix = process.env.SMOKE_PREFIX;",
+      "  const installed = join(process.env.SMOKE_STUB_DIR, 'installed.mjs');",
+      "  if (process.platform === 'win32') {",
+      "    writeFileSync(join(prefix, 'plansplease.cmd'), '@echo off\\r\\n\"' + process.execPath + '\" \"' + installed + '\" %*\\r\\n');",
+      "  } else {",
+      "    mkdirSync(join(prefix, 'bin'), { recursive: true });",
+      "    const shim = join(prefix, 'bin', 'plansplease');",
+      "    writeFileSync(shim, '#!/bin/sh\\nexec \"' + process.execPath + '\" \"' + installed + '\" \"$@\"\\n');",
+      "    chmodSync(shim, 0o755);",
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+    const installedSource = [
+      "if (process.argv[2] === '--version') {",
+      "  process.stdout.write('plansplease ' + process.env.SMOKE_TARGET_VERSION + '\\n');",
+      "}",
+      "",
+    ].join("\n");
+    writeFileSync(join(stubDir, "stub.mjs"), stubSource);
+    writeFileSync(join(stubDir, "installed.mjs"), installedSource);
+    const stubPath = join(stubDir, "stub.mjs");
+    if (process.platform === "win32") {
+      for (const name of ["npm", "npx"]) {
+        writeFileSync(
+          join(stubDir, `${name}.cmd`),
+          `@echo off\r\n"${process.execPath}" "${stubPath}" ${name} %*\r\n`
+        );
+      }
+    } else {
+      for (const name of ["npm", "npx"]) {
+        const wrapper = join(stubDir, name);
+        writeFileSync(
+          wrapper,
+          `#!/bin/sh\nexec "${process.execPath}" "${stubPath}" ${name} "$@"\n`
+        );
+        chmodSync(wrapper, 0o755);
+      }
+    }
+    const stubbedUpdate = execute(["update", "--json"], {
+      env: {
+        ...environment,
+        PATH: `${stubDir}${delimiter}${process.env.PATH ?? ""}`,
+        SMOKE_STUB_DIR: stubDir,
+        SMOKE_TARGET_VERSION: stubTarget,
+        SMOKE_PREFIX: installPrefix,
+        SMOKE_GLOBAL_ROOT:
+          process.platform === "win32"
+            ? join(installPrefix, "node_modules")
+            : join(installPrefix, "lib", "node_modules"),
+      },
+    });
+    assertSuccessful(stubbedUpdate, "packed CLI stubbed update");
+    assert.deepEqual(JSON.parse(text(stubbedUpdate.stdout)), {
+      ok: true,
+      channel: "stable",
+      from: manifest.version,
+      to: stubTarget,
+      updated: true,
+      skillRefreshed: false,
     });
   } finally {
     if (execute !== undefined) {

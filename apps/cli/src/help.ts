@@ -51,7 +51,7 @@ Use plansplease <command> --help for command options.
 With a global npm install, the matching skills ship under npm root -g:
   @abijith-suresh/plansplease/skills (plansplease and create-html)
 
-Install the bundled skills user-wide for coding agents:
+Install the bundled skills for the agents you choose:
   plansplease skill install
 Update plansplease:
   plansplease update
@@ -201,11 +201,12 @@ Options:
   skill: `Usage: plansplease skill [options] [install|remove|status]
 
 Install, remove or inspect the agent skills bundled with this exact CLI
-version (plansplease and create-html). skill install writes them user-wide
-with the Vercel Skills CLI, so coding agents such as Claude Code, Codex,
-OpenCode and Copilot can use plansplease without being shown this help.
-With no subcommand, skill shows status. The choice is remembered in
-settings.json, and plansplease update refreshes an installed skill.
+version (plansplease and create-html). In a terminal, skill install runs
+the Vercel Skills CLI picker so you choose which agents receive the skill;
+without a terminal, the agents recorded from your last picker choice are
+used. With no subcommand, skill shows status. The choice is remembered in
+preferences.json, and plansplease update refreshes an installed skill.
+Set PLANSPLEASE_NO_SKILL_PROMPT=1 to turn off the first-run offer.
 
 Options:
   -h, --help             Show this help message
@@ -218,15 +219,18 @@ defaults to the installed version's channel (a -dev. prerelease uses dev,
 anything else uses stable/latest); --channel switches channel, including
 an explicit downgrade to that channel's version. The running daemon is
 stopped first, the new binary is verified, and an installed agent skill
-is refreshed. Local checkouts, npx runs and other package managers are
-refused with the npm command to run instead.
+is refreshed non-interactively. Local checkouts, npx runs and other
+package managers are refused with the npm command to run instead.
 
 Options:
   -h, --help             Show this help message
   --channel <dev|stable> Update from the dev or stable channel
-  --check                Only report the installed and available versions
-  --json                 Print one JSON object with ok, channel, from, to,
-                         updated and skillRefreshed (plus code on failure)
+  --check                Only report versions and install method; exits 0
+                         unless the version lookup itself fails
+  --json                 Print one JSON object. Update prints ok, channel,
+                         from, to, updated and skillRefreshed (plus code on
+                         failure); --check prints from, to, channel,
+                         updateAvailable and installMethod (plus note)
 `,
   help: `Usage: plansplease help [command]
 
