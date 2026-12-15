@@ -89,14 +89,14 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       pull-requests: read
-    uses: abijith-suresh/workflows/.github/workflows/conventional-commit-title.yml@17bb343baf493ec40eebfa542a83e929affd5d1d # v0.10.0
+    uses: abijith-suresh/workflows/.github/workflows/conventional-commit-title.yml@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
 
   dependency-review:
     name: dependency-review
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
       contents: read
-    uses: abijith-suresh/workflows/.github/workflows/dependency-review.yml@17bb343baf493ec40eebfa542a83e929affd5d1d # v0.10.0
+    uses: abijith-suresh/workflows/.github/workflows/dependency-review.yml@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
 
   changeset:
     name: changeset
@@ -106,7 +106,7 @@ jobs:
       contents: read
     steps:
       - name: Require a changeset for changed versioned packages
-        uses: abijith-suresh/workflows/.github/actions/changeset@17bb343baf493ec40eebfa542a83e929affd5d1d # v0.10.0
+        uses: abijith-suresh/workflows/.github/actions/changeset@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
 
   workflow-lint:
     name: GitHub Actions workflow lint
@@ -395,6 +395,6 @@ jobs:
     permissions: {}
     steps:
       - name: Require every area to succeed
-        uses: abijith-suresh/workflows/.github/actions/gate@17bb343baf493ec40eebfa542a83e929affd5d1d # v0.10.0
+        uses: abijith-suresh/workflows/.github/actions/gate@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
         with:
           needs: ${{ toJSON(needs) }}

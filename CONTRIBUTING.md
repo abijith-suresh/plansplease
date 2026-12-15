@@ -77,3 +77,5 @@ The `changeset` CI job runs the shared check from `abijith-suresh/workflows`. It
 
 - **Dev builds.** Each push to `main` with pending changesets builds and smoke-tests `<next version>-dev.<YYYYMMDD>.<run>`. It publishes under the `dev` tag only when the `NPM_PUBLISH_DEV` repository variable is `true`.
 - **Stable releases.** The same workflow opens or updates the Version Packages PR. Merging it publishes to `latest` with npm provenance and creates the git tag and GitHub release.
+
+Dev builds coalesce: merges that land close together produce a single build of the newest commit, because a running dev build always finishes (`cancel-in-progress: false`) while a newer push replaces the one waiting in its `dev-build` concurrency group instead of queueing another build; the stable release job keeps its own queued `publish` group and still runs for every push. If the dev build fails, a final `failure-issue` job opens or updates the "Dev build is failing on main" issue (assigned to the owner), and the next successful dev build that actually publishes closes it; cancelled or replaced runs and no-op runs with nothing to publish neither open nor close it.
