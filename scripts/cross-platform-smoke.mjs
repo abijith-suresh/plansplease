@@ -19,19 +19,27 @@ import { npmPackFilename } from "./npm-pack-result.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const shell = process.platform === "win32";
+// Resolve npm's JS entry point next to this Node binary and spawn it
+// directly: no shell anywhere in the harness (no DEP0190 quoting issues).
+const npmCli =
+  process.platform === "win32"
+    ? join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")
+    : join(dirname(process.execPath), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js");
 
 const text = (value) => (value === null ? "" : value.toString("utf8"));
 
-// These arguments contain only fixed smoke commands and generated fixture paths.
-const shellArgument = (value) => (shell ? `"${value}"` : value);
 const run = (command, args, options = {}) => {
-  const result = spawnSync(command, args.map(shellArgument), {
-    cwd: root,
-    encoding: null,
-    shell,
-    ...options,
-  });
+  const viaScript = command === npm && existsSync(npmCli);
+  const result = spawnSync(
+    viaScript ? process.execPath : command,
+    viaScript ? [npmCli, ...args] : args,
+    {
+      cwd: root,
+      encoding: null,
+      shell: false,
+      ...options,
+    }
+  );
   if (result.error !== undefined || result.status !== 0) {
     throw new Error(
       `${command} ${args.join(" ")} failed with status ${result.status ?? "unknown"}.\n${text(result.stdout)}${text(result.stderr)}`
@@ -152,13 +160,15 @@ const runSmoke = async () => {
       ),
       false
     );
-    const cli = findInstalledCli(installPrefix);
+    // The installed shim must exist; run the installed entry directly with
+    // Node instead of shelling out to the shim (no DEP0190, same code path).
+    findInstalledCli(installPrefix);
     execute = (args, options = {}) =>
-      spawnSync(shellArgument(cli), args.map(shellArgument), {
+      spawnSync(process.execPath, [join(installedRoot, "dist", "index.js"), ...args], {
         cwd: workspace,
         env: environment,
         encoding: null,
-        shell,
+        shell: false,
         ...options,
       });
 
