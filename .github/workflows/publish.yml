@@ -66,16 +66,17 @@ jobs:
 
       - name: Update the version PR or publish to npm
         if: steps.plan.outputs.build == 'true'
-        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           github-token: ${{ secrets.RELEASE_TOKEN }}
-          version: npm run version-packages
-          publish: npm run publish:release
-          commit: "chore(release): version packages"
-          title: "chore(release): version packages"
-          commitMode: git-cli
+          version-script: npm run version-packages
+          publish-script: npm run publish:release
+          commit-message: "chore(release): version packages"
+          pr-title: "chore(release): version packages"
+          push-with-git-cli: true
+          create-github-releases: true
+          push-git-tags: true
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           NPM_CONFIG_PROVENANCE: "true"
           NPM_CONFIG_IGNORE_SCRIPTS: "true"
 

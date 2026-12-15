@@ -6,20 +6,8 @@ import {
   SUGGESTED_EXPIRY_DAYS,
   SUGGESTED_STORAGE_CAP_BYTES,
 } from "@plansplease/core/storage-settings";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  type JSX,
-  Match,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  Switch,
-} from "solid-js";
-import { render } from "solid-js/web";
+import { createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
+import { type JSX, render } from "@solidjs/web";
 
 type Snapshot = {
   id: string;
@@ -197,11 +185,13 @@ const CloseIcon = (props: { size?: number }) => (
 );
 const SortIcon = (props: { direction: SortDirection | undefined }) => (
   <svg
-    class="sort-icon"
-    classList={{
-      "is-active": props.direction !== undefined,
-      "is-descending": props.direction === "descending",
-    }}
+    class={[
+      "sort-icon",
+      {
+        "is-active": props.direction !== undefined,
+        "is-descending": props.direction === "descending",
+      },
+    ]}
     width="12"
     height="12"
     viewBox="0 0 12 12"
@@ -391,7 +381,7 @@ function Manager() {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     const onHashChange = () => void connect();
     window.addEventListener("hashchange", onHashChange);
     const clock = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -402,13 +392,13 @@ function Manager() {
       }
     };
     document.addEventListener("keydown", onKeyDown);
-    onCleanup(() => {
+    void connect();
+    return () => {
       window.removeEventListener("hashchange", onHashChange);
       document.removeEventListener("keydown", onKeyDown);
       window.clearInterval(clock);
       for (const timer of timers) window.clearTimeout(timer);
-    });
-    void connect();
+    };
   });
 
   const toggleSort = (key: SortKey) =>
@@ -450,14 +440,19 @@ function Manager() {
         setLeaving((ids) => new Set(ids).add(snapshot.id));
         later(() => {
           setSnapshots((rows) => rows.filter((row) => row.id !== snapshot.id));
-          if (document.activeElement === document.body || !document.activeElement?.isConnected) {
-            const target = neighbour
-              ? document.querySelector<HTMLElement>(
-                  `tr[data-id="${CSS.escape(neighbour)}"] .snapshot-link`
-                )
-              : document.querySelector<HTMLElement>("#main");
-            target?.focus();
-          }
+          // The row removal flushes after this check would run, while the deleted row's
+          // Delete button (focus restored when the dialog closed) still looks connected.
+          // Decide after the flush, when removing that button has dropped focus.
+          queueMicrotask(() => {
+            if (document.activeElement === document.body || !document.activeElement?.isConnected) {
+              const target = neighbour
+                ? document.querySelector<HTMLElement>(
+                    `tr[data-id="${CSS.escape(neighbour)}"] .snapshot-link`
+                  )
+                : document.querySelector<HTMLElement>("#main");
+              target?.focus();
+            }
+          });
           setLeaving((ids) => {
             const next = new Set(ids);
             next.delete(snapshot.id);
@@ -588,7 +583,7 @@ function Manager() {
   };
 
   return (
-    <div class="shell" classList={{ "menu-open": menuOpen(), "menu-used": menuUsed() }}>
+    <div class={["shell", { "menu-open": menuOpen(), "menu-used": menuUsed() }]}>
       <a class="skip-link" href="#main">
         Skip to content
       </a>
@@ -601,7 +596,7 @@ function Manager() {
           <button
             type="button"
             class="icon-btn menu-button"
-            aria-expanded={menuOpen()}
+            aria-expanded={menuOpen() ? "true" : "false"}
             aria-controls="sidebar-body"
             aria-label={menuOpen() ? "Close menu" : "Open menu"}
             onClick={() => {
@@ -618,8 +613,7 @@ function Manager() {
           <nav aria-label="Sections">
             <button
               type="button"
-              class="nav-item"
-              classList={{ "is-active": view() === "snapshots" }}
+              class={["nav-item", { "is-active": view() === "snapshots" }]}
               aria-current={view() === "snapshots" ? "page" : undefined}
               onClick={() => show("snapshots")}
             >
@@ -632,8 +626,7 @@ function Manager() {
             <Show when={connection() === "connected"}>
               <button
                 type="button"
-                class="nav-item"
-                classList={{ "is-active": view() === "settings" }}
+                class={["nav-item", { "is-active": view() === "settings" }]}
                 aria-current={view() === "settings" ? "page" : undefined}
                 onClick={() => show("settings")}
               >
@@ -668,11 +661,11 @@ function Manager() {
       <button
         type="button"
         class="menu-scrim"
-        tabIndex={-1}
+        tabindex={-1}
         aria-hidden="true"
         onClick={() => setMenuOpen(false)}
       />
-      <main id="main" class="workspace" tabIndex={-1}>
+      <main id="main" class="workspace" tabindex={-1}>
         <Switch>
           <Match when={connection() === "connecting"}>
             <StateCard title="Connecting…">
@@ -730,10 +723,10 @@ function Manager() {
                 <button
                   type="button"
                   class="btn"
-                  aria-busy={refreshing()}
+                  aria-busy={refreshing() ? "true" : "false"}
                   onClick={() => void refresh()}
                 >
-                  <span class="refresh-icon" classList={{ "is-spinning": refreshing() }}>
+                  <span class={["refresh-icon", { "is-spinning": refreshing() }]}>
                     <RefreshIcon />
                   </span>
                   <span class="btn-label">Refresh</span>
@@ -794,7 +787,7 @@ function Manager() {
                           {(snapshot) => (
                             <tr
                               data-id={snapshot.id}
-                              classList={{
+                              class={{
                                 "is-leaving": leaving().has(snapshot.id),
                                 "is-copied": copiedId() === snapshot.id,
                               }}
@@ -802,8 +795,7 @@ function Manager() {
                               <td class="col-name">
                                 <div class="name-cell">
                                   <a
-                                    class="snapshot-link"
-                                    classList={{ "is-id": snapshot.name === null }}
+                                    class={["snapshot-link", { "is-id": snapshot.name === null }]}
                                     href={preview(snapshot.id)}
                                     target="_blank"
                                     rel="noopener noreferrer"
@@ -881,10 +873,9 @@ function Manager() {
           </Match>
         </Switch>
       </main>
-      <Show when={confirmation()}>
-        {(current) => {
-          const value = current();
-          return value.kind === "delete" ? (
+      <Show when={confirmation()} keyed>
+        {(value) =>
+          value.kind === "delete" ? (
             <ConfirmDialog
               title="Delete local snapshot?"
               confirmLabel={pending() ? "Deleting…" : "Delete local snapshot"}
@@ -917,16 +908,15 @@ function Manager() {
                 snapshots stay on disk.
               </p>
             </ConfirmDialog>
-          );
-        }}
+          )
+        }
       </Show>
       <section class="toasts" aria-label="Notifications" aria-live="polite">
         <ol>
           <For each={toasts()}>
             {(toast) => (
               <li
-                class={`toast is-${toast.tone}`}
-                classList={{ "is-leaving": toast.leaving }}
+                class={[`toast is-${toast.tone}`, { "is-leaving": toast.leaving }]}
                 role={toast.tone === "danger" ? "alert" : "status"}
               >
                 <span class="toast-dot" aria-hidden="true" />
@@ -960,7 +950,7 @@ function ToggleSwitch(props: {
       type="button"
       role="switch"
       class="switch"
-      aria-checked={props.checked}
+      aria-checked={props.checked ? "true" : "false"}
       aria-labelledby={props.labelledBy}
       aria-describedby={props.describedBy}
       disabled={props.disabled}
@@ -978,30 +968,27 @@ function SettingsView(props: {
   onSave: (change: Partial<Limits>) => void;
 }) {
   const suggestedCap = capFields(SUGGESTED_STORAGE_CAP_BYTES);
-  const [capAmount, setCapAmount] = createSignal(suggestedCap.amount);
-  const [capUnit, setCapUnit] = createSignal<CapUnit>(suggestedCap.unit);
-  const [days, setDays] = createSignal(String(SUGGESTED_EXPIRY_DAYS));
-
+  const savedCapBytes = createMemo(() => props.usage?.capBytes);
+  const savedExpiryDays = createMemo(() => props.usage?.expiryDays);
   // Fields start from the saved value, and keep a turned-off value for next time.
-  createEffect(
-    on(
-      () => props.usage?.capBytes,
-      (capBytes) => {
-        if (capBytes === null || capBytes === undefined) return;
-        const fields = capFields(capBytes);
-        setCapAmount(fields.amount);
-        setCapUnit(fields.unit);
-      }
-    )
-  );
-  createEffect(
-    on(
-      () => props.usage?.expiryDays,
-      (expiryDays) => {
-        if (expiryDays !== null && expiryDays !== undefined) setDays(String(expiryDays));
-      }
-    )
-  );
+  const [capAmount, setCapAmount] = createSignal((prev?: string) => {
+    const capBytes = savedCapBytes();
+    return capBytes !== null && capBytes !== undefined
+      ? capFields(capBytes).amount
+      : (prev ?? suggestedCap.amount);
+  });
+  const [capUnit, setCapUnit] = createSignal<CapUnit>((prev?: CapUnit) => {
+    const capBytes = savedCapBytes();
+    return capBytes !== null && capBytes !== undefined
+      ? capFields(capBytes).unit
+      : (prev ?? suggestedCap.unit);
+  });
+  const [days, setDays] = createSignal((prev?: string) => {
+    const expiryDays = savedExpiryDays();
+    return expiryDays !== null && expiryDays !== undefined
+      ? String(expiryDays)
+      : (prev ?? String(SUGGESTED_EXPIRY_DAYS));
+  });
 
   const capDraft = () => {
     const text = capAmount().trim();
@@ -1056,15 +1043,15 @@ function SettingsView(props: {
             <p class="setting-label">Storage used</p>
             <p class="setting-desc">
               <Show when={props.usage} fallback="Counting snapshots…">
-                {(space) =>
-                  `${space().documentCount} snapshot${space().documentCount === 1 ? "" : "s"}`
-                }
+                {(space) => (
+                  <>{`${space().documentCount} snapshot${space().documentCount === 1 ? "" : "s"}`}</>
+                )}
               </Show>
             </p>
           </div>
           <p class="usage-total">
             <Show when={props.usage} fallback={<span class="skeleton is-value" />}>
-              {(space) => formatSize(space().bytes)}
+              {(space) => <>{formatSize(space().bytes)}</>}
             </Show>
           </p>
           <Show when={props.usage?.capBytes !== null && props.usage}>
@@ -1073,8 +1060,7 @@ function SettingsView(props: {
                 {/* The caption below states the same values as text. */}
                 <div class="meter" aria-hidden="true">
                   <div
-                    class="meter-fill"
-                    classList={{ "is-full": capPercent() >= 1 }}
+                    class={["meter-fill", { "is-full": capPercent() >= 1 }]}
                     style={{ transform: `scaleX(${capPercent()})` }}
                   />
                 </div>
@@ -1118,10 +1104,10 @@ function SettingsView(props: {
                 <span class="visually-hidden">Size cap amount</span>
                 <input
                   class="input is-amount"
-                  inputMode="decimal"
+                  inputmode="decimal"
                   autocomplete="off"
                   value={capAmount()}
-                  aria-invalid={capDraft() === undefined}
+                  aria-invalid={capDraft() === undefined ? "true" : "false"}
                   aria-describedby="cap-hint"
                   onInput={(event) => setCapAmount(event.currentTarget.value)}
                 />
@@ -1146,7 +1132,7 @@ function SettingsView(props: {
                   Save
                 </button>
               </Show>
-              <p class="field-hint" id="cap-hint" classList={{ "is-invalid": !capDraft() }}>
+              <p class={["field-hint", { "is-invalid": !capDraft() }]} id="cap-hint">
                 {capDraft() === undefined ? "Enter a size above 0." : ""}
               </p>
             </form>
@@ -1185,10 +1171,10 @@ function SettingsView(props: {
                 <span>After</span>
                 <input
                   class="input is-amount"
-                  inputMode="numeric"
+                  inputmode="numeric"
                   autocomplete="off"
                   value={days()}
-                  aria-invalid={daysDraft() === undefined}
+                  aria-invalid={daysDraft() === undefined ? "true" : "false"}
                   aria-describedby="expiry-hint"
                   onInput={(event) => setDays(event.currentTarget.value)}
                 />
@@ -1203,7 +1189,7 @@ function SettingsView(props: {
                   Save
                 </button>
               </Show>
-              <p class="field-hint" id="expiry-hint" classList={{ "is-invalid": !daysDraft() }}>
+              <p class={["field-hint", { "is-invalid": !daysDraft() }]} id="expiry-hint">
                 {daysDraft() === undefined
                   ? `Enter ${MIN_EXPIRY_DAYS} to ${MAX_EXPIRY_DAYS} days.`
                   : ""}
@@ -1269,16 +1255,23 @@ function ConfirmDialog(props: {
 }) {
   let dialog!: HTMLDialogElement;
   const opener = document.activeElement as HTMLElement | null;
-  onMount(() => {
+  onSettled(() => {
     dialog.showModal();
     // A click on the backdrop lands on the dialog element itself. Escape is the
     // keyboard equivalent and arrives as the cancel event below.
-    dialog.addEventListener("click", (event) => {
+    const onClick = (event: MouseEvent) => {
       if (event.target === dialog && !props.busy) props.onCancel();
-    });
-  });
-  onCleanup(() => {
-    if (opener?.isConnected) opener.focus();
+    };
+    dialog.addEventListener("click", onClick);
+    return () => {
+      dialog.removeEventListener("click", onClick);
+      // The dialog node is still in the DOM here: focusing the opener now is lost when
+      // the modal node is removed. Defer until disposal has removed it, then restore
+      // focus only if the opener is still on the page.
+      queueMicrotask(() => {
+        if (opener?.isConnected) opener.focus();
+      });
+    };
   });
   return (
     <dialog
