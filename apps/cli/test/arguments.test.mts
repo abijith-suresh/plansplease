@@ -26,6 +26,7 @@ test("argument parsing preserves option boundaries and named values", () => {
     help: false,
     json: true,
     open: false,
+    check: false,
     named: { "--name": "Plan" },
     operands: ["--report.html"],
   });

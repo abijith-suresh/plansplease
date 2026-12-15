@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -259,11 +260,20 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const workspace = await mkdtemp(join(tmpdir(), "installed-retention-"));
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  const npmCli =
+    process.platform === "win32"
+      ? join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")
+      : join(dirname(process.execPath), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js");
   const run = (values) => {
+    const viaScript = existsSync(npmCli);
     const result = spawnSync(
-      npm,
-      values.map((value) => (process.platform === "win32" ? `"${value}"` : value)),
-      { cwd: root, encoding: "utf8", shell: process.platform === "win32" }
+      viaScript ? process.execPath : npm,
+      viaScript ? [npmCli, ...values] : values,
+      {
+        cwd: root,
+        encoding: "utf8",
+        shell: false,
+      }
     );
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;

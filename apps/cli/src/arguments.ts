@@ -19,6 +19,7 @@ type ParsedArguments = Readonly<{
   readonly help: boolean;
   readonly json: boolean;
   readonly open: boolean;
+  readonly check: boolean;
   readonly named?: Readonly<Record<string, string>>;
   readonly operands: readonly string[];
 }>;
@@ -27,6 +28,7 @@ type OptionParserOptions = Readonly<{
   readonly valueOptions?: readonly string[];
   readonly allowJson?: boolean;
   readonly allowOpen?: boolean;
+  readonly allowCheck?: boolean;
   readonly allowLeadingHyphenOperand?: (argument: string) => boolean;
   readonly helpTopic: HelpTopic;
 }>;
@@ -59,6 +61,7 @@ export const parseOptions = (
   let help = false;
   let json = false;
   let open = false;
+  let check = false;
   const operands: string[] = [];
   const named: Record<string, string> = {};
 
@@ -89,6 +92,14 @@ export const parseOptions = (
         return Effect.fail(unknownOption(argument, options.helpTopic));
       }
       open = true;
+      continue;
+    }
+
+    if (!optionsEnded && argument === "--check") {
+      if (options.allowCheck !== true) {
+        return Effect.fail(unknownOption(argument, options.helpTopic));
+      }
+      check = true;
       continue;
     }
 
@@ -131,6 +142,7 @@ export const parseOptions = (
     help,
     json,
     open,
+    check,
     ...(Object.keys(named).length === 0 ? {} : { named }),
     operands,
   });

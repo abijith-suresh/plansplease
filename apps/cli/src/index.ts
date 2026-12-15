@@ -20,6 +20,15 @@ import {
   runDocumentCommand,
 } from "./commands/local.js";
 import { runConfigCommand } from "./commands/config.js";
+import {
+  readSkillPreference,
+  resolveAppDataDir,
+  runSkillCommand,
+  runSkillPrompt,
+} from "./commands/skill.js";
+import { runUpdateCommand } from "./commands/update.js";
+import { shouldPromptForSkill } from "./cli-self.js";
+import { createInterface } from "node:readline/promises";
 import { formatHelp, type HelpTopic } from "./help.js";
 import {
   OutputCommandError,
@@ -49,6 +58,11 @@ if (packageJson.name !== "@abijith-suresh/plansplease" || !SEMVER_PATTERN.test(p
 }
 
 const VERSION = packageVersion;
+
+/** The installed package root, derived from this bundled entrypoint. */
+const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
+/** The bundled skills directory inside the installed package. */
+const SKILLS_DIR = join(PACKAGE_ROOT, "skills");
 
 const formatVersion = () => `plansplease ${VERSION}\n`;
 
@@ -129,7 +143,8 @@ const runHelpCommand = (
 
 const command = (
   args: readonly string[],
-  stdout: StdoutWriter
+  stdout: StdoutWriter,
+  stderr: typeof writeStderr = writeStderr
 ): Effect.Effect<number, CliError> => {
   const [argument, ...trailing] = args;
 
@@ -182,6 +197,19 @@ const command = (
 
   if (argument === "config") return runConfigCommand(application, trailing, stdout);
 
+  if (argument === "skill")
+    return runSkillCommand(trailing, stdout, {
+      version: VERSION,
+      skillsDir: SKILLS_DIR,
+    });
+
+  if (argument === "update")
+    return runUpdateCommand(application, trailing, stdout, {
+      version: VERSION,
+      packageRoot: PACKAGE_ROOT,
+      stderr,
+    });
+
   if (argument === "publish" || argument === "get") {
     return runDocumentCommand(argument, application, trailing, stdout, openUrl);
   }
@@ -193,16 +221,74 @@ const command = (
   return runDaemonCommandFromArgs(argument, application, trailing, stdout);
 };
 
+/**
+ * The one-time first-run skill prompt. It runs only for an interactive
+ * terminal with no stored choice, and never throws: a failed install stores
+ * nothing and leaves the command's exit code unchanged.
+ */
+const runFirstRunSkillPrompt = async (
+  args: readonly string[],
+  exitCode: number,
+  stderr: typeof writeStderr
+): Promise<void> => {
+  try {
+    if (
+      !shouldPromptForSkill({
+        args,
+        env: process.env,
+        stdinIsTTY: process.stdin.isTTY === true,
+        stdoutIsTTY: process.stdout.isTTY === true,
+        stderrIsTTY: process.stderr.isTTY === true,
+        hasStoredPreference: false,
+        exitCode,
+      })
+    ) {
+      return;
+    }
+    let hasStoredPreference = false;
+    try {
+      hasStoredPreference = (await readSkillPreference(resolveAppDataDir(process.env))) !== null;
+    } catch {
+      return;
+    }
+    if (hasStoredPreference) {
+      return;
+    }
+    const readline = createInterface({ input: process.stdin, output: process.stderr });
+    try {
+      await runSkillPrompt({
+        deps: { version: VERSION, skillsDir: SKILLS_DIR },
+        ask: (question) => readline.question(question),
+        notify: (message) => stderr(message),
+      });
+    } finally {
+      readline.close();
+    }
+  } catch {
+    // The prompt is best effort and must never change the command's result.
+  }
+};
+
 const runCommand = (
   args: readonly string[],
   stdout: StdoutWriter,
   stderr: typeof writeStderr,
   notice?: string
 ): Effect.Effect<number, CliError> =>
-  command(args, stdout).pipe(
+  command(args, stdout, stderr).pipe(
     Effect.tap(() =>
       Effect.sync(() => {
         if (notice !== undefined) stderr(`${notice}\n`);
+      })
+    ),
+    Effect.tap((exitCode) =>
+      Effect.tryPromise({
+        try: () => runFirstRunSkillPrompt(args, exitCode, stderr),
+        catch: (cause) =>
+          new OutputCommandError({
+            cause,
+            message: `Could not run the skill prompt: ${describe(cause)}`,
+          }),
       })
     ),
     Effect.tapError((error) =>
@@ -233,6 +319,8 @@ const boundary = (program: Effect.Effect<number, CliError>) =>
         "OpenBrowserCommandError",
         "GetCommandError",
         "ConfigCommandError",
+        "SkillCommandError",
+        "UpdateCommandError",
         "OutputCommandError",
       ],
       () => Effect.succeed(1)

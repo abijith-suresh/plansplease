@@ -18,6 +18,8 @@ prerelease build from npm using the `dev` tag.
 npm install --global @abijith-suresh/plansplease@dev
 ```
 
+On first run, it offers to install the agent skill (or run `plansplease skill install`). Update with `plansplease update`.
+
 The [install guide](apps/docs/src/content/docs/guides/install-cli.mdx) also shows
 how to build it from this repository.
 

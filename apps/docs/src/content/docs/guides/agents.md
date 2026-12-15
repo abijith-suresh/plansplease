@@ -16,25 +16,29 @@ read that file or load the skill in a client that supports Agent Skills. The
 sibling `create-html` folder has the page-writing skill. These files match the
 installed CLI.
 
-## Install project skills from GitHub
+## Install the bundled agent skills
 
-This option follows the repository's main branch, which can be ahead of your CLI.
-
-Use the [Vercel Skills CLI](https://github.com/vercel-labs/skills). From a
-project directory, this installs them into that project:
+Run `plansplease skill install` to install the skills that ship inside your
+installed CLI version for the agents you choose. In a terminal, the Vercel
+Skills CLI picker lets you pick which agents receive them — support varies
+by client, and not every agent reads the same directory — and that choice
+is remembered for later non-interactive installs and updates:
 
 ```sh
-npx skills add https://github.com/abijith-suresh/plansplease/tree/main/apps/cli/skills
+plansplease skill install
+plansplease skill status --json
+plansplease skill remove
 ```
 
-From a plansplease checkout, use `npx skills add ./apps/cli/skills`. Add `-g` to
-install them for every project. Pick an agent with `-a codex` (or another
-supported agent) and add `-y` to skip the prompts.
+This uses the bundled copy, so the skill always matches your CLI version —
+never a GitHub `main` URL, which can be ahead of it. On first run,
+plansplease also offers to install the skill interactively (singly, and
+never inside a coding agent); declining is remembered, and
+`plansplease update` refreshes an installed skill. Set
+`PLANSPLEASE_NO_SKILL_PROMPT=1` to turn the offer off.
 
 - `create-html` helps the agent write a standalone page that works offline.
 - `plansplease` covers publishing, naming, finding and deleting snapshots.
-
-Your agent must support project Agent Skills; support varies by client.
 
 ## Ask for a page
 

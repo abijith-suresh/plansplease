@@ -33,6 +33,12 @@ export {
   resolveAppDataPaths,
 } from "./paths.js";
 export {
+  InvalidSkillPreferenceError,
+  type SkillPreference,
+  type SkillPreferenceChoice,
+  validateSkillPreference,
+} from "./skill-preference.js";
+export {
   V1_CLEANUP_INTERVAL_HOURS,
   V1_MAX_BUNDLE_FILES,
   V1_MAX_BUNDLE_MANIFEST_BYTES,
