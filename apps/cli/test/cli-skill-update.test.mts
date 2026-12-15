@@ -714,6 +714,90 @@ test("the prompt stores declined, installs interactively on explicit yes, and st
   });
 });
 
+test("a re-sorted but unchanged lock entry counts as cancelled, a changed entry as landed", async () => {
+  await withTempDirectory("plansplease-lock-order-", async (root) => {
+    // A pre-existing entry as Skills <=1.9 wrote it: keys in reverse order,
+    // including a nested object. Skills 1.10+ re-sorts the whole lock when
+    // the agent picker is submitted, before the final confirm.
+    const unsortedLock = `{
+  "version": 3,
+  "skills": {
+    "plansplease": {
+      "updatedAt": "2026-12-15T00:00:00.000Z",
+      "sourceType": "local",
+      "source": "plansplease",
+      "skillFolderHash": "abc123",
+      "meta": { "zeta": 1, "alpha": 2 },
+      "installedAt": "2026-01-01T00:00:00.000Z"
+    }
+  },
+  "lastSelectedAgents": ["codex"]
+}
+`;
+    // The same content with every object's keys sorted.
+    const sortedLock = (updatedAt: string): string => `{
+  "lastSelectedAgents": ["codex"],
+  "skills": {
+    "plansplease": {
+      "installedAt": "2026-01-01T00:00:00.000Z",
+      "meta": { "alpha": 2, "zeta": 1 },
+      "skillFolderHash": "abc123",
+      "source": "plansplease",
+      "sourceType": "local",
+      "updatedAt": "${updatedAt}"
+    }
+  },
+  "version": 3
+}
+`;
+    const makeDeps = (
+      afterLock: string
+    ): { readonly deps: SkillCommandDeps; readonly appDataDir: string } => {
+      const suffix = Math.random().toString(36).slice(2);
+      const appDataDir = join(root, `data-${suffix}`);
+      const homeDir = join(root, `home-${suffix}`);
+      const lockPath = skillLockPath({}, homeDir);
+      mkdirSync(dirname(lockPath), { recursive: true });
+      writeFileSync(lockPath, unsortedLock);
+      return {
+        appDataDir,
+        deps: {
+          version: cliVersion,
+          skillsDir: join(packageRoot, "skills"),
+          appDataDir,
+          homeDir,
+          platform: "linux",
+          stdinIsTTY: true,
+          stdoutIsTTY: true,
+          env: {},
+          // The Skills CLI exits 0 after re-sorting the lock, then the
+          // user cancels at the confirm step: nothing is installed.
+          inherit: async () => {
+            writeFileSync(lockPath, afterLock);
+            return 0;
+          },
+        },
+      };
+    };
+
+    // Only the key order changed: treated as cancelled, nothing stored.
+    {
+      const { deps, appDataDir } = makeDeps(sortedLock("2026-12-15T00:00:00.000Z"));
+      await assert.rejects(installBundledSkill(deps, "inherit"), /cancelled/u);
+      assert.equal(await readSkillPreference(appDataDir), null);
+    }
+
+    // A genuinely changed entry (new updatedAt) still counts as landed.
+    {
+      const { deps, appDataDir } = makeDeps(sortedLock("2026-12-15T01:00:00.000Z"));
+      await installBundledSkill(deps, "inherit");
+      const stored = await readSkillPreference(appDataDir);
+      assert.equal(stored?.choice, "installed");
+      assert.equal(stored?.version, cliVersion);
+    }
+  });
+});
+
 test("LastSelectedAgents are read tolerantly from the lock file", async () => {
   await withTempDirectory("plansplease-lock-", async (root) => {
     const lockPath = join(root, ".skill-lock.json");

@@ -216,8 +216,32 @@ export const readSkillsLockSnapshot = async (lockPath: string): Promise<SkillsLo
 export const readLastSelectedAgents = async (lockPath: string): Promise<readonly string[]> =>
   (await readSkillsLockSnapshot(lockPath)).agents;
 
+/**
+ * Recursively sorts object keys, mirroring the Skills CLI's `stringifyLock`:
+ * Skills 1.10+ re-sorts the whole lock when the agent picker is submitted, so
+ * a cancel after the picker can rewrite an entry's bytes (key order only)
+ * without changing its content.
+ */
+const sortKeysDeep = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(sortKeysDeep);
+  }
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(record).sort()) {
+      sorted[key] = sortKeysDeep(record[key]);
+    }
+    return sorted;
+  }
+  return value;
+};
+
+const stringifyLockEntry = (value: unknown): string | undefined =>
+  JSON.stringify(sortKeysDeep(value));
+
 const lockEntriesEqual = (left: unknown, right: unknown): boolean =>
-  JSON.stringify(left) === JSON.stringify(right);
+  stringifyLockEntry(left) === stringifyLockEntry(right);
 
 const sameAgents = (left: readonly string[], right: readonly string[]): boolean =>
   left.length === right.length && left.every((agent, index) => right[index] === agent);
