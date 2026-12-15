@@ -65,6 +65,14 @@ const packageJson = JSON.parse(readFileSync(resolve(packageRoot, "package.json")
   readonly version: string;
 };
 const cliVersion: string = packageJson.version;
+/**
+ * The channel this build belongs to. The Publish workflow stamps the package
+ * version to a `-dev.` prerelease before testing, so expectations must
+ * derive the channel (and dist-tag) from the installed version instead of
+ * assuming a stable build.
+ */
+const installedChannel = inferChannel(cliVersion);
+const installedTag = channelTag(installedChannel);
 
 /** A plain release newer than the installed one, whatever the current patch is. */
 const newerVersion = (): string => {
@@ -960,19 +968,22 @@ test("update --check is read-only, reports installMethod, and exits 0", async ()
     assert.deepEqual(JSON.parse(result.stdout), {
       from: cliVersion,
       to: target,
-      channel: "stable",
+      channel: installedChannel,
       updateAvailable: true,
       installMethod: "global-npm",
     });
     assert.deepEqual(tools.readLog(), [
-      { tool: "npm", args: ["view", `${PACKAGE_NAME}@latest`, "version"] },
+      { tool: "npm", args: ["view", `${PACKAGE_NAME}@${installedTag}`, "version"] },
       { tool: "npm", args: ["root", "-g"] },
     ]);
     const text = tools.run("update", "--check");
     assert.equal(text.status, 0, text.stderr);
     assert.match(
       text.stdout,
-      new RegExp(`Update available: plansplease ${cliVersion} → ${target} \\(stable\\)`, "u")
+      new RegExp(
+        `Update available: plansplease ${cliVersion} → ${target} \\(${installedChannel}\\)`,
+        "u"
+      )
     );
     assert.match(text.stdout, /Install method: global-npm/u);
 
@@ -1007,7 +1018,7 @@ test("update --check is read-only, reports installMethod, and exits 0", async ()
     assert.deepEqual(JSON.parse(result.stdout), {
       from: cliVersion,
       to: target,
-      channel: "stable",
+      channel: installedChannel,
       updateAvailable: true,
       installMethod: "unsupported",
       note: "An update would be refused because this is not a global npm installation (unsupported-install).",
@@ -1021,7 +1032,7 @@ test("update --check is read-only, reports installMethod, and exits 0", async ()
     assert.deepEqual(JSON.parse(result.stdout), {
       from: cliVersion,
       to: "0.0.0-dev.20261215.1",
-      channel: "stable",
+      channel: installedChannel,
       updateAvailable: false,
       installMethod: "global-npm",
       note: "An update would be refused because 0.0.0-dev.20261215.1 looks like a placeholder release (no-stable-release).",
@@ -1045,7 +1056,7 @@ test("update --check is read-only, reports installMethod, and exits 0", async ()
     assert.equal(result.status, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: false,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: null,
       updated: false,
@@ -1061,7 +1072,7 @@ test("update refuses placeholder and implicit downgrade targets with distinct co
     assert.equal(result.status, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: false,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: "0.0.0-dev.20261215.1",
       updated: false,
@@ -1080,7 +1091,7 @@ test("update refuses placeholder and implicit downgrade targets with distinct co
     assert.equal(result.status, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: false,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: older,
       updated: false,
@@ -1101,7 +1112,7 @@ test("update refuses a non-global install with the exact npm command", async () 
     assert.equal(result.status, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: false,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: target,
       updated: false,
@@ -1139,7 +1150,7 @@ test("update installs the exact target, verifies the shim and refreshes the skil
     assert.equal(result.stdout.trim().split("\n").length, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: true,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: target,
       updated: true,
@@ -1149,7 +1160,7 @@ test("update installs the exact target, verifies the shim and refreshes the skil
     assert.deepEqual(
       log.filter((entry) => entry.tool === "npm").map((entry) => entry.args),
       [
-        ["view", `${PACKAGE_NAME}@latest`, "version"],
+        ["view", `${PACKAGE_NAME}@${installedTag}`, "version"],
         ["root", "-g"],
         ["install", "-g", `${PACKAGE_NAME}@${target}`],
         ["prefix", "-g"],
@@ -1175,7 +1186,7 @@ test("update text mode inherits the npm install output", async () => {
     assert.match(result.stdout, /added 1 package in 1s/u);
     assert.match(
       result.stdout,
-      new RegExp(`plansplease updated ${cliVersion} → ${target} \\(stable\\)`, "u")
+      new RegExp(`plansplease updated ${cliVersion} → ${target} \\(${installedChannel}\\)`, "u")
     );
   });
 });
@@ -1193,7 +1204,7 @@ test("a failed skill refresh after a successful update warns but still succeeds"
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: true,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: target,
       updated: true,
@@ -1274,7 +1285,7 @@ test("update refuses with stop-failed when the running daemon cannot be stopped"
     assert.equal(code, 1);
     assert.deepEqual(JSON.parse(stdoutChunks.join("")), {
       ok: false,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: target,
       updated: false,
