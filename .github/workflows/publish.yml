@@ -7,17 +7,16 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: publish
-  queue: max
-  cancel-in-progress: false
-
 jobs:
   release:
     name: Stable release
     if: github.repository == 'abijith-suresh/plansplease' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    concurrency:
+      group: publish
+      queue: max
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
@@ -85,6 +84,11 @@ jobs:
     if: github.repository == 'abijith-suresh/plansplease' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    outputs:
+      built: ${{ steps.plan.outputs.build == 'true' && steps.publish.outcome == 'success' && 'true' || 'false' }}
+    concurrency:
+      group: dev-build
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
@@ -139,3 +143,18 @@ jobs:
           else
             echo "Built and smoke-tested \`$VERSION\`. Set \`NPM_PUBLISH_DEV=true\` to publish dev builds." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  failure-issue:
+    name: failure-issue
+    if: ${{ !cancelled() }}
+    needs: [dev]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - uses: abijith-suresh/workflows/.github/actions/failure-issue@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
+        with:
+          needs: ${{ toJSON(needs) }}
+          built: ${{ needs.dev.outputs.built }}
