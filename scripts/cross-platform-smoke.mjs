@@ -144,6 +144,26 @@ const runSmoke = async () => {
   delete environment.PLANSPLEASE_APP_DATA_DIR;
   delete environment.PLANSPLEASE_DATA_DIR;
   delete environment.PLANSPLEASE_RUNTIME_DIR;
+  // Host-agent detection must not depend on whichever agent runs the smoke.
+  for (const key of Object.keys(environment)) {
+    if (
+      key === "CLAUDECODE" ||
+      key === "CLAUDE_CODE" ||
+      key.startsWith("CLAUDE_CODE_") ||
+      key.startsWith("CODEX_") ||
+      key.startsWith("OPENCODE") ||
+      key === "AI_AGENT" ||
+      key.startsWith("COPILOT_") ||
+      key === "GEMINI_CLI" ||
+      key.startsWith("CURSOR_") ||
+      key.startsWith("AIDER_") ||
+      key === "ANTIGRAVITY_AGENT" ||
+      key === "AUGMENT_AGENT" ||
+      key === "REPL_ID"
+    ) {
+      delete environment[key];
+    }
+  }
   let execute;
   try {
     const tarball = pack(packageDestination);
@@ -392,7 +412,7 @@ const runSmoke = async () => {
     );
     const skillStatus = JSON.parse(text(execute(["skill", "status", "--json"]).stdout));
     assert.equal(skillStatus.installed, true, "packed CLI skill status reports installed");
-    assert.deepEqual(skillStatus.agents, ["codex"]);
+    assert.deepEqual(skillStatus.agents, ["universal", "codex"]);
     assert.equal(skillStatus.canonicalSkillMatchesBundled, true);
     const skillRemoved = execute(["skill", "remove", "--json"]);
     assertSuccessful(skillRemoved, "packed CLI skill remove");

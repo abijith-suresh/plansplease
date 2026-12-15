@@ -206,7 +206,7 @@ the Vercel Skills CLI picker so you choose which agents receive the skill;
 without a terminal, the agents recorded from your last picker choice are
 used. With no subcommand, skill shows status. The choice is remembered in
 preferences.json, and plansplease update refreshes an installed skill.
-Set PLANSPLEASE_NO_SKILL_PROMPT=1 to turn off the first-run offer.
+Set PLANSPLEASE_NO_SKILL_PROMPT=1 (or true/yes) to turn off the offer.
 
 Options:
   -h, --help             Show this help message

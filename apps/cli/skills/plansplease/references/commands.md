@@ -59,8 +59,9 @@ failure, 0 on success — except where a result below says otherwise.
   skills with the pinned Vercel Skills CLI (never a GitHub `main` URL, so
   the skill always matches the CLI version) for the agents you pick: in a
   terminal the Skills CLI picker runs and the choice is remembered;
-  without a terminal the recorded agents are reused with `-y`, or the
-  Skills CLI defaults apply when none are recorded. `remove` deletes them
+  without a terminal a bounded agent list is used instead: the canonical
+  `universal` target, the recorded agents, and the host agent when inside
+  one — never a bare `-y`. `remove` deletes them
   again and records a declined choice; no subcommand means `status`.
   `status --json` returns `{"installed", "installedVersion", "cliVersion",
   "upToDate", "agents", "canonicalSkillMatchesBundled", "preference"}`.
@@ -79,7 +80,7 @@ failure, 0 on success — except where a result below says otherwise.
   (any install method, exit 0 unless the version lookup fails) and reports
   `{"from", "to", "channel", "updateAvailable", "installMethod", "note"?}`.
   A real update stops the daemon, installs the exact target version,
-  verifies the installed shim, and refreshes the agent skill
+  verifies the new install's entry point, and refreshes the agent skill
   non-interactively when it was installed. Refusal codes:
   `no-stable-release` (placeholder), `downgrade` (older target without an
   explicit `--channel`), `unsupported-install`, `update-check-failed`

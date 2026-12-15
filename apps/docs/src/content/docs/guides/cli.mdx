@@ -178,8 +178,8 @@ turns the offer off.
 the channel defaults to the installed version's channel (`-dev.`
 prereleases use the `dev` tag, everything else `latest`), and an explicit
 `--channel` may deliberately downgrade. It stops the daemon through the
-normal stop path first, installs the exact target, verifies the installed
-shim, and refreshes an installed skill non-interactively. Local checkouts,
+normal stop path first, installs the exact target, verifies the new
+install's entry point, and refreshes an installed skill non-interactively. Local checkouts,
 `npx` runs and other package managers are refused with the exact
 `npm install -g @abijith-suresh/plansplease@<version>` command to run
 instead. `update --json` prints one object on stdout: for an update,
