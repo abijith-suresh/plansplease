@@ -1,5 +1,35 @@
 # @abijith-suresh/plansplease
 
+## 1.0.0
+
+### Major Changes
+
+- fe8dcf6: First stable release. plansplease publishes an HTML file, or a folder with `index.html`, as an immutable snapshot and prints a link that keeps working on this computer. Everything runs locally: there is no hosted service, account or upload.
+
+### Minor Changes
+
+- 3042d61: `plansplease list` shows your local snapshots and `plansplease delete <id>` deletes one.
+- 761dc99: `plansplease ui` opens a local manager in your browser to sort, copy, delete and configure your snapshots. It works from the keyboard and on a phone.
+- b92c693: Local storage has no size cap and snapshots never expire by default. Set limits with `plansplease config set storage-cap <size>` and `plansplease config set expiry-days <days>`, or in the manager's Settings view, and remove them with `plansplease config unset <key>`. `plansplease usage` shows the snapshot count, total size and limits.
+- d512a1d: Add `plansplease skill install`, `plansplease skill remove` and `plansplease skill status` for the agent skills bundled with your CLI version, an interactive first-run offer to install them, and `plansplease update` to update a global npm installation (with `--check` and `--channel dev|stable`). `plansplease update` stops the daemon, verifies the new binary, and refreshes an installed skill.
+- 1ab3584: Snapshots are named after their file or folder, so `typescript-v6-vs-v7-comparison.html` becomes "Typescript v6 vs v7 comparison". Use `plansplease publish --name "<name>"` to choose another name.
+
+### Patch Changes
+
+- e6e960c: Install the bundled agent skills with `plansplease skill install`. The skills also ship inside the npm package. The create-html skill includes a light and dark HTML document starter.
+- e4586e5: `plansplease status` now reports the daemon as stopped while it is shutting down instead of failing with an unavailable-endpoint error.
+- 002dc4a: If a daemon from a different plansplease version is running, the CLI asks you to run `plansplease stop` instead of reusing it.
+- 0b574d0: If your local data was written by an incompatible earlier version, plansplease asks you to reset it instead of trying to convert it.
+- 9b435fd: Fix `plansplease skill install` recording a skill as installed when the Skills CLI picker was cancelled after only re-sorting the lock entry's keys. Lock entries are now compared by content, independent of key order.
+- 7f74c4b: Cancelling a manager confirmation dialog returns keyboard focus to the control that opened it.
+- 1c9d86f: Upgrade the local manager UI to Solid 2.
+- 6930081: `plansplease clean` removes expired snapshots and finishes interrupted storage work in one pass.
+- 98ccf78: The plansplease skill shows agents where to find the installed skill and how to compare two snapshots of the same report.
+- 7402ceb: The package is now `@abijith-suresh/plansplease` and the command is `plansplease`. Local data lives in a `plansplease` data directory instead of the old `planview` one, and is not copied over. If the old directory still exists, the CLI says so and you can delete it. The package metadata links to the source repository.
+- 397da1f: plansplease needs Node.js 24.19.0 or later and npm 11 or later.
+- a2172f6: Harden `plansplease skill install`: a cancelled Skills CLI picker no longer records a false install (the lock entry must actually change), non-interactive installs use a bounded agent list (universal, your recorded choices, and the host agent) instead of falling back to every agent, replays always include the universal target, and the first-run prompt also stays silent inside more coding-agent environments.
+- 7e54b7f: Fix the skill and update tests so they pass under the dev-build version stamp (`<version>-dev.<date>.<run>`) used by the Publish workflow, restoring dev builds.
+
 ## 0.1.7
 
 ### Patch Changes

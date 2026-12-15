@@ -1,6 +1,6 @@
 {
   "name": "@abijith-suresh/plansplease",
-  "version": "0.1.7",
+  "version": "1.0.0",
   "description": "Turn an HTML file into a durable, immutable localhost URL.",
   "repository": {
     "type": "git",
