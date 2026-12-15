@@ -10,6 +10,7 @@ import {
 } from "@plansplease/core";
 import { Effect } from "effect";
 import {
+  boundedSkillAgentIds,
   buildSkillInstallArgs,
   buildSkillRemoveArgs,
   BUNDLED_SKILL_NAMES,
@@ -17,6 +18,7 @@ import {
   inheritCommand,
   invocationFor,
   parseSkillPromptAnswer,
+  sanitizeAgentIds,
   skillLockPath,
   SKILL_PROMPT_QUESTION,
   type CommandCapture,
@@ -177,22 +179,48 @@ const storePreference = async (
   return preference;
 };
 
-/** Reads `lastSelectedAgents` from a Skills CLI lock file, tolerantly. */
-export const readLastSelectedAgents = async (lockPath: string): Promise<readonly string[]> => {
+export type SkillsLockSnapshot = Readonly<{
+  /** Sanitized `lastSelectedAgents` (well-formed IDs, de-duplicated). */
+  readonly agents: readonly string[];
+  /** The lock's `plansplease` skill entry, or null when absent/unreadable. */
+  readonly planspleaseEntry: unknown;
+}>;
+
+/**
+ * Snapshots the parts of the Skills CLI lock that prove an install landed:
+ * the selected agents and plansplease's own lock entry. Tolerant of a
+ * missing or malformed lock file.
+ */
+export const readSkillsLockSnapshot = async (lockPath: string): Promise<SkillsLockSnapshot> => {
   try {
     const decoded: unknown = JSON.parse(await readFile(lockPath, "utf8"));
     if (decoded === null || typeof decoded !== "object" || Array.isArray(decoded)) {
-      return [];
+      return { agents: [], planspleaseEntry: null };
     }
-    const agents = (decoded as Record<string, unknown>)["lastSelectedAgents"];
-    if (!Array.isArray(agents)) return [];
-    return Object.freeze(
-      agents.filter((agent): agent is string => typeof agent === "string" && agent.trim() !== "")
-    );
+    const record = decoded as Record<string, unknown>;
+    const agents = Array.isArray(record["lastSelectedAgents"])
+      ? sanitizeAgentIds(record["lastSelectedAgents"])
+      : [];
+    const skills = record["skills"];
+    const entry =
+      skills !== null && typeof skills === "object" && !Array.isArray(skills)
+        ? ((skills as Record<string, unknown>)["plansplease"] ?? null)
+        : null;
+    return { agents, planspleaseEntry: entry };
   } catch {
-    return [];
+    return { agents: [], planspleaseEntry: null };
   }
 };
+
+/** Reads sanitized `lastSelectedAgents` from a Skills CLI lock file, tolerantly. */
+export const readLastSelectedAgents = async (lockPath: string): Promise<readonly string[]> =>
+  (await readSkillsLockSnapshot(lockPath)).agents;
+
+const lockEntriesEqual = (left: unknown, right: unknown): boolean =>
+  JSON.stringify(left) === JSON.stringify(right);
+
+const sameAgents = (left: readonly string[], right: readonly string[]): boolean =>
+  left.length === right.length && left.every((agent, index) => right[index] === agent);
 
 /** The canonical user-wide skills directory the Skills CLI writes to. */
 export const canonicalSkillsDir = (homeDir: string): string => join(homeDir, ".agents", "skills");
@@ -281,7 +309,11 @@ const executeSkillsCli = async (
   const inherit = deps.inherit ?? inheritCommand;
   const args =
     kind === "install"
-      ? buildSkillInstallArgs(deps.skillsDir, { agents, interactive })
+      ? buildSkillInstallArgs(deps.skillsDir, {
+          agents,
+          interactive,
+          env: deps.env ?? process.env,
+        })
       : buildSkillRemoveArgs();
   const invocation = invocationFor(deps.platform ?? process.platform, "npx", args);
   const result =
@@ -303,10 +335,13 @@ const isInteractive = (deps: SkillExecutionDeps, mode: "capture" | "inherit"): b
 
 /**
  * Installs the bundled skills with the pinned Vercel Skills CLI and records
- * the choice. In a terminal the Skills CLI's own agent picker runs and the
- * picked agents are read back from its lock file; otherwise the stored
- * agents (or the Skills CLI defaults) are used non-interactively. Throws
- * SkillCommandError and stores nothing when the Skills CLI fails.
+ * the choice. In a terminal the Skills CLI's own agent picker runs;
+ * otherwise a bounded explicit agent list (universal, stored choices, host
+ * agent) is passed. The install only counts as landed when plansplease's
+ * lock entry is new or changed — a picker cancelled with Ctrl+C/Esc exits 0
+ * without installing, so that case fails and stores nothing. Throws
+ * SkillCommandError and stores nothing when the Skills CLI fails or the
+ * install did not land.
  */
 export const installBundledSkill = async (
   deps: SkillCommandDeps,
@@ -320,6 +355,9 @@ export const installBundledSkill = async (
   }
   const stored = await readSkillPreference(appDataDir);
   const interactive = isInteractive(deps, mode);
+  const env = deps.env ?? process.env;
+  const lockPath = skillLockPath(env, homeDirFor(deps));
+  const before = await readSkillsLockSnapshot(lockPath);
   try {
     await executeSkillsCli("install", deps, mode, interactive, stored?.agents ?? []);
   } catch (cause) {
@@ -329,9 +367,19 @@ export const installBundledSkill = async (
       `Could not install the plansplease agent skill: ${describe(cause)}. Check that npx is available and can reach the npm registry, then run plansplease skill install again.`
     );
   }
+  const after = await readSkillsLockSnapshot(lockPath);
+  if (lockEntriesEqual(before.planspleaseEntry, after.planspleaseEntry)) {
+    throw skillFailure(
+      "install",
+      new Error("the Skills CLI lock entry for plansplease did not change"),
+      "Could not install the plansplease agent skill: the Skills CLI finished without installing it (it may have been cancelled). Run plansplease skill install again in a terminal."
+    );
+  }
   const agents = interactive
-    ? await readLastSelectedAgents(skillLockPath(deps.env ?? process.env, homeDirFor(deps)))
-    : (stored?.agents ?? []);
+    ? sameAgents(before.agents, after.agents)
+      ? []
+      : after.agents
+    : boundedSkillAgentIds({ storedAgents: stored?.agents, env });
   return storePreference(deps, "install", preferenceFor("installed", deps.version, agents));
 };
 
@@ -379,7 +427,8 @@ export const skillStatus = (
   canonicalSkillMatchesBundled = false
 ): SkillStatus => {
   const recordedVersion = preference?.choice === "installed" ? (preference.version ?? null) : null;
-  const installedVersion = recordedVersion ?? (canonicalSkillMatchesBundled ? cliVersion : null);
+  // No installed skill on disk means no installed version to report.
+  const installedVersion = canonicalSkillMatchesBundled ? (recordedVersion ?? cliVersion) : null;
   return {
     installed: canonicalSkillMatchesBundled,
     installedVersion,
@@ -529,15 +578,22 @@ export const runSkillCommand = (
         try: async () => {
           const preference = await run;
           const installed = action === "install";
+          // Text output honours the actual on-disk state, not just the action.
+          const textMessage = installed
+            ? statusText(
+                skillStatus(
+                  preference,
+                  deps.version,
+                  bundledSkillsMatchCanonical(deps.skillsDir, canonicalSkillsDir(homeDirFor(deps)))
+                )
+              )
+            : "plansplease agent skill removed.\n";
           await Effect.runPromise(
             writeCommandResult(
               stdout,
               format,
               { installed, preference, version: deps.version },
-              () =>
-                installed
-                  ? "plansplease agent skill installed.\n"
-                  : "plansplease agent skill removed.\n"
+              () => textMessage
             )
           );
           return 0;

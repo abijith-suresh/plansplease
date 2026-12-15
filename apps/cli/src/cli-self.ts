@@ -192,22 +192,98 @@ export type SkillCommandKind = "install" | "remove" | "status";
  * `--copy` (rather than symlinking) keeps the installed skill working when
  * the package is replaced by an update and avoids Windows symlink issues.
  * Agent selection is deliberately delegated to the Skills CLI: interactively
- * it shows its own picker, and non-interactively the stored agent IDs (or
- * its own defaults) are used. Never pass `--agent '*'`, which would write a
+ * it shows its own picker, and non-interactively a bounded explicit agent
+ * list (universal, stored choices, host agent) is used. Never pass `--agent '*'`, which would write a
  * copy into every agent folder the Skills CLI knows about. Keep this flag
  * set identical across the CLIs that bundle skills.
  */
 export const SKILL_INSTALL_BASE_FLAGS = ["-g", "--skill", "*", "--copy", "--no-telemetry"] as const;
 
 /**
+ * The canonical universal agent in skills 1.11.0 (`UNIVERSAL_AGENT_ID` in
+ * its discovery chunk): installs into the shared `~/.agents/skills` copy.
+ */
+export const UNIVERSAL_AGENT_ID = "universal";
+
+const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/u;
+
+/** Keeps only well-formed agent IDs, de-duplicated in first-seen order. */
+export const sanitizeAgentIds = (values: readonly unknown[]): readonly string[] => {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    if (typeof value !== "string" || !AGENT_ID_PATTERN.test(value) || seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    result.push(value);
+  }
+  return Object.freeze(result);
+};
+
+/**
+ * The host agent from environment variables, when the command runs inside a
+ * coding agent: Claude Code, Codex, OpenCode, or Muse.
+ */
+export const detectHostAgent = (
+  env: Readonly<Record<string, string | undefined>>
+): string | undefined => {
+  const keys = Object.keys(env).filter((key) => env[key] !== undefined);
+  if (
+    keys.some(
+      (key) => key === "CLAUDECODE" || key === "CLAUDE_CODE" || key.startsWith("CLAUDE_CODE_")
+    )
+  ) {
+    return "claude-code";
+  }
+  if (keys.some((key) => key.startsWith("CODEX_"))) {
+    return "codex";
+  }
+  if (
+    keys.some((key) => key.startsWith("OPENCODE")) ||
+    env["AI_AGENT"]?.trim().toLowerCase() === "opencode"
+  ) {
+    return "opencode";
+  }
+  if (keys.some((key) => key.startsWith("COPILOT_"))) {
+    return "github-copilot";
+  }
+  return undefined;
+};
+
+/**
+ * The bounded agent list for a non-interactive install: the canonical
+ * universal target first (so the shared copy always exists), then the
+ * stored picker choices, then the host agent — sanitized, de-duplicated,
+ * and never empty, never `*`, never a bare `-y` with no `--agent`.
+ */
+export const boundedSkillAgentIds = (
+  options: Readonly<{
+    readonly storedAgents?: readonly string[] | undefined;
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+  }> = {}
+): readonly string[] => {
+  const host = detectHostAgent(options.env ?? {});
+  return sanitizeAgentIds([
+    UNIVERSAL_AGENT_ID,
+    ...(options.storedAgents ?? []),
+    ...(host === undefined ? [] : [host]),
+  ]);
+};
+
+/**
  * Arguments for installing every bundled skill. Interactive installs get no
  * `--agent` and no `-y`, so the Skills CLI picker runs. Non-interactive
- * installs pass `-y` with the stored agent IDs, or with no `--agent` when
- * none are stored, so the Skills CLI's own defaults apply.
+ * installs always pass an explicit bounded `--agent` list (universal,
+ * stored choices, host agent) plus `-y`; never a bare `-y`, never `'*'`.
  */
 export const buildSkillInstallArgs = (
   bundledSkillsDir: string,
-  options: Readonly<{ readonly agents?: readonly string[]; readonly interactive?: boolean }> = {}
+  options: Readonly<{
+    readonly agents?: readonly string[];
+    readonly interactive?: boolean;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  }> = {}
 ): readonly string[] => {
   const base = [
     "--yes",
@@ -219,8 +295,8 @@ export const buildSkillInstallArgs = (
   if (options.interactive === true) {
     return base;
   }
-  const agents = options.agents ?? [];
-  return agents.length > 0 ? [...base, "--agent", ...agents, "-y"] : [...base, "-y"];
+  const agents = boundedSkillAgentIds({ storedAgents: options.agents, env: options.env });
+  return [...base, "--agent", ...agents, "-y"];
 };
 
 /** Arguments for removing every bundled skill, user-wide and non-interactively. */
@@ -427,25 +503,29 @@ export const invocationFor = (
   if (script !== null) {
     return { command: execPath, args: [script, ...args], shell: false, timeoutMs };
   }
+  // Last resort only: a .cmd shim through a shell. Whitespace-bearing or
+  // otherwise unsafe arguments are refused outright rather than mangled by
+  // cmd.exe quoting (DEP0190 territory).
+  const shellFallback = (command: string): CommandInvocation => {
+    const whitespaceArg = args.find((arg) => /\s/u.test(arg));
+    if (whitespaceArg !== undefined) {
+      throw new Error(
+        `Refusing to run ${name} through a Windows shell with an argument containing whitespace (${JSON.stringify(whitespaceArg)}); no npm CLI script was found next to node or the PATH shim.`
+      );
+    }
+    if (!args.every(isShellSafeArg)) {
+      throw new Error(`Refusing to run ${name} through a Windows shell with unsafe arguments.`);
+    }
+    return { command, args, shell: true, timeoutMs };
+  };
   if (pathFound !== null) {
     if (platform === "win32" && /\.(cmd|bat)$/iu.test(pathFound)) {
-      if (!args.every(isShellSafeArg)) {
-        throw new Error(`Refusing to run ${name} through a Windows shell with unsafe arguments.`);
-      }
-      return {
-        command: pathFound.includes(" ") ? `"${pathFound}"` : pathFound,
-        args,
-        shell: true,
-        timeoutMs,
-      };
+      return shellFallback(pathFound.includes(" ") ? `"${pathFound}"` : pathFound);
     }
     return { command: pathFound, args, shell: false, timeoutMs };
   }
   if (platform === "win32") {
-    if (!args.every(isShellSafeArg)) {
-      throw new Error(`Refusing to run ${name} through a Windows shell with unsafe arguments.`);
-    }
-    return { command: `${name}.cmd`, args, shell: true, timeoutMs };
+    return shellFallback(`${name}.cmd`);
   }
   return { command: name, args, shell: false, timeoutMs };
 };
@@ -572,7 +652,20 @@ export const promptOptOutFromEnv = (env: Readonly<Record<string, string | undefi
   return value === "1" || value === "true" || value === "yes";
 };
 
-const AGENT_ENV_EXACT_KEYS = new Set(["CLAUDECODE", "GEMINI_CLI", "CURSOR_AGENT"]);
+const AGENT_ENV_EXACT_KEYS = new Set([
+  "CLAUDECODE",
+  "CLAUDE_CODE",
+  "AI_AGENT",
+  "GEMINI_CLI",
+  "CURSOR_AGENT",
+  "CURSOR_TRACE_ID",
+  "COPILOT_MODEL",
+  "COPILOT_ALLOW_ALL",
+  "COPILOT_GITHUB_TOKEN",
+  "ANTIGRAVITY_AGENT",
+  "AUGMENT_AGENT",
+  "REPL_ID",
+]);
 const AGENT_ENV_PREFIXES = ["CLAUDE_CODE_", "CODEX_", "OPENCODE", "AIDER_"] as const;
 
 /**

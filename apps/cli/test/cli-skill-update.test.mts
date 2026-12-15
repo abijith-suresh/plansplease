@@ -18,7 +18,9 @@ import { Effect } from "effect";
 import type { LocalApplication } from "@plansplease/local";
 import {
   assessUpdateCheck,
+  boundedSkillAgentIds,
   buildSkillInstallArgs,
+  detectHostAgent,
   buildSkillRemoveArgs,
   channelTag,
   compareVersions,
@@ -45,6 +47,7 @@ import {
 import {
   bundledSkillsMatchCanonical,
   directoriesMatch,
+  installBundledSkill,
   readLastSelectedAgents,
   readSkillPreference,
   runSkillPrompt,
@@ -65,6 +68,14 @@ const packageJson = JSON.parse(readFileSync(resolve(packageRoot, "package.json")
   readonly version: string;
 };
 const cliVersion: string = packageJson.version;
+/**
+ * The channel this build belongs to. The Publish workflow stamps the package
+ * version to a `-dev.` prerelease before testing, so expectations must
+ * derive the channel (and dist-tag) from the installed version instead of
+ * assuming a stable build.
+ */
+const installedChannel = inferChannel(cliVersion);
+const installedTag = channelTag(installedChannel);
 
 /** A plain release newer than the installed one, whatever the current patch is. */
 const newerVersion = (): string => {
@@ -256,6 +267,17 @@ test("npm and npx invocations prefer the node-bundled CLI script and never need 
     }),
     { command: "npm.cmd", args: ["root", "-g"], shell: true, timeoutMs: 120_000 }
   );
+  // The shell fallback rejects whitespace-bearing args with a clear error.
+  assert.throws(
+    () =>
+      invocationFor("win32", "npx", ["add", "C:\\Users\\John Doe\\skills"], {
+        execPath: "C:\\node\\node.exe",
+        pathFound: "C:\\stub\\npx.cmd",
+        pathScript: null,
+        nodeScript: null,
+      }),
+    /whitespace/u
+  );
   assert.equal(isShellSafeArg("C:\\Users\\John Doe\\skills"), true);
   assert.equal(isShellSafeArg("x&calc"), false);
   assert.equal(isShellSafeArg("@abijith-suresh/plansplease@1.2.3"), true);
@@ -309,17 +331,60 @@ test("skill install delegates agent selection to the Skills CLI picker", () => {
   ];
   // Interactive: no --agent, no -y, so the picker runs.
   assert.deepEqual(buildSkillInstallArgs("/opt/plansplease/skills", { interactive: true }), base);
-  // Non-interactive with stored agents: each id passed explicitly.
+  // Non-interactive always gets a bounded explicit list: universal first,
+  // then stored choices (F4: replay always includes universal).
   assert.deepEqual(
-    buildSkillInstallArgs("/opt/plansplease/skills", { agents: ["codex", "claude-code"] }),
-    [...base, "--agent", "codex", "claude-code", "-y"]
+    buildSkillInstallArgs("/opt/plansplease/skills", { agents: ["codex", "claude-code"], env: {} }),
+    [...base, "--agent", "universal", "codex", "claude-code", "-y"]
   );
-  // Non-interactive without stored agents: -y only, Skills CLI defaults apply.
-  assert.deepEqual(buildSkillInstallArgs("/opt/plansplease/skills"), [...base, "-y"]);
-  assert.deepEqual(buildSkillInstallArgs("/opt/plansplease/skills", { agents: [] }), [
+  assert.deepEqual(
+    buildSkillInstallArgs("/opt/plansplease/skills", { agents: ["claude-code"], env: {} }),
+    [...base, "--agent", "universal", "claude-code", "-y"]
+  );
+  // Clean environment, nothing stored: universal only — never bare -y.
+  assert.deepEqual(buildSkillInstallArgs("/opt/plansplease/skills", { env: {} }), [
     ...base,
+    "--agent",
+    "universal",
     "-y",
   ]);
+  assert.deepEqual(buildSkillInstallArgs("/opt/plansplease/skills", { agents: [], env: {} }), [
+    ...base,
+    "--agent",
+    "universal",
+    "-y",
+  ]);
+  // Host agent from env is included after universal.
+  assert.deepEqual(
+    buildSkillInstallArgs("/opt/plansplease/skills", { env: { CODEX_SANDBOX: "1" } }),
+    [...base, "--agent", "universal", "codex", "-y"]
+  );
+  // Malformed stored values are filtered; '*' can never become an agent id.
+  assert.deepEqual(boundedSkillAgentIds({ storedAgents: ["*", "Bad Id", "codex", "codex"] }), [
+    "universal",
+    "codex",
+  ]);
+  assert.equal(detectHostAgent({ CLAUDECODE: "1" }), "claude-code");
+  assert.equal(detectHostAgent({ CLAUDE_CODE_ENTRYPOINT: "cli" }), "claude-code");
+  assert.equal(detectHostAgent({ CODEX_HOME: "/x" }), "codex");
+  assert.equal(detectHostAgent({ OPENCODE_CONFIG: "x" }), "opencode");
+  assert.equal(detectHostAgent({ AI_AGENT: "opencode" }), "opencode");
+  assert.equal(detectHostAgent({ COPILOT_MODEL: "gpt" }), "github-copilot");
+  assert.equal(detectHostAgent({}), undefined);
+  // No non-interactive path yields a bare -y or a '*' agent.
+  for (const args of [
+    buildSkillInstallArgs("/opt/plansplease/skills", { env: {} }),
+    buildSkillInstallArgs("/opt/plansplease/skills", { agents: ["*"], env: { CODEX_X: "1" } }),
+  ]) {
+    const agentStart = args.indexOf("--agent");
+    assert.ok(agentStart > 0, args.join(" "));
+    const agents = args.slice(agentStart + 1, args.indexOf("-y"));
+    assert.ok(agents.length > 0, args.join(" "));
+    assert.ok(
+      agents.every((id) => /^[a-z0-9][a-z0-9-]*$/u.test(id) && id !== "*"),
+      args.join(" ")
+    );
+  }
   assert.deepEqual(buildSkillRemoveArgs(), [
     "--yes",
     "skills@1.11.0",
@@ -410,12 +475,21 @@ test("the first-run prompt is gated on TTYs, CI, agent env, flags, env var and s
   assert.equal(shouldPromptForSkill(promptGate({ env: { [NO_SKILL_PROMPT_ENV]: "0" } })), true);
   for (const env of [
     { CLAUDECODE: "1" },
+    { CLAUDE_CODE: "1" },
     { CLAUDE_CODE_ENTRYPOINT: "cli" },
     { CODEX_SANDBOX: "seatbelt" },
     { OPENCODE: "1" },
     { OPENCODE_CONFIG: "x" },
+    { AI_AGENT: "something" },
     { GEMINI_CLI: "1" },
     { CURSOR_AGENT: "1" },
+    { CURSOR_TRACE_ID: "abc" },
+    { COPILOT_MODEL: "gpt-5" },
+    { COPILOT_ALLOW_ALL: "true" },
+    { COPILOT_GITHUB_TOKEN: "token" },
+    { ANTIGRAVITY_AGENT: "1" },
+    { AUGMENT_AGENT: "1" },
+    { REPL_ID: "r1" },
     { AIDER_MODEL: "gpt" },
   ]) {
     assert.equal(shouldPromptForSkill(promptGate({ env })), false, JSON.stringify(env));
@@ -466,9 +540,11 @@ test("skill status is decided from disk, not the preference alone", () => {
     canonicalSkillMatchesBundled: true,
     preference: recorded,
   });
-  // Recorded but not on disk: not installed.
+  // Recorded but not on disk: not installed, and no installed version.
   const missing = skillStatus(recorded, cliVersion, false);
   assert.equal(missing.installed, false);
+  assert.equal(missing.installedVersion, null);
+  assert.equal(missing.upToDate, false);
   assert.equal(missing.canonicalSkillMatchesBundled, false);
   assert.equal(missing.preference?.choice, "installed");
   // On disk (byte-matching) without a recorded choice: installed.
@@ -528,7 +604,11 @@ test("the prompt stores declined, installs interactively on explicit yes, and st
         mkdirSync(dirname(lockPath), { recursive: true });
         writeFileSync(
           lockPath,
-          JSON.stringify({ version: 3, skills: {}, lastSelectedAgents: ["codex"] })
+          JSON.stringify({
+            version: 3,
+            skills: { plansplease: { updatedAt: "2026-12-15T00:00:00.000Z" } },
+            lastSelectedAgents: ["codex"],
+          })
         );
         return 0;
       });
@@ -580,6 +660,57 @@ test("the prompt stores declined, installs interactively on explicit yes, and st
         "Could not install the plansplease agent skill. Run `plansplease skill install` later.\n",
       ]);
     }
+
+    // Cancelled picker: the Skills CLI exits 0 but installs nothing (the
+    // lock entry does not change), so nothing is stored.
+    {
+      const { deps, appDataDir } = makeDeps(async () => 0);
+      const hints: string[] = [];
+      await runSkillPrompt({
+        deps,
+        ask: async () => "y",
+        notify: (message) => hints.push(message),
+      });
+      assert.equal(await readSkillPreference(appDataDir), null);
+      assert.equal(hints.length, 1);
+    }
+
+    // Direct install with a cancelled picker fails non-zero, stores nothing.
+    {
+      const { deps, appDataDir } = makeDeps(async () => 0);
+      await assert.rejects(installBundledSkill(deps, "inherit"), /cancelled/u);
+      assert.equal(await readSkillPreference(appDataDir), null);
+    }
+
+    // Unchanged lastSelectedAgents (entry updated, agents same) stores [].
+    {
+      const { deps, appDataDir, homeDir } = makeDeps(async () => {
+        const lockPath = skillLockPath({}, homeDir);
+        writeFileSync(
+          lockPath,
+          JSON.stringify({
+            version: 3,
+            skills: { plansplease: { updatedAt: "2026-12-15T01:00:00.000Z" } },
+            lastSelectedAgents: ["codex"],
+          })
+        );
+        return 0;
+      });
+      const lockPath = skillLockPath({}, homeDir);
+      mkdirSync(dirname(lockPath), { recursive: true });
+      writeFileSync(
+        lockPath,
+        JSON.stringify({
+          version: 3,
+          skills: { plansplease: { updatedAt: "2026-12-15T00:00:00.000Z" } },
+          lastSelectedAgents: ["codex"],
+        })
+      );
+      await runSkillPrompt({ deps, ask: async () => "y" });
+      const stored = await readSkillPreference(appDataDir);
+      assert.equal(stored?.choice, "installed");
+      assert.equal(stored?.agents, undefined);
+    }
   });
 });
 
@@ -589,13 +720,18 @@ test("LastSelectedAgents are read tolerantly from the lock file", async () => {
     assert.deepEqual(await readLastSelectedAgents(lockPath), []);
     writeFileSync(lockPath, "not json");
     assert.deepEqual(await readLastSelectedAgents(lockPath), []);
-    writeFileSync(lockPath, JSON.stringify({ lastSelectedAgents: ["codex", 42, ""] }));
-    assert.deepEqual(await readLastSelectedAgents(lockPath), ["codex"]);
+    writeFileSync(
+      lockPath,
+      JSON.stringify({
+        lastSelectedAgents: ["codex", "codex", 42, "", "Bad_Agent", "x y", "*", "claude-code"],
+      })
+    );
+    assert.deepEqual(await readLastSelectedAgents(lockPath), ["codex", "claude-code"]);
   });
 });
 
 const STUB_SOURCE = [
-  "import { appendFileSync, chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';",
+  "import { appendFileSync, chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';",
   "import { basename, dirname, join } from 'node:path';",
   "const tool = basename(process.argv[1] ?? '').startsWith('npx') ? 'npx' : 'npm';",
   "const args = process.argv.slice(2);",
@@ -612,6 +748,17 @@ const STUB_SOURCE = [
   "      const dir = join(home, '.agents', 'skills', name);",
   "      mkdirSync(dirname(dir), { recursive: true });",
   "      cpSync(join(bundled, name), dir, { recursive: true });",
+  "    }",
+  "    if (process.env.FAKE_NPX_NO_LOCK !== '1') {",
+  "      const lockPath = process.env.XDG_STATE_HOME ? join(process.env.XDG_STATE_HOME, 'skills', '.skill-lock.json') : join(home, '.agents', '.skill-lock.json');",
+  "      mkdirSync(dirname(lockPath), { recursive: true });",
+  "      let lock = {};",
+  "      try { lock = JSON.parse(readFileSync(lockPath, 'utf8')); } catch {}",
+  "      lock.skills ??= {};",
+  "      const now = new Date().toISOString();",
+  "      lock.skills.plansplease = { updatedAt: now };",
+  "      lock.skills['create-html'] = { updatedAt: now };",
+  "      writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\\n');",
   "    }",
   "  }",
   "  if (args.includes('remove')) {",
@@ -738,6 +885,27 @@ const withFakeTools = async (
       FAKE_GLOBAL_PREFIX: prefix,
       FAKE_TARGET_VERSION: targetVersion,
     };
+    // Hermetic agent environment: host-agent detection must not depend on
+    // whichever coding agent happens to run the test suite.
+    for (const key of Object.keys(environment)) {
+      if (
+        key === "CLAUDECODE" ||
+        key === "CLAUDE_CODE" ||
+        key.startsWith("CLAUDE_CODE_") ||
+        key.startsWith("CODEX_") ||
+        key.startsWith("OPENCODE") ||
+        key === "AI_AGENT" ||
+        key.startsWith("COPILOT_") ||
+        key === "GEMINI_CLI" ||
+        key.startsWith("CURSOR_") ||
+        key.startsWith("AIDER_") ||
+        key === "ANTIGRAVITY_AGENT" ||
+        key === "AUGMENT_AGENT" ||
+        key === "REPL_ID"
+      ) {
+        delete environment[key];
+      }
+    }
     const tools: FakeTools = {
       root,
       home,
@@ -817,7 +985,7 @@ test("skill install, status and remove round-trip through preferences.json witho
     const installedJson = JSON.parse(installed.stdout);
     assert.equal(installedJson.installed, true);
     assert.equal(installedJson.preference.choice, "installed");
-    assert.deepEqual(installedJson.preference.agents, ["codex"]);
+    assert.deepEqual(installedJson.preference.agents, ["universal", "codex"]);
     assert.deepEqual(tools.readLog(), [
       {
         tool: "npx",
@@ -832,6 +1000,7 @@ test("skill install, status and remove round-trip through preferences.json witho
           "--copy",
           "--no-telemetry",
           "--agent",
+          "universal",
           "codex",
           "-y",
         ],
@@ -845,7 +1014,7 @@ test("skill install, status and remove round-trip through preferences.json witho
       readFileSync(join(tools.appDataDir, "preferences.json"), "utf8")
     );
     assert.equal(preferences.skill.choice, "installed");
-    assert.deepEqual(preferences.skill.agents, ["codex"]);
+    assert.deepEqual(preferences.skill.agents, ["universal", "codex"]);
 
     const status = tools.run("skill", "status", "--json");
     assert.equal(status.status, 0, status.stderr);
@@ -854,7 +1023,7 @@ test("skill install, status and remove round-trip through preferences.json witho
       installedVersion: cliVersion,
       cliVersion,
       upToDate: true,
-      agents: ["codex"],
+      agents: ["universal", "codex"],
       canonicalSkillMatchesBundled: true,
       preference: preferences.skill,
     });
@@ -896,6 +1065,53 @@ test("skill install, status and remove round-trip through preferences.json witho
     assert.deepEqual(JSON.parse(readFileSync(join(tools.appDataDir, "settings.json"), "utf8")), {
       capBytes: 1024 ** 3,
     });
+  });
+});
+
+test("a clean-home non-interactive install uses bounded agents, never bare -y or '*'", async () => {
+  await withFakeTools(newerVersion(), {}, async (tools) => {
+    // Scrub any host-agent variables the test runner itself may carry.
+    const scrubbed: NodeJS.ProcessEnv = {};
+    for (const key of [
+      "CLAUDECODE",
+      "CLAUDE_CODE",
+      "CODEX_HOME",
+      "OPENCODE",
+      "AI_AGENT",
+      "COPILOT_MODEL",
+    ]) {
+      scrubbed[key] = undefined;
+    }
+    const installed = tools.runWithEnv(scrubbed, "skill", "install", "--json");
+    assert.equal(installed.status, 0, installed.stderr);
+    const log = tools.readLog();
+    assert.equal(log.length, 1);
+    assert.deepEqual(log[0]?.args, [
+      "--yes",
+      `skills@${SKILLS_CLI_VERSION}`,
+      "add",
+      resolve(packageRoot, "skills"),
+      "-g",
+      "--skill",
+      "*",
+      "--copy",
+      "--no-telemetry",
+      "--agent",
+      "universal",
+      "-y",
+    ]);
+  });
+});
+
+test("a cancelled skills install stores nothing and exits non-zero", async () => {
+  await withFakeTools(newerVersion(), {}, async (tools) => {
+    const result = tools.runWithEnv({ FAKE_NPX_NO_LOCK: "1" }, "skill", "install", "--json");
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    const error = JSON.parse(result.stderr).error;
+    assert.equal(error.code, "SkillCommandError");
+    assert.match(error.message, /cancelled/u);
+    assert.equal(existsSync(join(tools.appDataDir, "preferences.json")), false);
   });
 });
 
@@ -960,19 +1176,22 @@ test("update --check is read-only, reports installMethod, and exits 0", async ()
     assert.deepEqual(JSON.parse(result.stdout), {
       from: cliVersion,
       to: target,
-      channel: "stable",
+      channel: installedChannel,
       updateAvailable: true,
       installMethod: "global-npm",
     });
     assert.deepEqual(tools.readLog(), [
-      { tool: "npm", args: ["view", `${PACKAGE_NAME}@latest`, "version"] },
+      { tool: "npm", args: ["view", `${PACKAGE_NAME}@${installedTag}`, "version"] },
       { tool: "npm", args: ["root", "-g"] },
     ]);
     const text = tools.run("update", "--check");
     assert.equal(text.status, 0, text.stderr);
     assert.match(
       text.stdout,
-      new RegExp(`Update available: plansplease ${cliVersion} → ${target} \\(stable\\)`, "u")
+      new RegExp(
+        `Update available: plansplease ${cliVersion} → ${target} \\(${installedChannel}\\)`,
+        "u"
+      )
     );
     assert.match(text.stdout, /Install method: global-npm/u);
 
@@ -1007,7 +1226,7 @@ test("update --check is read-only, reports installMethod, and exits 0", async ()
     assert.deepEqual(JSON.parse(result.stdout), {
       from: cliVersion,
       to: target,
-      channel: "stable",
+      channel: installedChannel,
       updateAvailable: true,
       installMethod: "unsupported",
       note: "An update would be refused because this is not a global npm installation (unsupported-install).",
@@ -1021,7 +1240,7 @@ test("update --check is read-only, reports installMethod, and exits 0", async ()
     assert.deepEqual(JSON.parse(result.stdout), {
       from: cliVersion,
       to: "0.0.0-dev.20261215.1",
-      channel: "stable",
+      channel: installedChannel,
       updateAvailable: false,
       installMethod: "global-npm",
       note: "An update would be refused because 0.0.0-dev.20261215.1 looks like a placeholder release (no-stable-release).",
@@ -1045,7 +1264,7 @@ test("update --check is read-only, reports installMethod, and exits 0", async ()
     assert.equal(result.status, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: false,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: null,
       updated: false,
@@ -1061,7 +1280,7 @@ test("update refuses placeholder and implicit downgrade targets with distinct co
     assert.equal(result.status, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: false,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: "0.0.0-dev.20261215.1",
       updated: false,
@@ -1080,7 +1299,7 @@ test("update refuses placeholder and implicit downgrade targets with distinct co
     assert.equal(result.status, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: false,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: older,
       updated: false,
@@ -1101,7 +1320,7 @@ test("update refuses a non-global install with the exact npm command", async () 
     assert.equal(result.status, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: false,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: target,
       updated: false,
@@ -1139,7 +1358,7 @@ test("update installs the exact target, verifies the shim and refreshes the skil
     assert.equal(result.stdout.trim().split("\n").length, 1);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: true,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: target,
       updated: true,
@@ -1149,7 +1368,7 @@ test("update installs the exact target, verifies the shim and refreshes the skil
     assert.deepEqual(
       log.filter((entry) => entry.tool === "npm").map((entry) => entry.args),
       [
-        ["view", `${PACKAGE_NAME}@latest`, "version"],
+        ["view", `${PACKAGE_NAME}@${installedTag}`, "version"],
         ["root", "-g"],
         ["install", "-g", `${PACKAGE_NAME}@${target}`],
         ["prefix", "-g"],
@@ -1175,7 +1394,7 @@ test("update text mode inherits the npm install output", async () => {
     assert.match(result.stdout, /added 1 package in 1s/u);
     assert.match(
       result.stdout,
-      new RegExp(`plansplease updated ${cliVersion} → ${target} \\(stable\\)`, "u")
+      new RegExp(`plansplease updated ${cliVersion} → ${target} \\(${installedChannel}\\)`, "u")
     );
   });
 });
@@ -1193,7 +1412,7 @@ test("a failed skill refresh after a successful update warns but still succeeds"
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: true,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: target,
       updated: true,
@@ -1274,7 +1493,7 @@ test("update refuses with stop-failed when the running daemon cannot be stopped"
     assert.equal(code, 1);
     assert.deepEqual(JSON.parse(stdoutChunks.join("")), {
       ok: false,
-      channel: "stable",
+      channel: installedChannel,
       from: cliVersion,
       to: target,
       updated: false,
