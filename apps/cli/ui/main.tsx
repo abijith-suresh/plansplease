@@ -440,14 +440,19 @@ function Manager() {
         setLeaving((ids) => new Set(ids).add(snapshot.id));
         later(() => {
           setSnapshots((rows) => rows.filter((row) => row.id !== snapshot.id));
-          if (document.activeElement === document.body || !document.activeElement?.isConnected) {
-            const target = neighbour
-              ? document.querySelector<HTMLElement>(
-                  `tr[data-id="${CSS.escape(neighbour)}"] .snapshot-link`
-                )
-              : document.querySelector<HTMLElement>("#main");
-            target?.focus();
-          }
+          // The row removal flushes after this check would run, while the deleted row's
+          // Delete button (focus restored when the dialog closed) still looks connected.
+          // Decide after the flush, when removing that button has dropped focus.
+          queueMicrotask(() => {
+            if (document.activeElement === document.body || !document.activeElement?.isConnected) {
+              const target = neighbour
+                ? document.querySelector<HTMLElement>(
+                    `tr[data-id="${CSS.escape(neighbour)}"] .snapshot-link`
+                  )
+                : document.querySelector<HTMLElement>("#main");
+              target?.focus();
+            }
+          });
           setLeaving((ids) => {
             const next = new Set(ids);
             next.delete(snapshot.id);
@@ -1260,7 +1265,12 @@ function ConfirmDialog(props: {
     dialog.addEventListener("click", onClick);
     return () => {
       dialog.removeEventListener("click", onClick);
-      if (opener?.isConnected) opener.focus();
+      // The dialog node is still in the DOM here: focusing the opener now is lost when
+      // the modal node is removed. Defer until disposal has removed it, then restore
+      // focus only if the opener is still on the page.
+      queueMicrotask(() => {
+        if (opener?.isConnected) opener.focus();
+      });
     };
   });
   return (

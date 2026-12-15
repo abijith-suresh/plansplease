@@ -239,6 +239,17 @@ try {
   await page.getByRole("dialog").getByText("Zeta review", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Keep snapshot", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
+  // Cancelling returns keyboard focus to the control that opened the dialog.
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "Delete Zeta review"
+  );
+  await page.getByRole("button", { name: "Delete Zeta review", exact: true }).click();
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "Delete Zeta review"
+  );
   if (process.env.PLANSPLEASE_TASTE_INSPECTOR) {
     const inspectorLaunch = execute("ui");
     const inspection = spawnSync(
@@ -432,6 +443,8 @@ try {
   await page.getByRole("button", { name: "Delete local snapshot", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Local snapshot deleted" }).waitFor();
   await page.getByRole("link", { name: "Extra", exact: true }).waitFor({ state: "detached" });
+  // Focus moved to the neighbouring row, not lost with the deleted row.
+  await page.waitForFunction(() => document.activeElement?.textContent === "Zeta review");
   assert.equal(execute("usage").documentCount, 2);
   const second = await context.newPage();
   await second.goto(launch.url);
