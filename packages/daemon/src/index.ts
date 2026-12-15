@@ -199,6 +199,12 @@ export class DaemonRequestError extends Data.TaggedError("DaemonRequestError")<{
   readonly message: string;
 }> {}
 
+/** Internal: the daemon answered 503 `shutting_down` while its listener was still up. */
+class DaemonShuttingDownError extends Data.TaggedError("DaemonShuttingDownError")<{
+  readonly path: string;
+  readonly message: string;
+}> {}
+
 export type DaemonError =
   | DaemonPathError
   | DaemonStartupBusyError
@@ -1480,8 +1486,34 @@ const streamDocument = (
 
 const requestStatus = async (descriptor: RuntimeDescriptor, signal?: AbortSignal) => {
   const answer = await request(descriptor, "GET", DAEMON_STATUS_PATH, undefined, undefined, signal);
+  if (answer.statusCode === 503) {
+    let payload: unknown;
+    try {
+      payload = parseJson(answer.body);
+    } catch {
+      payload = undefined;
+    }
+    if (isRecord(payload) && recordValue(payload, "error") === "shutting_down") {
+      throw new DaemonShuttingDownError({
+        path: DAEMON_STATUS_PATH,
+        message: "The daemon is shutting down.",
+      });
+    }
+  }
   return parseResponse<DaemonStatusPayload>(answer, DAEMON_STATUS_PATH, 200);
 };
+
+/**
+ * A connection-level refusal (or the daemon's own 503 `shutting_down`) from a live
+ * PID means the listener has closed ahead of process exit, not that the endpoint
+ * vanished unexpectedly. See the wait loop in `inspectDaemonPromise`.
+ */
+const isShuttingDownSignal = (cause: unknown) =>
+  cause instanceof DaemonShuttingDownError ||
+  (typeof cause === "object" &&
+    cause !== null &&
+    "code" in cause &&
+    (cause.code === "ECONNREFUSED" || cause.code === "ECONNRESET" || cause.code === "EPIPE"));
 
 const requestReady = async (descriptor: RuntimeDescriptor, signal?: AbortSignal) => {
   const answer = await request(descriptor, "GET", DAEMON_READY_PATH, undefined, undefined, signal);
@@ -1527,11 +1559,17 @@ const inspectDaemonPromise = async (
   signal?: AbortSignal
 ): Promise<DaemonState> => {
   const paths = resolveDaemonPaths(config);
-  const descriptor = await readDaemonDescriptor(paths);
+  let descriptor = await readDaemonDescriptor(paths);
   if (descriptor === undefined) {
     return { state: "stopped" };
   }
   assertDescriptorEndpoint(config, descriptor, paths.descriptorPath);
+  const unavailable = (cause: unknown) =>
+    new DaemonRequestError({
+      path: DAEMON_STATUS_PATH,
+      cause,
+      message: `The daemon descriptor belongs to a live process but its private status endpoint is unavailable: ${describe(cause)}`,
+    });
   try {
     const status = await requestStatus(descriptor, signal);
     assertDescriptorEndpoint(config, status, DAEMON_STATUS_PATH);
@@ -1545,11 +1583,46 @@ const inspectDaemonPromise = async (
       await removeDeadDescriptor(paths, descriptor);
       return { state: "stopped" };
     }
-    throw new DaemonRequestError({
-      path: DAEMON_STATUS_PATH,
-      cause,
-      message: `The daemon descriptor belongs to a live process but its private status endpoint is unavailable: ${describe(cause)}`,
-    });
+    if (!isShuttingDownSignal(cause)) {
+      throw unavailable(cause);
+    }
+    // Shutdown closes the listener before the process exits, and the descriptor
+    // stays until the process reaches its safe boundary: removing it earlier
+    // would let a replacement daemon start while this one still drains storage.
+    // A refused connection from the live PID therefore means "stopping", not
+    // "unavailable". Wait, bounded by the shutdown deadline, for the descriptor
+    // to disappear or the PID to die (both reported as stopped), or for a
+    // replacement daemon to answer on a new descriptor. A process still alive
+    // at the deadline keeps the unavailable error.
+    const deadline =
+      Date.now() + DAEMON_SHUTDOWN_TIMEOUT_MS + REQUEST_TIMEOUT_MS + SHUTDOWN_POLL_GRACE_MS;
+    let lastCause: unknown = cause;
+    while (Date.now() < deadline) {
+      signal?.throwIfAborted();
+      await wait(STARTUP_POLL_MS, signal);
+      const current = await readDaemonDescriptor(paths);
+      if (current === undefined) {
+        return { state: "stopped" };
+      }
+      assertDescriptorEndpoint(config, current, paths.descriptorPath);
+      descriptor = current;
+      if (!processIsAlive(current.pid)) {
+        await removeDeadDescriptor(paths, current);
+        return { state: "stopped" };
+      }
+      try {
+        const status = await requestStatus(current, signal);
+        assertDescriptorEndpoint(config, status, DAEMON_STATUS_PATH);
+        return { state: "running", descriptor: current, status };
+      } catch (retryCause) {
+        signal?.throwIfAborted();
+        if (retryCause instanceof DaemonDescriptorEndpointMismatchError) {
+          throw retryCause;
+        }
+        lastCause = retryCause;
+      }
+    }
+    throw unavailable(lastCause);
   }
 };
 
