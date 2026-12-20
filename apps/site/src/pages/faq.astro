@@ -39,7 +39,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            A single <code>.html</code> file, or a folder with <code>index.html</code> and the CSS, scripts, images and fonts it uses. Pages that load libraries from a CDN work as long as the browser can reach the CDN.
+            A single <code>.html</code> file, or a folder with <code>index.html</code> and the CSS, scripts, images and fonts it uses. One page can have up to 512 files and 10 MiB in total. Pages that load libraries from a CDN work as long as the browser can reach the CDN.
           </p>
           <p>
             Snapshots are named after the file. Pass <code>--name</code> to pick another name.
@@ -57,7 +57,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
             Browsers block module imports, web workers and some asset requests on <code>file://</code> pages, so agent-made pages often break. A plansplease link serves the page over HTTP, and relative files load the way the agent expected.
           </p>
           <p>
-            The link also keeps showing the version you published, even after the file on disk changes.
+            The link also keeps showing the version you published, even after the file on disk changes. After a reboot, run <code>plansplease list</code> to bring your links back.
           </p>
         </div>
       </details>
@@ -69,7 +69,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            Any agent that can run a terminal command can run <code>plansplease publish</code> and hand you the URL. You can also install the plansplease skill, which teaches your agent the commands.
+            Any agent that can run a terminal command can run <code>plansplease publish</code> and hand you the URL. To teach your agent when to use it, add the skill with <code>npx skills add abijith-suresh/plansplease</code>.
           </p>
         </div>
       </details>
@@ -93,7 +93,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            Pages never leave your computer. Links only work on the computer that published them, so a link you send to someone else won't open for them.
+            Pages never leave your computer. Links only work on the computer that published them, so a link you send to someone else won't open for them. Publish pages you trust, because scripts in one page can read data from your other pages.
           </p>
         </div>
       </details>

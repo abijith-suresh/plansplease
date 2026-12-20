@@ -1,46 +1,50 @@
 ---
 title: Privacy and limits
-description: What plansplease stores, who can open it, and the size limits.
+description: Where snapshots live, who can read them and when they expire.
 ---
-## Everything stays on your computer
 
-You don’t need an account. The CLI sends no telemetry.
-Snapshots, daemon state and `settings.json` live in the plansplease data
-directory in your user profile. The daemon
-listens only on `127.0.0.1`, so other devices cannot open your links. Each link
-carries a random snapshot ID; a page opens for anyone on this computer who has
-its link.
+plansplease runs on this computer. It uploads nothing and sends no telemetry.
+There is no hosted service or account. Anyone on this computer with a
+preview link can open it while the daemon is running.
 
-## Rendering
+**Publish pages you trust.** All previews share one browser origin. Scripts
+in different snapshots can read each other's content, cookies and
+`localStorage`. Keep secrets out of every file you publish. Pages can still
+contact other sites, for example to load a font or fetch data.
 
-A published page runs in your browser like any other page, including its
-JavaScript. A preview is not an offline archive of remote assets: if the page
-loads a font, image, stylesheet or API from another site, that site receives a
-request from your browser. Keep credentials out of page content.
+The manager uses a separate port. Keep the one-time link from
+`plansplease ui` private. It gives access to all your snapshots and settings.
+
+## Home folder
+
+Run `plansplease status` to see the home folder in use. It contains one
+SQLite database, `plansplease.db`, with all snapshots and settings.
+The daemon keeps its state in `run/` and writes errors to `run/daemon.log`.
+
+| System | Default home folder |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/plansplease` if the base path is absolute, otherwise `~/.local/share/plansplease` |
+| macOS | `~/Library/Application Support/plansplease` |
+| Windows | `%LOCALAPPDATA%\plansplease` or `%USERPROFILE%\AppData\Local\plansplease` |
+
+Set `PLANSPLEASE_HOME` to an absolute path to use a separate home folder.
+Use the same path in your terminal and your agent to see the same snapshots.
 
 ## Limits
 
 | What | Limit |
 | --- | --- |
-| HTML file or encoded folder | 10 MiB per snapshot, including a folder's manifest |
-| Files in a folder | 512, with a root `index.html` |
+| One snapshot | 10 MiB across all files |
+| Folder | Up to 512 regular files, including a root `index.html`. No symlinks inside |
 | Snapshot name | 1 to 200 characters |
-| Total storage | No cap by default; optional size cap |
-| Snapshot age | No expiry by default; optional expiry of 1 to 3650 days |
+| Total snapshot size | No cap by default |
+| Expiry | Off by default. Optional after 1 to 3650 days unopened |
 
-The optional size cap counts the plain sum of stored snapshot sizes. Physical
-disk use also includes SQLite, staging files and orphan files.
+A [storage cap](../../guides/cli/#storage-limits) counts file bytes.
+The database itself can use more disk space. Exceeding the cap blocks new
+snapshots without deleting any to make room.
 
-## Retention and deletion
-
-Snapshots stay until you run `plansplease delete <id>` or delete them in the
-manager. If you turn on expiry with `plansplease config set expiry-days <days>`
-or in the manager's settings, snapshots not opened for that many days are
-removed. That cleanup runs at daemon startup, every 24 hours, before publishing
-when snapshots have expired, and when you run `plansplease clean`. See
-[storage limits](../../guides/cli/#storage-limits).
-
-## These docs
-
-These docs are static and public. Search runs against a locally served Pagefind
-index; there is no analytics service. Fonts are served with the docs.
+With expiry on, the daemon checks for expired snapshots at startup, every
+minute and before saving a snapshot. It records the last time the main page
+was opened at most once an hour. Without expiry, snapshots stay until you
+delete them.

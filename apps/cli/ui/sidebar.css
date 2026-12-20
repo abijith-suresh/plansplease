@@ -1,0 +1,196 @@
+.shell {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100svh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--pp-surface);
+  border-right: 1px solid var(--pp-border);
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pp-space-2);
+  padding: var(--pp-space-4) var(--pp-space-4) var(--pp-space-3);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pp-space-2);
+  padding: var(--pp-space-1);
+  margin: calc(var(--pp-space-1) * -1);
+  border-radius: var(--pp-radius);
+  color: var(--pp-text);
+  font-size: var(--pp-font-size-16);
+  line-height: var(--pp-line-height-16);
+  font-weight: var(--pp-weight-semibold);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.brand-mark {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.brand-mark rect {
+  fill: var(--pp-accent);
+}
+
+.brand-mark path {
+  fill: var(--pp-on-accent);
+}
+
+.sidebar-head .menu-button,
+.menu-scrim {
+  display: none;
+}
+
+.sidebar-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--pp-space-6);
+  min-height: 0;
+  padding: var(--pp-space-2) var(--pp-space-3) var(--pp-space-4);
+}
+
+.session-actions,
+nav {
+  display: grid;
+  gap: var(--pp-space-1);
+}
+
+nav button {
+  height: 32px;
+  font-weight: var(--pp-weight-medium);
+}
+
+.sidebar-body [aria-current="page"] {
+  background-color: var(--pp-selected);
+  color: var(--pp-text);
+}
+
+.sidebar-body [aria-current="page"] svg {
+  color: var(--pp-accent);
+}
+
+.nav-count {
+  margin-left: auto;
+  color: var(--pp-text-muted);
+  font-size: var(--pp-font-size-12);
+  line-height: var(--pp-line-height-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.session-actions {
+  padding-top: var(--pp-space-3);
+  border-top: 1px solid var(--pp-border);
+}
+
+.sidebar-body button {
+  display: flex;
+  align-items: center;
+  gap: var(--pp-space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: var(--pp-space-1) var(--pp-space-2);
+  text-align: left;
+}
+
+.side-action:active {
+  transform: scale(0.98);
+}
+
+@media (max-width: 720px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .sidebar {
+    z-index: 20;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--pp-border);
+  }
+
+  .sidebar-head {
+    height: 56px;
+    padding: 0 var(--pp-space-2) 0 var(--pp-space-4);
+  }
+
+  .sidebar-head .menu-button {
+    display: inline-grid;
+    width: 44px;
+    height: 44px;
+  }
+
+  .sidebar-body {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    border-bottom: 1px solid var(--pp-border);
+    background-color: var(--pp-surface);
+    box-shadow: var(--pp-shadow-md);
+    overscroll-behavior: contain;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(calc(var(--pp-space-2) * -1));
+  }
+
+  /* Only animate once the menu is used, so a resize never shows the sheet fading out. */
+  .menu-used .sidebar-body {
+    transition:
+      opacity var(--exit),
+      transform var(--exit),
+      visibility 0s linear var(--pp-duration-fast);
+  }
+
+  .menu-open .sidebar-body {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition:
+      opacity var(--emphasis),
+      transform var(--emphasis),
+      visibility 0s;
+  }
+
+  .sidebar-body button {
+    min-height: 44px;
+  }
+
+  .menu-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: block;
+    padding: 0;
+    border: 0;
+    background-color: var(--pp-overlay);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--fast),
+      visibility 0s linear var(--pp-duration-fast);
+  }
+
+  .menu-open + .menu-scrim {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--pp-duration-normal) var(--pp-ease-standard);
+  }
+}

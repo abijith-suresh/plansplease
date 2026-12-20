@@ -1,12 +1,4 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "outDir": "dist",
-    "rootDir": "src",
-    "resolveJsonModule": true,
-    "declaration": true,
-    "noEmitOnError": true,
-    "types": ["node"]
-  },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.mts"]
 }

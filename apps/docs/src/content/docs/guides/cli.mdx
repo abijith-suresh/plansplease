@@ -1,250 +1,112 @@
 ---
 title: CLI guide
-description: Publish, retrieve, list and delete snapshots, manage the daemon, and set storage limits.
+description: Save and recover snapshots, open the manager and set storage limits.
 ---
-[Install the CLI](../install-cli/) before running these examples. For every
-command and option, run `plansplease help <command>` or `man plansplease`; both
-come from the same help text.
 
-## Local snapshots
+[Install plansplease](../install-cli/), then run `plansplease help` for the
+command list or `plansplease help publish` for one command. You can also use
+`--help` or `-h`. Check the installed version with `plansplease --version` or
+`plansplease -v`.
 
-```sh
-plansplease publish --open ./report.html
-plansplease publish --json ./report.html
-plansplease publish --open ./artifact/
-plansplease publish --name "Quarterly review" ./report.html
-```
-
-A file must be `.html` or `.htm`. A folder must have root `index.html` and may
-contain up to 512 regular files. The encoded snapshot, including a folder's
-manifest, must fit within 10 MiB. Symlink sources are rejected.
-
-### Snapshot names
-
-Each snapshot stores a readable name. By default it comes from the file name:
-`typescript-v6-vs-v7-comparison.html` becomes "Typescript v6 vs v7 comparison".
-Dashes and underscores become spaces and only the first letter is capitalized.
-A page folder, whose entry is `index.html`, is named after the folder. Pass
-`--name "<name>"` to choose another name. Runs of whitespace collapse to one
-space, and a name must be 1 to 200 characters without control characters.
-
-Stores created by an earlier version keep working without a reset. Snapshots
-published before names existed have no name and are shown by their ID.
-
-Each publication creates an immutable snapshot. The daemon prefers port 4777
-and selects another available port when necessary. Use the exact printed URL.
-Folder pages resolve their assets beneath that URL; the browser follows a root
-redirect to serve `index.html`.
-
-### Retrieve a standalone snapshot
+## Publish a page
 
 ```sh
-plansplease get <id-or-exact-local-url> > recovered.html
+plansplease publish report.html --name "Quarterly review"
+plansplease publish prototype/ --open
 ```
 
-`get` writes exact HTML bytes to standard output. It accepts IDs and exact
-local URLs for the daemon's current port. Current CLI retrieval
-does not follow the folder-root redirect, so use the browser to view a local
-artifact folder and its assets.
+Publish a standalone `.html` or `.htm` file. For local assets, put
+`index.html` at the top of a folder and use relative paths like
+`./styles.css`. Publish that folder to include all its files.
 
-## Local daemon
+Each publish prints a new preview link. Add `--open` to launch your browser.
+The snapshot takes its name from the file or folder unless you pass `--name`.
+[Publish pages you trust](../../reference/privacy-and-limits/).
+
+## Find or recover a snapshot
 
 ```sh
-plansplease status --json
-plansplease start
-plansplease stop
-plansplease restart
-plansplease clean
+plansplease list
+plansplease list --limit 5 --json
 ```
 
-`status` inspects without starting the daemon. `clean` reconciles incomplete
-storage operations and, when [expiry](#storage-limits) is on, removes snapshots
-that have not been opened for that many days, in one pass. Active reads keep their snapshots until the reads finish. The daemon
-runs the same cleanup at startup and every 24 hours. The CLI uses the platform
-data directory for snapshots, daemon state, and settings.
+The newest snapshots come first. Both `get` and `delete` accept a preview
+link or snapshot ID. Replace `ID` below with the ID from JSON. The second
+example needs a folder snapshot that includes `styles.css`.
+
+```sh
+plansplease get ID > copy.html
+plansplease get ID/styles.css > copy.css
+```
+
+`get` writes the original bytes to stdout. For a folder, it returns
+`index.html`. To recover another file, append its path to the ID or the
+folder's preview link.
+
+To permanently delete a snapshot and all its files, run `plansplease delete ID`.
+This leaves the original source files alone.
+
+## Open the manager
+
+Run `plansplease ui --open` to browse snapshots, copy preview links or delete
+snapshots. You can also set limits in **Settings**.
+
+`plansplease ui` prints a private link that works once within 60 seconds.
+Reloading the same tab keeps you signed in for up to eight hours, unless you
+sign out or stop the daemon.
+
+## Start and stop previews
+
+One background process, the daemon, starts when a command needs it. It keeps
+running after you close the terminal. There is no login service. After a
+reboot, run `plansplease list` to start it and see current preview links.
+
+| Command | What it does |
+| --- | --- |
+| `plansplease status` | Shows the home folder and, while the daemon runs, its address, snapshot count and total size. Never starts the daemon |
+| `plansplease start` | Starts the daemon if needed and shows its status |
+| `plansplease stop` | Stops previews and the manager without deleting snapshots |
 
 ## Storage limits
 
+Total storage has no cap and snapshots never expire by default.
+`plansplease config` and `plansplease config get` show both limits.
+
 ```sh
-plansplease config
 plansplease config set storage-cap 2GiB
 plansplease config set expiry-days 30
+```
+
+The daemon refuses new snapshots that would put the total over the cap.
+Use bytes or a size in KiB, MiB, GiB or TiB. Lowering the cap keeps existing
+snapshots.
+
+Expiry deletes snapshots left unopened for the chosen number of days
+(1 to 3650). It applies to existing snapshots too. Opening the preview in a
+browser counts. Listing snapshots and running `get` do not.
+
+Turn off either limit with `unset`.
+
+```sh
 plansplease config unset storage-cap
-plansplease usage
+plansplease config unset expiry-days
 ```
 
-Local snapshots have no size cap and never expire by default. They stay until
-you delete them. Turn on either limit if you want one:
+## Use JSON in scripts
 
-- `storage-cap` limits the total size of local snapshots. Sizes are bytes or
-  use KiB, MiB, GiB or TiB. Publishing fails with a clear message when a new
-  snapshot would go past the cap.
-- `expiry-days` deletes snapshots that have not been opened for that many days
-  (1 to 3650). Opening a snapshot resets its clock.
+Add `--json` to the commands below. Success writes one result to stdout
+and exits with 0. On failure, read `error.code` and `error.message` from
+the JSON on stderr. Exit 1 means the operation failed. Exit 2 means the
+command or its arguments were invalid.
 
-With both on, publishing removes expired snapshots before it checks the cap.
-`unset` turns a limit off again. The settings live in `settings.json` in the
-plansplease data directory. `config` reads and writes that file without starting
-the daemon, and a running daemon picks up changes on its next publish or
-cleanup, so there is nothing to restart. `config --json` prints `capBytes` and
-`expiryDays`, with `null` for a limit that is off. If the file is edited by hand
-and becomes invalid, publishing and `usage` stop with a message naming the file;
-automatic cleanup deletes nothing until it is fixed or removed.
+| Command | JSON result |
+| --- | --- |
+| `publish` | A snapshot with `id`, `name`, `url`, `bytes`, `createdAt` and `openedAt` |
+| `list` | `snapshots` and `total`, the count before applying `--limit` |
+| `delete` | The deleted snapshot's `id` |
+| `ui` | A private `url` and `expiresAt` |
+| `config` | `capBytes` and `expiryDays`, each `null` when off |
+| `start`, `status` | `running` and `home`, plus `pid`, `version`, `origin`, `snapshots` (count), `bytes` and both limits when running |
+| `stop` | `stopped: true`, or `running: false` if already stopped |
 
-`usage` shows how many snapshots are stored, their total size, and both limits.
-The manager's **Settings** view shows the same and can turn each limit on or off.
-
-## Local browser manager
-
-```sh
-plansplease ui
-plansplease ui --open
-```
-
-`ui` explicitly starts a manager listener in the local
-Node daemon and prints a private, one-use launch link. It does not open a browser
-unless `--open` is given. Publishing, help, version and status do not start the
-manager. The compiled Solid/Vite HTML, CSS and JavaScript ship with the CLI;
-there is no frontend dev server or second persistent Node process.
-
-The manager uses a separate `127.0.0.1` port from HTML previews. Its launch code
-is in the URL fragment, never a query string, and expires after one minute.
-The page removes the fragment before making requests and exchanges it for an
-independent browser session. Treat the launch link as private. Sessions last up
-to eight hours and stay only in page memory: no cookies, localStorage or
-sessionStorage authority. Reloading requires a fresh `plansplease ui` link.
-Signing out revokes only that browser session; previews continue running.
-At most eight unused launch codes and eight browser sessions can exist per
-daemon. Wait for code expiry, sign out of another session, or restart the daemon
-if a limit is reached.
-
-The manager has a sidebar with the **Snapshots** and **Settings** views and the
-session actions (**Sign out**, **Stop daemon & previews**). **Settings** shows
-storage use and turns the optional [size cap and expiry](#storage-limits) on
-or off. On a phone the
-sidebar becomes a top bar with a menu. Snapshots appear in a table of name,
-size and created date, newest first. Select the **Name** or **Created** header
-to sort, and select it again to reverse the order. The sort lasts for the
-browser session. Open a snapshot from its name, copy its link, or delete it
-after confirmation; a toast confirms each copy and deletion. Unnamed snapshots
-show their ID. From a focused row, the arrow keys move between rows, <kbd>C</kbd>
-copies the link and <kbd>Delete</kbd> asks to delete. Publish new snapshots with
-`plansplease publish` from your terminal.
-
-The manager reads the inventory in pages of 100 rows, up to 5,000 snapshots,
-and does not count as opening a snapshot. Opening a preview resets its expiry
-clock when expiry is on. The size cap counts the plain sum of stored snapshot
-sizes; it is not a physical disk-usage measurement. Active readers may prevent deletion. Partial results
-retain their existing cleanup/inspection guidance, including orphan recovery
-grace.
-
-The manager remains available after the CLI exits. **Stop daemon & previews**,
-`plansplease stop`, or a daemon shutdown stops both listeners. Stored snapshots
-remain on disk. Starting again requires a
-fresh launch link. After replacing an installation, restart its owned daemon
-to load the new code and assets.
-
-The manager validates the exact Host and Origin and authenticates reads and
-mutations. Published scripts cannot use its API. Browser session tokens cannot
-control the native daemon API, and the daemon secret is never given to the
-browser. There is no permissive CORS or ambient localhost-cookie authority.
-
-## Agent skill and updates
-
-```sh
-plansplease skill install
-plansplease skill status --json
-plansplease skill remove
-plansplease update --check
-plansplease update
-plansplease update --channel stable
-```
-
-`skill install` installs the `plansplease` and `create-html` skills bundled
-with the installed CLI version, using the pinned Vercel Skills CLI, for the
-agents you pick: in a terminal its picker chooses the agents, and that
-choice is remembered for non-interactive installs and updates. `skill
-remove` removes them again (ask the user first), and `skill status` reports
-whether both copies in `~/.agents/skills` byte-match the bundled skills,
-the recorded agents, and the stored choice (`installed` or `declined` in
-`preferences.json`, a separate file so older CLIs keep reading
-`settings.json` untouched). On an interactive first run, plansplease offers
-the install once and then shows the picker; agents, scripts, CI and failed
-or `stop` commands are never prompted, EOF or 60 seconds without an answer
-stores nothing, and `PLANSPLEASE_NO_SKILL_PROMPT=1` (also `true`/`yes`)
-turns the offer off.
-
-`update` updates a global npm installation from npm (ask the user first):
-the channel defaults to the installed version's channel (`-dev.`
-prereleases use the `dev` tag, everything else `latest`), and an explicit
-`--channel` may deliberately downgrade. It stops the daemon through the
-normal stop path first, installs the exact target, verifies the new
-install's entry point, and refreshes an installed skill non-interactively. Local checkouts,
-`npx` runs and other package managers are refused with the exact
-`npm install -g @abijith-suresh/plansplease@<version>` command to run
-instead. `update --json` prints one object on stdout: for an update,
-`ok`, `channel`, `from`, `to`, `updated` and `skillRefreshed` (plus a
-`code` such as `downgrade`, `no-stable-release` or
-`unsupported-install` on failure); for `--check`, which is read-only, works
-for any install method and exits 0 unless the lookup fails, it prints
-`from`, `to`, `channel`, `updateAvailable` and `installMethod` (plus a
-`note` when a real update would be refused).
-
-## Automation
-
-Errors go to stderr and failures return exit status 1. Successful commands write
-their result to stdout. `--json` emits one JSON value for publish, status,
-start, stop, restart, clean, list, usage, delete, config, ui, skill and
-update. Avoid parsing human-readable status messages.
-
-```sh
-plansplease help
-plansplease help publish
-plansplease skill install
-```
-
-`plansplease skill install` installs the bundled skills for the agents you
-choose. It uses the copy inside the installed package, so it always
-matches your CLI version.
-
-## Inventory and deletion
-
-```sh
-plansplease list --limit 50 --json
-plansplease list --after <nextAfter> --limit 50 --json
-plansplease usage --json
-plansplease delete <id> --json
-```
-
-These commands start or reuse the local daemon, including startup
-cleanup. After updating the installed CLI, restart the daemon
-to load its new operations. Inventory reads at most 100 metadata rows per page, ordered by ID.
-`nextAfter` is omitted on the final page. Pages reflect current metadata, so a
-concurrent publication before the cursor appears on a fresh traversal. Listing
-and usage never count as opening a snapshot. Each row includes `name`, `createdAt`, `lastAccessedAt`,
-`size`, and `expiresAt`. `name` is `null` for snapshots published before names
-existed. `expiresAt` is `null` while expiry is off. Timestamps use epoch
-milliseconds and size is in bytes. A successful document read can move expiry
-later.
-
-`usage --json` reports the plain sum of stored snapshot sizes (`bytes`),
-`documentCount`, and the two [limits](#storage-limits) as `capBytes` and
-`expiryDays`, each `null` when off.
-It does not measure physical disk use, SQLite allocation, staging, or orphan files.
-With a cap on, a publication that would go past it fails with how much space is
-in use and suggests `plansplease delete <id>` or a larger cap.
-
-Deletion requires the snapshot ID. An active read retains both the metadata and file; retry after the read
-finishes. Deletion can return `deleted`, `not_found`, `retained`, `stale`, or
-`partial`. Only `deleted` and `not_found` exit with status 0. Removal flags describe
-confirmed changes; `fileState` can be `unknown` after a storage failure.
-
-A failure after metadata removal can leave an invisible orphan file. The result
-reports `partial` and `recovery: "clean"`. Run `plansplease clean` to reconcile
-the remaining files. Fresh orphan files stay until the recovery grace period
-passes. Reconciliation also runs after daemon restart. A metadata commit
-whose acknowledgement fails is partial unless a read proves the snapshot
-is still retained; then retry deletion. `recovery: "inspect"`
-means the metadata state could not be established; list again before choosing
-any retry. No automatic retry occurs. If a response is lost, list again and use cleanup
-for residual storage.
+Timestamps use ISO 8601 in UTC. `get` writes file bytes and rejects `--json`.

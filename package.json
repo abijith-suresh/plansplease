@@ -12,29 +12,27 @@
     "packages/*"
   ],
   "scripts": {
-    "brand:generate": "node scripts/generate-brand-assets.mjs",
-    "build": "node scripts/verify.mjs build",
-    "changeset": "changeset",
-    "changeset:status": "changeset status",
-    "check": "node scripts/check-lock.mjs node scripts/verify.mjs check",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "biome lint .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "lint": "biome lint .",
-    "pack:check": "node scripts/check-lock.mjs npm pack --dry-run --workspace @abijith-suresh/plansplease",
-    "publish:release": "changeset publish",
-    "test": "node scripts/check-lock.mjs node scripts/verify.mjs test",
-    "typecheck": "node scripts/verify.mjs typecheck",
-    "verify": "node scripts/check-lock.mjs node scripts/verify.mjs verify",
+    "test": "node --test scripts/*.test.mjs && node scripts/check-lock.mjs npm test --workspaces",
+    "pack:check": "node scripts/check-lock.mjs node scripts/pack-check.mjs",
+    "test:ui": "npm run build --workspace apps/cli && node scripts/check-lock.mjs node scripts/ui-browser-check.mjs",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "verify": "node scripts/check-lock.mjs npm run verify:steps",
+    "verify:steps": "npm run check && node scripts/ui-browser-check.mjs && npm run pack:check",
+    "changeset": "changeset",
     "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts",
-    "test:manager:browser": "node scripts/check-lock.mjs npm run test:manager:browser:steps --",
-    "test:manager:browser:steps": "npm run build --workspace @abijith-suresh/plansplease && node scripts/manager-browser-smoke.mjs"
+    "publish:release": "changeset publish",
+    "brand:generate": "node scripts/generate-brand-assets.mjs"
   },
   "devDependencies": {
-    "@astrojs/compiler": "4.0.0",
     "@biomejs/biome": "2.6.10",
     "@changesets/cli": "3.2.0",
     "playwright": "1.66.0",
     "sharp": "0.35.6",
-    "typescript": "6.0.3"
+    "typescript": "7.0.2"
   }
 }

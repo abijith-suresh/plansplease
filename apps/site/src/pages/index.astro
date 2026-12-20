@@ -11,9 +11,9 @@ import { documentationUrl } from "../lib/docs-url";
 // Example output mirrors the CLI: publish prints one URL. Snapshots are served
 // by ID from the loopback daemon.
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses this value in the hero below.
-const localUrl = "http://localhost:4777/Vq3kX9mN2pL7rT8wYc5bH";
+const localUrl = "http://127.0.0.1:4777/Vq3kX9mN2pL7rT8wYc5bH";
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses this value in the hero below.
-const folderUrl = "http://localhost:4777/Hd8pQ2wL6nX4cZ9rT3vKm";
+const folderUrl = "http://127.0.0.1:4777/Hd8pQ2wL6nX4cZ9rT3vKm/";
 
 const headline = [
   { text: "Turn the HTML your coding agent writes", muted: false },
@@ -125,7 +125,7 @@ const steps = [
           <span class="window-dots"><span></span><span></span><span></span></span>
           <span class="browser-address">
             <svg viewBox="0 0 16 16" fill="none"><path d="M5 7V5a3 3 0 0 1 6 0v2M4 7h8v6H4z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path></svg>
-            localhost:4777/Vq3kX9…
+            127.0.0.1:4777/Vq3kX9…
           </span>
         </div>
         <div class="browser-page">

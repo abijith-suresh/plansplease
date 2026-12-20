@@ -8,7 +8,6 @@
     "jsx": "preserve",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "noEmit": true,
     "types": ["astro/client", "node"]
   }
 }
