@@ -54,10 +54,8 @@ await bundle({
 });
 chmodSync(join(dist, "cli.js"), 0o755);
 await buildUi({
-  build: { outDir: join(dist, "ui") },
   configFile: join(root, "ui/vite.config.ts"),
   plugins: [collectPackages],
-  logLevel: "warn",
 });
 
 const licenses = [...packages]

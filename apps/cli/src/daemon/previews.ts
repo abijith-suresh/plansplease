@@ -44,12 +44,14 @@ function serve(store: Store, req: IncomingMessage, res: ServerResponse) {
     return res.writeHead(403).end();
   if (req.method !== "GET" && req.method !== "HEAD")
     return res.writeHead(405, { Allow: "GET, HEAD" }).end();
-  const [target = "", query] = (req.url ?? "").split(/(?=\?)/, 2);
+  const url = req.url ?? "";
+  const [target = ""] = url.split("?", 1);
   if (!target.startsWith("/")) return res.writeHead(404).end();
   const { id, path } = reference(target.slice(1));
   const root = target === `/${id}`;
   const { folder, body } = store.file(id, path);
-  if (folder && root) return res.writeHead(308, { Location: `/${id}/${query ?? ""}` }).end();
+  if (folder && root)
+    return res.writeHead(308, { Location: `/${id}/${url.slice(target.length)}` }).end();
   if (!folder && !root) return res.writeHead(404).end();
   const name = path ?? "index.html";
   const page = name === "index.html";
@@ -91,7 +93,7 @@ export async function previews(store: Store) {
       throw error;
     }
     store.remember(port);
-    return { server, origin: `http://localhost:${port}` };
+    return { server, origin: `http://127.0.0.1:${port}` };
   }
   throw new Error("Ports 4777 to 4826 are all in use.");
 }

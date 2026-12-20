@@ -5,7 +5,7 @@ import { PlanspleaseError, type Settings, type Snapshot } from "../protocol.ts";
 import type { source } from "./source.ts";
 
 const alphabet = "_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-export const hour = 3600000;
+const hour = 3600000;
 
 type Row = {
   id: string;
@@ -67,8 +67,14 @@ export function openStore(path: string) {
     };
   }
 
+  const identity = statSync(path);
   return {
-    identity: statSync(path),
+    identity,
+    /** False once the database was moved, replaced or deleted. Writes here would be lost. */
+    attached() {
+      const now = statSync(path, { throwIfNoEntry: false });
+      return now?.ino === identity.ino && now.dev === identity.dev;
+    },
     settings,
     usage,
     expire,
@@ -113,9 +119,12 @@ export function openStore(path: string) {
         origin
       );
     },
-    list(origin: string) {
-      const rows = db.prepare("SELECT * FROM snapshots ORDER BY rowid DESC").all();
-      return rows.map((row) => snapshot(row as Row, origin));
+    list(origin: string, limit = -1) {
+      const rows = db.prepare("SELECT * FROM snapshots ORDER BY rowid DESC LIMIT ?").all(limit);
+      return {
+        snapshots: rows.map((row) => snapshot(row as Row, origin)),
+        total: usage().snapshots,
+      };
     },
     delete(id: string) {
       if (!db.prepare("DELETE FROM snapshots WHERE id=?").run(id).changes)

@@ -45,6 +45,6 @@ The database itself can use more disk space. Exceeding the cap blocks new
 snapshots without deleting any to make room.
 
 With expiry on, the daemon checks for expired snapshots at startup, every
-hour and before saving a snapshot. It records the last time the main page
+minute and before saving a snapshot. It records the last time the main page
 was opened at most once an hour. Without expiry, snapshots stay until you
 delete them.

@@ -5,9 +5,10 @@ import { chmod, rm, rmdir } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { dirname } from "node:path";
 import { type DaemonRecord, LIMITS, PlanspleaseError, type Request } from "../protocol.ts";
+import { socketPath } from "../shared/endpoint.ts";
 import { privateDirectory, replace, retryWindows } from "../shared/files.ts";
 import { readFrame } from "../shared/frame.ts";
-import { build, type Runtime, socketPath } from "../shared/runtime.ts";
+import { build, type Runtime } from "../shared/runtime.ts";
 import { type Dispatch, failure } from "./operations.ts";
 
 async function accept(socket: Socket, token: Buffer, dispatch: Dispatch) {
@@ -23,7 +24,9 @@ async function accept(socket: Socket, token: Buffer, dispatch: Dispatch) {
     socket.setTimeout(0);
     const text = JSON.stringify(await dispatch(req.operation, req.input));
     if (Buffer.byteLength(text) > LIMITS.replyBytes)
-      throw new PlanspleaseError("InputInvalid", "The result is too large for the CLI.");
+      throw new PlanspleaseError("InputInvalid", "The result is too large. Use --limit.");
+    // A reader that stalls must not keep a stopped daemon alive.
+    socket.setTimeout(2000);
     socket.end(`${text}\n`);
   } catch (error) {
     if (!socket.destroyed) socket.end(`${JSON.stringify(failure(error))}\n`);
@@ -46,7 +49,6 @@ export async function listen(paths: Runtime, dispatch: Dispatch) {
   }
   const record: DaemonRecord = {
     instance,
-    endpoint,
     build,
     pid: process.pid,
     token: randomBytes(32).toString("hex"),

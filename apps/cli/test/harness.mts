@@ -10,7 +10,8 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const { PLANSPLEASE_TEST_CLI } = process.env;
-const cli = PLANSPLEASE_TEST_CLI ?? fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+export const cli =
+  PLANSPLEASE_TEST_CLI ?? fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 
 export function harness(t: TestContext, name = "home") {
   const dir = mkdtempSync(join(tmpdir(), "plansplease-"));

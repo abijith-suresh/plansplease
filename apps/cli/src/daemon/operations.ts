@@ -43,6 +43,11 @@ export function operations(store: Store, origin: string, home: string) {
 
   async function invoke(operation: OperationName, input: unknown) {
     if (stopping) throw new PlanspleaseError("DaemonStopping");
+    if (!store.attached()) {
+      // The client retries and starts a daemon for the files that are there now.
+      setTimeout(() => process.exit(), 50);
+      throw new PlanspleaseError("DaemonStopping");
+    }
     if (!input || typeof input !== "object" || Array.isArray(input)) invalid();
     const fields = Object.keys(input);
     const only = (...names: string[]) => {
@@ -86,9 +91,12 @@ export function operations(store: Store, origin: string, home: string) {
         }
         return store.update(input as Partial<Settings>);
       }
-      case "list":
-        only();
-        return { snapshots: store.list(origin) };
+      case "list": {
+        only("limit");
+        const limit = "limit" in input ? input.limit : undefined;
+        if (limit !== undefined && !(Number.isSafeInteger(limit) && Number(limit) > 0)) invalid();
+        return store.list(origin, limit as number | undefined);
+      }
       case "settings get":
         only();
         return store.settings();

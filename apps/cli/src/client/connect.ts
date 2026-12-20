@@ -4,7 +4,6 @@ import { createConnection } from "node:net";
 import { join, parse } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  type DaemonRecord,
   type Data,
   ERRORS,
   type Input,
@@ -14,7 +13,7 @@ import {
   type Reply,
 } from "../protocol.ts";
 import { readFrame } from "../shared/frame.ts";
-import { build, readRecord, runtime, serverFile } from "../shared/runtime.ts";
+import { alive, build, readRecord, runtime, serverFile } from "../shared/runtime.ts";
 
 const windows = process.platform === "win32";
 
@@ -39,7 +38,10 @@ const WINDOWS_START = [
 
 async function start(home: string) {
   const { spawn } = await import("node:child_process");
-  const env: NodeJS.ProcessEnv = { PLANSPLEASE_HOME: home };
+  const env: NodeJS.ProcessEnv = {
+    PLANSPLEASE_HOME: home,
+    PLANSPLEASE_CLIENT: String(process.pid),
+  };
   const allowed = new Set([
     "PATH",
     "HOME",
@@ -83,14 +85,15 @@ async function start(home: string) {
   return child;
 }
 
-async function exchange(state: DaemonRecord, operation: OperationName, input: unknown) {
+type Daemon = NonNullable<ReturnType<typeof readRecord>>;
+async function exchange(state: Daemon, operation: OperationName, input: unknown) {
   const frame = JSON.stringify({ token: state.token, operation, input });
   if (Buffer.byteLength(frame) > LIMITS.requestBytes) throw new PlanspleaseError("InputInvalid");
   const socket = createConnection(state.endpoint);
   let sent = false;
   socket.setTimeout(2000, () => socket.destroy());
   socket.once("connect", () => {
-    socket.setTimeout(0);
+    socket.setTimeout(15000);
     sent = true;
     socket.write(`${frame}\n`);
   });
@@ -138,7 +141,9 @@ export async function call(
             if (reply.error.code !== "DaemonStopping" && reply.error.code !== "Unauthorized")
               throw new PlanspleaseError(reply.error.code, reply.error.message);
           }
-          await delay(25);
+          // Until it ends, it could cut off the next request halfway.
+          do await delay(25);
+          while (alive(record.pid) && Date.now() < deadline);
           continue;
         }
       }

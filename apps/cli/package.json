@@ -1,7 +1,7 @@
 {
   "name": "@abijith-suresh/plansplease",
   "version": "0.1.7",
-  "description": "Turn an HTML file into a durable, immutable localhost URL.",
+  "description": "Give each version of an HTML page its own preview link on your computer.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/abijith-suresh/plansplease.git",

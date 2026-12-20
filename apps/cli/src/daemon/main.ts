@@ -3,12 +3,12 @@ import type { Server } from "node:http";
 import { join } from "node:path";
 import { PlanspleaseError } from "../protocol.ts";
 import { checkFile, privateDirectory } from "../shared/files.ts";
-import { runtime } from "../shared/runtime.ts";
+import { alive, runtime } from "../shared/runtime.ts";
 import { report } from "./log.ts";
 import { operations } from "./operations.ts";
 import { previews } from "./previews.ts";
 import { listen } from "./socket.ts";
-import { hour, openStore, type Store } from "./store.ts";
+import { openStore, type Store } from "./store.ts";
 
 function close(server?: Server) {
   if (!server) return;
@@ -24,6 +24,16 @@ process.once("uncaughtException", (error) => {
   report(error);
   process.exit(1);
 });
+/**
+ * The command that wanted this daemon may have reached another one and finished. Starting after
+ * that would undo a later stop, or bring back a deleted home folder.
+ */
+function exitUnlessWanted() {
+  const { PLANSPLEASE_CLIENT } = process.env;
+  if (!alive(Number(PLANSPLEASE_CLIENT))) process.exit();
+}
+
+exitUnlessWanted();
 const paths = runtime();
 const path = join(paths.home, "plansplease.db");
 let store: Store;
@@ -39,8 +49,10 @@ try {
   process.exit(error instanceof PlanspleaseError && error.code === "StoreUnsupported" ? 2 : 3);
 }
 
+exitUnlessWanted();
 try {
-  const expire = () => {
+  const tidy = () => {
+    if (!store.attached()) process.exit();
     // A full disk must not take the saved pages offline.
     try {
       store.expire();
@@ -48,8 +60,8 @@ try {
       report(error);
     }
   };
-  expire();
-  const timer = setInterval(expire, hour);
+  tidy();
+  const timer = setInterval(tidy, 60000);
   const { server, origin } = await previews(store);
   const app = operations(store, origin, paths.home);
   const closeSocket = await listen(paths, app.dispatch);

@@ -82,8 +82,9 @@ test("manage local snapshots in Chromium", async (t) => {
   await button("Open menu").click();
   await button("Settings").click();
   await page.getByRole("switch", { name: "Size cap" }).click();
-  await page.getByText("Size cap set to 1 GiB.").waitFor();
   const amount = page.getByRole("textbox", { name: "Size cap amount" });
+  await amount.waitFor();
+  assert.equal((await cli.json("config")).capBytes, null, "A limit starts only after Save");
   await cli.json("config", "set", "storage-cap", "1025MiB");
   await page.reload();
   await button("Open menu").click();

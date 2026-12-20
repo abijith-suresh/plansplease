@@ -6,7 +6,7 @@ import { call, system32 } from "./connect.ts";
 
 const help = {
   publish: `publish <file|folder> [--name <text>] [--open] [--json]
-  Save an immutable copy and print its localhost URL. Pass an .html or .htm file
+  Save an immutable copy and print its preview link. Pass an .html or .htm file
   or a folder with a root index.html. Include all local assets in that folder.
   Up to 512 files and 10 MiB total, with no links inside the folder. The name
   defaults to the file or folder name. --open launches the browser after saving.`,
@@ -41,7 +41,7 @@ ${Object.values(help)
 
 Run plansplease help <command> for details. Example: plansplease publish report.html
 Commands start a persistent local daemon as needed. Only publish trusted pages.
-All previews share one localhost origin. Nothing is uploaded.
+All previews share one browser origin. Nothing is uploaded.
 Use --json for data on stdout or {error:{code,message}} on stderr.
 Exit codes are 0 for success, 1 for failure and 2 for usage errors.
 Set PLANSPLEASE_HOME to an absolute path to use a separate store.`;
@@ -105,11 +105,11 @@ async function openBrowser(url: string) {
 
 function target(value: string) {
   const url = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::(\d+))?\/([^?#]*)(?:[?#].*)?$/i.exec(value);
-  if (Number(url?.[1]) > 65535) throw new Usage("Expected a snapshot ID or localhost preview URL.");
+  if (Number(url?.[1]) > 65535) throw new Usage("Expected a snapshot ID or preview link.");
   try {
     return reference(url?.[2] ?? value);
   } catch {
-    throw new Usage("Expected a snapshot ID or localhost preview URL with a valid path.");
+    throw new Usage("Expected a snapshot ID or preview link with a valid path.");
   }
 }
 
@@ -142,8 +142,8 @@ export async function execute(argv: string[]) {
       operands.push(...args.slice(i + 1));
       break;
     }
-    if (arg === "--help" || arg === "-h") return helpFor(command);
     if (inline !== undefined && arg !== "--name" && arg !== "--limit") usage();
+    if (arg === "--help" || arg === "-h") return helpFor(command);
     if (arg === "--json" && !json && command !== "get") json = true;
     else if (arg === "--open" && !open && (command === "publish" || command === "ui")) open = true;
     else if (arg === "--name" && command === "publish" && name === undefined) {
@@ -195,11 +195,10 @@ export async function execute(argv: string[]) {
       return print(await call("delete", { id }), `Deleted ${id}`);
     }
     case "list": {
-      const data = await call("list", {});
-      const snapshots = data.snapshots.slice(0, limit);
+      const data = await call("list", limit === undefined ? {} : { limit });
       return print(
-        { snapshots, total: data.snapshots.length },
-        snapshots.map((s) => `${s.url}  ${s.name}`).join("\n") || "No snapshots."
+        data,
+        data.snapshots.map((s) => `${s.url}  ${s.name}`).join("\n") || "No snapshots."
       );
     }
     case "config": {

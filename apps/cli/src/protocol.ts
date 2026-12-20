@@ -42,8 +42,8 @@ export type Operations = {
    * name defaults to one made from the file or folder name.
    */
   publish: { input: { path: string; name?: string }; data: Snapshot };
-  /** Newest first. Listing does not count as opening. */
-  list: { input: Empty; data: { snapshots: readonly Snapshot[] } };
+  /** Newest first, with the total before `limit`. Listing does not count as opening. */
+  list: { input: { limit?: number }; data: { snapshots: readonly Snapshot[]; total: number } };
   /** One file of a snapshot. `path` defaults to its page. Reading does not count as opening. */
   get: { input: { id: string; path?: string }; data: { base64: string } };
   delete: { input: { id: string }; data: { id: string } };
@@ -68,7 +68,6 @@ export type Failure = { code: ErrorCode; message: string };
 
 /** The private record a running daemon publishes for terminal clients. */
 export type DaemonRecord = {
-  endpoint: string;
   token: string;
   instance: string;
   pid: number;
@@ -103,8 +102,7 @@ export const ERRORS = {
   StoreUnsupported: "The snapshot store was written by another version of plansplease.",
   DaemonUnavailable: "The plansplease daemon did not start.",
   DaemonStopping: "The plansplease daemon is stopping. Retry shortly.",
-  OutcomeUnknown:
-    "The daemon closed the connection before answering. Run plansplease list before retrying.",
+  OutcomeUnknown: "The daemon did not answer. Run plansplease list before retrying.",
   Unauthorized: "This link has expired or was already used. Run plansplease ui for a new one.",
   Forbidden: "This request is not allowed.",
   InternalError: "plansplease could not complete the operation.",

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
   chmodSync,
@@ -7,16 +7,19 @@ import {
   linkSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
+  renameSync,
   statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createConnection, createServer } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { harness, http } from "./harness.mts";
+import { socketPath } from "../src/shared/endpoint.ts";
+import { cli, harness, http } from "./harness.mts";
 
 test("help, status, stop and usage errors leave a new home untouched", async (t) => {
   const h = harness(t);
@@ -54,7 +57,7 @@ test("file bytes, immutable URLs, names, ordering, limit and delete", async (t) 
   const first = await h.json("publish", name);
   assert.equal(first.name, "Typescript v6 vs v7");
   assert.equal(first.bytes, bytes.length);
-  assert.match(first.url, /^http:\/\/localhost:\d+\/[\w-]{21}$/);
+  assert.match(first.url, /^http:\/\/127\.0\.0\.1:\d+\/[\w-]{21}$/);
   for (const option of [["--name", "-h"], ["--name=-h"]])
     assert.equal((await h.json("publish", ...option, name)).name, "-h");
   h.file("-h.html", "dash");
@@ -95,6 +98,8 @@ test("folder pages, exact asset paths, raw traversal and preview isolation", asy
   const redirect = await fetch(url.slice(0, -1), { redirect: "manual" });
   assert.equal(redirect.status, 308);
   assert.equal(redirect.headers.get("location"), `/${id}/`);
+  const query = await fetch(`${url.slice(0, -1)}?to=a?b&c`, { redirect: "manual" });
+  assert.equal(query.headers.get("location"), `/${id}/?to=a?b&c`);
   assert.equal(await (await fetch(url)).text(), "page");
   for (const ref of [id, url, url.slice(0, -1)])
     assert.equal((await h.ok("get", ref)).toString(), "page");
@@ -206,7 +211,8 @@ test("twenty cold commands share a daemon, socket auth, SIGKILL recovery and upg
   assert(starts.every((s) => s.pid === pid));
   const path = join(h.home, "run", "daemon.json");
   const record = () => JSON.parse(readFileSync(path, "utf8"));
-  const socket = createConnection(record().endpoint);
+  const endpoint = () => socketPath(realpathSync.native(join(h.home, "run")), record().instance);
+  const socket = createConnection(endpoint());
   socket.write(`${JSON.stringify({ operation: "stop", input: {}, token: "0".repeat(64) })}\n`);
   let reply = "";
   for await (const chunk of socket) reply += chunk;
@@ -220,6 +226,52 @@ test("twenty cold commands share a daemon, socket auth, SIGKILL recovery and upg
   writeFileSync(path, JSON.stringify({ ...next, build: "old" }));
   assert.equal((await h.ok("get", before.id)).toString(), "survives");
   assert.notEqual(record().instance, next.instance);
+});
+
+test("a daemon whose files moved or vanished gives way to a new one", async (t) => {
+  const h = harness(t);
+  h.file("page.html", "kept");
+  await h.ok("publish", "page.html");
+  // Windows refuses to move or delete files in use.
+  if (process.platform === "win32") return;
+  unlinkSync(h.db);
+  const page = await h.json("publish", "page.html");
+  assert.equal(await (await fetch(page.url)).text(), "kept");
+  await h.ok("stop");
+  assert.deepEqual((await h.json("list")).snapshots, [page]);
+
+  const moved = harness(t, "moved");
+  renameSync(h.home, moved.home);
+  assert.deepEqual((await moved.json("list")).snapshots, [page]);
+  assert(!existsSync(h.home));
+});
+
+test("a slow start gives up once its command has finished", async (t) => {
+  const h = harness(t);
+  const { pid, status } = spawnSync(process.execPath, ["-e", ""]);
+  assert.equal(status, 0);
+  const daemon = spawnSync(process.execPath, [join(dirname(cli), "daemon.js")], {
+    env: { ...process.env, PLANSPLEASE_HOME: h.home, PLANSPLEASE_CLIENT: String(pid) },
+    timeout: 5000,
+  });
+  assert.equal(daemon.status, 0);
+  assert(!existsSync(h.home));
+});
+
+test("a stalled reader does not keep a stopped daemon alive", async (t) => {
+  const h = harness(t);
+  h.file("max.html", Buffer.alloc(10 * 1024 * 1024, 65));
+  const { id } = await h.json("publish", "max.html");
+  const run = join(h.home, "run");
+  const { token, instance } = JSON.parse(readFileSync(join(run, "daemon.json"), "utf8"));
+  const socket = createConnection(socketPath(realpathSync.native(run), instance));
+  t.after(() => socket.destroy());
+  socket.on("error", () => {});
+  socket.write(`${JSON.stringify({ token, operation: "get", input: { id } })}\n`);
+  await once(socket, "readable");
+  await h.ok("stop");
+  // Starting needs the lock that the old daemon holds until it ends.
+  assert.equal((await h.json("list")).total, 1);
 });
 
 test("the first chosen port survives a temporary conflict", async (t) => {

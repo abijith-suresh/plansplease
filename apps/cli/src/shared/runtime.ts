@@ -1,8 +1,9 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type DaemonRecord, PlanspleaseError } from "../protocol.ts";
+import { socketPath } from "./endpoint.ts";
 import { privateMode, readBytes } from "./files.ts";
 
 declare const PLANSPLEASE_VERSION: string;
@@ -23,8 +24,8 @@ export function runtime() {
         : XDG_DATA_HOME && isAbsolute(XDG_DATA_HOME)
           ? XDG_DATA_HOME
           : join(homedir(), ".local", "share");
-  const home = PLANSPLEASE_HOME ?? join(base, "plansplease");
-  if (!isAbsolute(home))
+  const home = resolve(PLANSPLEASE_HOME ?? join(base, "plansplease"));
+  if (PLANSPLEASE_HOME !== undefined && !isAbsolute(PLANSPLEASE_HOME))
     throw new PlanspleaseError("InputInvalid", "PLANSPLEASE_HOME must be an absolute path.");
   const dir = join(home, "run");
   return {
@@ -34,34 +35,30 @@ export function runtime() {
     log: join(dir, "daemon.log"),
   };
 }
-export type Runtime = ReturnType<typeof runtime>;
-
-export function socketPath(dir: string, instance: string) {
-  if (process.platform === "win32") return `\\\\.\\pipe\\plansplease-${instance}`;
-  const path = join(dir, "socket");
-  if (Buffer.byteLength(path) < 100) return path;
-  // All callers must agree even when their TMPDIR differs.
-  const hash = process.getBuiltinModule("node:crypto").hash("sha256", dir).slice(0, 20);
-  return `/tmp/plansplease-${process.getuid?.()}-${hash}/socket`;
+export function alive(pid: number) {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
 }
 
-export function readRecord({ dir, record }: Runtime): DaemonRecord | undefined {
+export type Runtime = ReturnType<typeof runtime>;
+
+export function readRecord({ dir, record }: Runtime) {
   try {
     const info = lstatSync(dir);
     if (!info.isDirectory() || !privateMode(info)) return;
     const state: DaemonRecord = JSON.parse(readBytes(record, 4096, true).toString());
-    if (
-      !state ||
-      !/^[a-f0-9-]{36}$/.test(state.instance) ||
-      state.endpoint !== socketPath(realpathSync.native(dir), state.instance) ||
-      !/^[a-f0-9]{64}$/.test(state.token)
-    )
+    if (!state || !/^[a-f0-9-]{36}$/.test(state.instance) || !/^[a-f0-9]{64}$/.test(state.token))
       return;
+    // Found from where the folder is now, so a moved home still reaches its daemon.
+    const endpoint = socketPath(realpathSync.native(dir), state.instance);
     if (process.platform !== "win32") {
-      const socket = lstatSync(state.endpoint);
+      const socket = lstatSync(endpoint);
       if (!socket.isSocket() || !privateMode(socket)) return;
     }
-    return state;
+    return { ...state, endpoint };
   } catch {
     // Missing or damaged. Windows also denies access during deletion.
     return;

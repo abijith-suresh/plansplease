@@ -4,7 +4,7 @@ import { execute, Usage } from "./commands.ts";
 
 for (const stream of [process.stdout, process.stderr])
   stream.on("error", (error: NodeJS.ErrnoException) =>
-    process.exit(error.code === "EPIPE" ? 0 : 1)
+    process.exit(error.code === "EPIPE" ? process.exitCode : 1)
   );
 process.once("SIGINT", () => process.exit(130));
 process.once("SIGTERM", () => process.exit(143));

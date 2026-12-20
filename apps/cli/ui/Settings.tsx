@@ -144,7 +144,9 @@ function Limit(props: {
   const fields = (value: number) =>
     cap ? capFields(value) : { amount: String(value), unit: "MiB" as const };
   const saved = createMemo(() => props.saved);
-  const enabled = () => saved() != null;
+  // Nothing is saved until Save, because a limit that starts early could delete snapshots.
+  const [editing, setEditing] = createSignal(false);
+  const enabled = () => saved() != null || editing();
   // Remember the last draft while the switch is off.
   const [draft, setDraft] = createSignal((prev?: ReturnType<typeof fields>) => {
     const value = saved();
@@ -155,7 +157,9 @@ function Limit(props: {
     return cap ? parseCap(amount.trim(), unit) : parseDays(amount.trim());
   };
   const changed = () => {
-    const initial = fields(saved() ?? suggestion);
+    const current = saved();
+    if (current == null) return true;
+    const initial = fields(current);
     return draft().amount.trim() !== initial.amount || draft().unit !== initial.unit;
   };
   const hint = cap ? "Enter a size above 0." : `Enter 1 to ${LIMITS.expiryDays} days.`;
@@ -177,7 +181,10 @@ function Limit(props: {
         aria-labelledby={`${props.name}-label`}
         aria-describedby={`${props.name}-desc`}
         disabled={props.locked}
-        onClick={() => props.onSave(enabled() ? null : (value() ?? suggestion))}
+        onClick={() => {
+          setEditing(!enabled());
+          if (saved() != null) props.onSave(null);
+        }}
       >
         <span class="switch-thumb" />
       </button>
