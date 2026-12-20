@@ -1,7 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!**/dist", "!**/_generated/**"] },
+  "files": { "includes": ["**", "!**/dist", "!**/_generated"] },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "linter": {
     "rules": {
@@ -24,6 +24,31 @@
     }
   },
   "overrides": [
+    {
+      "includes": [
+        "apps/cli/src/client/**",
+        "apps/cli/src/shared/**",
+        "apps/cli/src/protocol.ts",
+        "apps/cli/ui/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/daemon/**"],
+                    "message": "Keep the client, protocol and manager independent of the daemon."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "includes": ["**/*.md", "**/*.mdx"],
       "linter": { "rules": { "a11y": { "useAnchorContent": "off" } } },

@@ -8,8 +8,6 @@
     "jsx": "preserve",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "allowImportingTsExtensions": true,
-    "noEmit": true,
     "lib": ["ES2024", "DOM"],
     "types": ["astro/client", "node"]
   }

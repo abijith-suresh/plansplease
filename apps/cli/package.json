@@ -26,8 +26,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "prepack": "npm run build",
-    "typecheck": "tsc --project tsconfig.json && tsc --project ui/tsconfig.json",
-    "test": "npm run build && node --test --test-concurrency=4 test/*.test.mts"
+    "typecheck": "tsc && tsc -p ui",
+    "test": "npm run build && node --test --test-concurrency=4 \"test/*.test.mts\""
   },
   "devDependencies": {
     "@plansplease/design": "0.1.0",

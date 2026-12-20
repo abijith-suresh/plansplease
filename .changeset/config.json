@@ -13,14 +13,17 @@
   },
   "ignore": [],
   "changedFilePatterns": [
-    "**",
+    "src/**",
+    "ui/**",
+    "scripts/**",
+    "skills/**",
+    "package.json",
+    "LICENSE",
+    "*.css",
+    "fonts/**",
+    "!**/tsconfig.json",
+    "!**/*.test.*",
     "!**/README.md",
-    "!**/AGENTS.md",
-    "!CHANGELOG.md",
-    "!test/**",
-    "!dist/**",
-    "!tsconfig.test.json",
-    "!tsconfig.typecheck.json",
-    "!scripts/*-benchmark.mjs"
+    "!**/AGENTS.md"
   ]
 }
