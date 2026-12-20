@@ -24,13 +24,16 @@ process.once("uncaughtException", (error) => {
   report(error);
   process.exit(1);
 });
+
 /**
  * The command that wanted this daemon may have reached another one and finished. Starting after
  * that would undo a later stop, or bring back a deleted home folder.
  */
 function exitUnlessWanted() {
   const { PLANSPLEASE_CLIENT } = process.env;
-  if (!alive(Number(PLANSPLEASE_CLIENT))) process.exit();
+  const client = Number(PLANSPLEASE_CLIENT);
+  // On Windows the daemon's parent is PowerShell, not the command.
+  if (process.platform === "win32" ? !alive(client) : process.ppid !== client) process.exit();
 }
 
 exitUnlessWanted();

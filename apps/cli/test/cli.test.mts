@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
   chmodSync,
@@ -256,6 +256,16 @@ test("a slow start gives up once its command has finished", async (t) => {
   });
   assert.equal(daemon.status, 0);
   assert(!existsSync(h.home));
+});
+
+test("a command whose error output nobody reads still fails", async (t) => {
+  const h = harness(t);
+  const child = spawn(process.execPath, [cli, "publish", "missing.html"], {
+    env: { ...process.env, PLANSPLEASE_HOME: h.home },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  child.stderr.destroy();
+  assert.deepEqual(await once(child, "close"), [1, null]);
 });
 
 test("a stalled reader does not keep a stopped daemon alive", async (t) => {

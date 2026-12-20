@@ -141,9 +141,9 @@ export async function call(
             if (reply.error.code !== "DaemonStopping" && reply.error.code !== "Unauthorized")
               throw new PlanspleaseError(reply.error.code, reply.error.message);
           }
-          // Until it ends, it could cut off the next request halfway.
-          do await delay(25);
-          while (alive(record.pid) && Date.now() < deadline);
+          // Until it ends, it could cut off the next request halfway. The wait is short because a
+          // container without an init process lists ended processes as if they still ran.
+          for (let i = 0; i < 40 && (!i || alive(record.pid)); i++) await delay(25);
           continue;
         }
       }

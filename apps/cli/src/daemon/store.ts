@@ -18,6 +18,12 @@ type Row = {
 
 export function openStore(path: string) {
   const db = new DatabaseSync(path);
+  const identity = statSync(path);
+  /** False once the database was moved, replaced or deleted. Writes here would be lost. */
+  function attached() {
+    const now = statSync(path, { throwIfNoEntry: false });
+    return now?.ino === identity.ino && now.dev === identity.dev;
+  }
   // EXCLUSIVE keeps the file lock across commits. A crash gives it back to the OS.
   db.exec(`PRAGMA locking_mode=EXCLUSIVE;
     PRAGMA synchronous=EXTRA;
@@ -67,14 +73,9 @@ export function openStore(path: string) {
     };
   }
 
-  const identity = statSync(path);
   return {
     identity,
-    /** False once the database was moved, replaced or deleted. Writes here would be lost. */
-    attached() {
-      const now = statSync(path, { throwIfNoEntry: false });
-      return now?.ino === identity.ino && now.dev === identity.dev;
-    },
+    attached,
     settings,
     usage,
     expire,
@@ -114,6 +115,7 @@ export function openStore(path: string) {
         if (db.isTransaction) db.exec("ROLLBACK");
         throw error;
       }
+      if (!attached()) throw new PlanspleaseError("OutcomeUnknown");
       return snapshot(
         { id, name, folder: Number(folder), bytes, createdAt: now, openedAt: now },
         origin
