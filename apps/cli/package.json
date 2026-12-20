@@ -9,47 +9,39 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=24.19.0",
-    "npm": ">=11"
+    "node": ">=24.19.0"
   },
   "bin": {
-    "plansplease": "./dist/index.js"
+    "plansplease": "./dist/cli.js"
   },
-  "man": "./dist/plansplease.1",
   "publishConfig": {
     "access": "public"
-  },
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
   },
   "files": [
     "dist",
     "skills",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
-    "build": "npm run build --workspace @plansplease/local && tsc --project tsconfig.json && node scripts/bundle.mjs && node scripts/make-executable.mjs dist/index.js && node scripts/man.mjs && npm run build:manager",
+    "build": "node scripts/build.mjs",
     "prepack": "npm run build",
-    "typecheck": "npm run build --workspace @plansplease/local && tsc --project tsconfig.json --noEmit && tsc --project ui/tsconfig.json",
-    "test": "npm run build && npm run typecheck:test && node ../../scripts/node-test.mjs \"test/**/*.test.mts\"",
-    "typecheck:test": "tsc --project tsconfig.test.json",
-    "build:manager": "tsc --project ui/tsconfig.json && vite build --config ui/vite.config.ts"
+    "typecheck": "tsc --project tsconfig.json && tsc --project ui/tsconfig.json",
+    "test": "npm run build && node --test --test-concurrency=4 test/*.test.mts"
   },
   "devDependencies": {
-    "@plansplease/core": "0.1.0",
     "@plansplease/design": "0.1.0",
-    "@plansplease/local": "0.1.0",
     "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.5",
     "@types/node": "24.19.5",
-    "esbuild": "0.28.2",
     "solid-js": "2.0.5",
-    "vite": "8.4.2"
+    "vite": "8.4.2",
+    "rolldown": "1.4.0"
   },
-  "dependencies": {
-    "effect": "4.2.1"
+  "author": "abijith-suresh",
+  "license": "MIT",
+  "homepage": "https://github.com/abijith-suresh/plansplease#readme",
+  "bugs": {
+    "url": "https://github.com/abijith-suresh/plansplease/issues"
   }
 }
