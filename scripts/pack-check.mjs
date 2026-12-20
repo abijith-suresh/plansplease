@@ -45,8 +45,6 @@ const expected = [
   "skills/create-html/assets/document.html",
   "skills/create-html/references/browser-native-patterns.md",
   "skills/plansplease/SKILL.md",
-  "skills/plansplease/references/commands.md",
-  "skills/plansplease/references/recovery.md",
   "dist/THIRD-PARTY-LICENSES.txt",
   "dist/cli.js",
   "dist/daemon.js",
@@ -140,7 +138,7 @@ try {
 } finally {
   run("stop");
 }
-assert.deepEqual(json("status"), { running: false });
+assert.deepEqual(json("status"), { running: false, home: env.PLANSPLEASE_HOME });
 
 execFileSync(process.execPath, ["--test", "--test-concurrency=4", "apps/cli/test/*.test.mts"], {
   env: { ...env, PLANSPLEASE_TEST_CLI: join(pkg, "dist/cli.js") },
