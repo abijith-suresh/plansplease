@@ -8,8 +8,8 @@ const help = {
   publish: `publish <file|folder> [--name <text>] [--open] [--json]
   Save an immutable copy and print its localhost URL. Pass an .html or .htm file
   or a folder with a root index.html. Include all local assets in that folder.
-  Up to 512 regular files and 10 MiB total. No symlinks. Names default to the
-  file stem or folder name. --open launches the browser after saving.`,
+  Up to 512 files and 10 MiB total, with no links inside the folder. The name
+  defaults to the file or folder name. --open launches the browser after saving.`,
   get: `get <id|url>
   Write the original bytes to stdout. A folder returns index.html. Append a file
   path to its preview URL to read an asset. Example: plansplease get <id> > copy.html`,
@@ -24,7 +24,7 @@ const help = {
   new snapshots above that total. Set expiry-days to 1–3650 to delete snapshots
   after that many days unopened. Unset a key to turn its limit off.`,
   status: `status [--json]
-  Show daemon, storage and preview details or report stopped without starting it.`,
+  Show the daemon, home folder and storage used. Does not start a stopped daemon.`,
   start: `start [--json]
   Start the local daemon or show its status if already running.`,
   stop: `stop [--json]
@@ -118,10 +118,9 @@ export async function execute(argv: string[]) {
   const [command = "help", ...args] = argv.map((arg) => long[arg] ?? arg);
   if (command === "--version" && !args.length) return `plansplease ${version}`;
   if (command === "help" || command === "--help" || args.includes("--help")) {
-    const topic = command === "help" ? args[0] : command === "--help" ? undefined : command;
-    if (!topic && !args.length) return overview;
-    if (!topic || args.length !== 1 || !Object.hasOwn(help, topic))
-      throw new Usage("Use plansplease help [command].");
+    const topic = command.endsWith("help") ? args.find((arg) => arg !== "--help") : command;
+    if (!topic) return overview;
+    if (!Object.hasOwn(help, topic)) throw new Usage("Unknown command. Run plansplease help.");
     return `plansplease ${help[topic as Command]}`;
   }
   if (!Object.hasOwn(help, command)) throw new Usage("Unknown command. Run plansplease help.");
@@ -213,7 +212,9 @@ export async function execute(argv: string[]) {
         data,
         "running" in data && data.running
           ? `Running at ${data.origin} (pid ${data.pid})\n${data.snapshots} snapshot${data.snapshots === 1 ? "" : "s"}, ${size(data.bytes)} in ${data.home}`
-          : "Stopped"
+          : command === "status" && "home" in data
+            ? `Stopped\nSnapshots are in ${data.home}`
+            : "Stopped"
       );
     }
     default:

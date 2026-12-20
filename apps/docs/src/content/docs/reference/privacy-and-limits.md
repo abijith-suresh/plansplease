@@ -17,7 +17,7 @@ The manager uses a separate port. Keep the one-time link from
 
 ## Home folder
 
-Run `plansplease start` to see the home folder in use. It contains one
+Run `plansplease status` to see the home folder in use. It contains one
 SQLite database, `plansplease.db`, with all snapshots and settings.
 The daemon keeps its state in `run/` and writes errors to `run/daemon.log`.
 

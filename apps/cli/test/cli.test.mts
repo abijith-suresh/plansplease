@@ -23,8 +23,10 @@ test("help, status, stop and usage errors leave a new home untouched", async (t)
   assert.match((await h.ok("--version")).toString(), /\d+\.\d+\.\d+/);
   await h.ok("help", "publish");
   await h.ok("--help");
-  assert.equal((await h.ok("status")).toString(), "Stopped\n");
-  assert.deepEqual(await h.json("status"), { running: false });
+  await h.ok("publish", "report.html", "--help");
+  await h.ok("help", "--help");
+  assert.match((await h.ok("status")).toString(), /^Stopped\nSnapshots are in /);
+  assert.deepEqual(await h.json("status"), { running: false, home: h.home });
   await h.ok("stop");
   for (const args of [
     ...["skill", "update", "restart", "clean", "usage", "build-info"].map((name) => [name]),

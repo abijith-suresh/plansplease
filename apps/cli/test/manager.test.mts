@@ -72,5 +72,5 @@ test("manager isolates assets and operations and consumes each code once", async
   assert.equal(next.origin, origin);
   token = (await post("session", { code: next.hash.slice(1) })).data.token;
   assert((await post("stop")).data.stopped);
-  assert.deepEqual(await h.json("status"), { running: false });
+  assert.equal((await h.json("status")).running, false);
 });

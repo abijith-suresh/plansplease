@@ -63,7 +63,7 @@ reboot, run `plansplease list` to start it and see current preview links.
 
 | Command | What it does |
 | --- | --- |
-| `plansplease status` | Shows the running daemon's address, home folder, snapshot count and total size, or prints `Stopped` without starting it |
+| `plansplease status` | Shows the home folder and, while the daemon runs, its address, snapshot count and total size. Never starts the daemon |
 | `plansplease start` | Starts the daemon if needed and shows its status |
 | `plansplease stop` | Stops previews and the manager without deleting snapshots |
 
@@ -106,7 +106,7 @@ command or its arguments were invalid.
 | `delete` | The deleted snapshot's `id` |
 | `ui` | A private `url` and `expiresAt` |
 | `config` | `capBytes` and `expiryDays`, each `null` when off |
-| `start`, `status` | `running`, plus `pid`, `version`, `origin`, `home`, `snapshots` (count), `bytes` and both limits when running |
-| `stop` | `{"stopped":true}` or `{"running":false}` if already stopped |
+| `start`, `status` | `running` and `home`, plus `pid`, `version`, `origin`, `snapshots` (count), `bytes` and both limits when running |
+| `stop` | `stopped: true`, or `running: false` if already stopped |
 
 Timestamps use ISO 8601 in UTC. `get` writes file bytes and rejects `--json`.

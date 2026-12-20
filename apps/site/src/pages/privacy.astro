@@ -11,7 +11,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
   <section class="page-heading" aria-labelledby="privacy-title">
     <div>
       <h1 id="privacy-title">Your pages stay on your computer.</h1>
-      <p>See who can open your snapshots and what a page can read.</p>
+      <p>What plansplease stores, where it keeps it, and who can open it.</p>
     </div>
   </section>
 
@@ -20,25 +20,29 @@ import SiteLayout from "../layouts/SiteLayout.astro";
       <article class="privacy-card">
         <h2>Nothing is uploaded</h2>
         <p>
-          plansplease saves snapshots in one home folder on your computer. It sends no telemetry and needs no account.
+          A local server on your computer serves the pages saved in your user profile.
+          You don’t need an account, and the CLI sends no telemetry.
         </p>
       </article>
       <article class="privacy-card">
         <h2>Links work only on this computer</h2>
         <p>
-          Anyone on this computer with a preview link can open it. The manager uses a separate port and requires a one-time link from <code>plansplease ui</code>.
+          Pages are served from <code>127.0.0.1</code>, so other devices can't open them. Each link
+          carries a random ID, and a page opens only for someone who has its link.
         </p>
       </article>
       <article class="privacy-card">
         <h2>Publish pages you trust</h2>
         <p>
-          Previews share one browser origin. They can read each other's content, cookies and <code>localStorage</code>. Pages can also contact other sites. Keep secrets out.
+          Scripts in one page can read data from your other pages. A page can also load fonts, scripts or
+          data from another site, and that site sees the request.
         </p>
       </article>
       <article class="privacy-card">
-        <h2>You choose when snapshots expire</h2>
+        <h2>You decide when pages go</h2>
         <p>
-          Snapshots stay until you delete them unless you turn on expiry with <code>plansplease config</code> or in the manager.
+          Pages stay until you delete them with <code>plansplease delete</code> or from the manager.
+          You can turn on automatic expiry with <code>plansplease config</code>.
         </p>
       </article>
     </div>

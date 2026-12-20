@@ -9,14 +9,15 @@ import { documentationUrl } from "../lib/docs-url";
 
 <SiteLayout
   title="Features | plansplease"
-  description="Save a snapshot of each HTML page and compare versions on your computer."
+  description="Publish the HTML your coding agent writes to a local link that never changes."
   activePath="features"
 >
   <section class="page-heading" aria-labelledby="features-title">
     <div>
-      <h1 id="features-title">Find the version you want to review.</h1>
+      <h1 id="features-title">Keep every page your agent writes, and find it again.</h1>
       <p>
-        You or your agent can save a snapshot of a page. Each snapshot has its own preview link.
+        Publish from the CLI or let your agent do it. Each page gets a link that shows the exact
+        version you published.
       </p>
     </div>
     <a class="page-action" href={documentationUrl("guides/install-cli")}>Install the CLI</a>
@@ -31,8 +32,8 @@ import { documentationUrl } from "../lib/docs-url";
             <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
           </svg>
         </div>
-        <h2>Compare two versions</h2>
-        <p>Edit the file and publish again. Open both preview links side by side to see what changed.</p>
+        <h2>Links that don't change under you</h2>
+        <p>Publishing freezes the page as it is. Edit the file and publish again for a new URL. The old link keeps showing what you first published.</p>
       </article>
 
       <article class="feature-card">
@@ -43,8 +44,8 @@ import { documentationUrl } from "../lib/docs-url";
             <line x1="12" y1="17" x2="12" y2="21"></line>
           </svg>
         </div>
-        <h2>Preview a file or folder</h2>
-        <p><code>plansplease publish plan.html</code> prints a preview link. Add <code>--open</code> to open it in your browser. Publish a folder with <code>index.html</code> and its CSS, scripts and images load too.</p>
+        <h2>A local preview as soon as you publish</h2>
+        <p><code>plansplease publish plan.html</code> prints a URL straight away. Add <code>--open</code> to open it in your browser. Publish a folder with <code>index.html</code> and its CSS, scripts and images load too.</p>
       </article>
 
       <article class="feature-card">
@@ -56,8 +57,8 @@ import { documentationUrl } from "../lib/docs-url";
             <line x1="10" y1="16" x2="10.01" y2="16"></line>
           </svg>
         </div>
-        <h2>Choose how long to keep snapshots</h2>
-        <p>Total storage has no cap and snapshots never expire by default. Set limits in the manager or see <code>plansplease help config</code>.</p>
+        <h2>Pages stay until you delete them</h2>
+        <p>Nothing expires and there is no size cap unless you want one. Turn either on with <code>plansplease config</code> or from the manager's settings.</p>
       </article>
 
       <article class="feature-card">
@@ -68,7 +69,7 @@ import { documentationUrl } from "../lib/docs-url";
           </svg>
         </div>
         <h2>Your agent can publish for you</h2>
-        <p>An agent with terminal access can give you a preview link. Add the skills with <code>npx skills add abijith-suresh/plansplease</code>.</p>
+        <p>Claude Code, Codex and Cursor can run the CLI and hand you the URL. The agent skill tells them how.</p>
       </article>
 
       <article class="feature-card">
@@ -79,7 +80,7 @@ import { documentationUrl } from "../lib/docs-url";
           </svg>
         </div>
         <h2>Find any page again by name</h2>
-        <p>Use <code>--name</code> to label a snapshot. Run <code>plansplease ui --open</code> to find it in the manager.</p>
+        <p>Pages take their name from the file, or from <code>--name</code>. The manager lists them, so you can open one, copy its link or delete it.</p>
       </article>
 
       <article class="feature-card">
@@ -90,7 +91,7 @@ import { documentationUrl } from "../lib/docs-url";
           </svg>
         </div>
         <h2>Your pages stay on your computer</h2>
-        <p>Nothing is uploaded. After a reboot, run <code>plansplease list</code> to use your preview links again.</p>
+        <p><code>publish</code> serves pages to this machine only, and plansplease needs no account. Nothing is uploaded anywhere.</p>
       </article>
     </div>
 
@@ -102,7 +103,7 @@ import { documentationUrl } from "../lib/docs-url";
 
   <CtaSection
     id="features-cta-title"
-    title="Preview your first page."
+    title="Give your agent's next page a link that lasts."
     lede="Install the CLI and publish the next page your agent writes."
     note="Free, with no account. Your pages stay on your computer."
   />

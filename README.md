@@ -30,8 +30,8 @@ each other's content, cookies and `localStorage`.
 Run `plansplease ui --open` for the manager. After a reboot, run
 `plansplease list` to serve previews again and see current links.
 
-Run `plansplease start` to see your plansplease home folder. One SQLite database
-there holds snapshots and settings. Total storage and expiry limits are off by default.
+Run `plansplease status` to see where your snapshots are kept. They stay until you
+delete them. You can turn on a storage cap or expiry with `plansplease config`.
 
 [CLI guide](apps/docs/src/content/docs/guides/cli.mdx) ·
 [Troubleshooting](apps/docs/src/content/docs/reference/troubleshooting.mdx) ·

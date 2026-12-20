@@ -114,7 +114,7 @@ export async function call(
   operation: "stop" | "status",
   input: Input<"status">,
   startIfStopped: false
-): Promise<Data<"status" | "stop"> | { running: false }>;
+): Promise<Data<"status" | "stop"> | { running: false; home: string }>;
 export async function call(
   operation: OperationName,
   input: unknown,
@@ -142,7 +142,7 @@ export async function call(
           continue;
         }
       }
-      if (!startIfStopped) return { running: false };
+      if (!startIfStopped) return { running: false, home: paths.home };
       if (child?.exitCode === 2)
         throw new PlanspleaseError("StoreUnsupported", `${ERRORS.StoreUnsupported} ${paths.home}`);
       if (child?.exitCode || child?.signalCode) break;

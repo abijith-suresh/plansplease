@@ -11,7 +11,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
   <section class="page-heading" aria-labelledby="faq-title">
     <div>
       <h1 id="faq-title">Answers before you install the CLI.</h1>
-      <p>How to preview a page and who can open it.</p>
+      <p>What plansplease does, how agents use it, and who can open your pages.</p>
     </div>
   </section>
 
@@ -24,10 +24,10 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            Save an HTML page your coding agent wrote so you can come back to it after the chat ends.
+            Keeping the HTML pages your coding agent writes. Agents like Claude Code, Codex and Cursor often write plans, specs, reviews and small tools as HTML. Without a link, those files sit in a temp folder or in chat history until you lose track of them.
           </p>
           <p>
-            Run <code>plansplease publish plan.html</code> to get a preview link. Publish again after edits to compare versions.
+            Run <code>plansplease publish</code> and you get a link on your computer that shows the exact version you published.
           </p>
         </div>
       </details>
@@ -39,10 +39,10 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            A single <code>.html</code> or <code>.htm</code> file, or a folder with <code>index.html</code> at its root. A snapshot can hold up to 512 files and 10 MiB total.
+            A single <code>.html</code> file, or a folder with <code>index.html</code> and the CSS, scripts, images and fonts it uses. One page can have up to 512 files and 10 MiB in total. Pages that load libraries from a CDN work as long as the browser can reach the CDN.
           </p>
           <p>
-            Include only the files the page needs. Hidden files count too. Use <code>--name</code> to label the snapshot.
+            Snapshots are named after the file. Pass <code>--name</code> to pick another name.
           </p>
         </div>
       </details>
@@ -54,10 +54,10 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            Browsers can block scripts that import modules from <code>file://</code> pages. A preview link serves your page over HTTP.
+            Browsers block module imports, web workers and some asset requests on <code>file://</code> pages, so agent-made pages often break. A plansplease link serves the page over HTTP, and relative files load the way the agent expected.
           </p>
           <p>
-            You can edit or delete the source file and still open the snapshot. After a reboot, run <code>plansplease list</code> to serve your snapshots again.
+            The link also keeps showing the version you published, even after the file on disk changes. After a reboot, run <code>plansplease list</code> to bring your links back.
           </p>
         </div>
       </details>
@@ -69,7 +69,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            An agent that can run commands on this computer can publish the page and give you the preview link. Add the skills with <code>npx skills add abijith-suresh/plansplease</code>.
+            Any agent that can run a terminal command can run <code>plansplease publish</code> and hand you the URL. To teach your agent when to use it, add the skill with <code>npx skills add abijith-suresh/plansplease</code>.
           </p>
         </div>
       </details>
@@ -81,7 +81,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            No. You or your agent publish from the terminal. Run <code>plansplease ui --open</code> to browse snapshots or change storage limits in the manager.
+            No. The manager lets you open pages, copy links and delete them. New pages come from <code>plansplease publish</code>, run by you or your agent.
           </p>
         </div>
       </details>
@@ -93,7 +93,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         </summary>
         <div class="faq-answer">
           <p>
-            Anyone on this computer with a preview link can open it. Publish pages you trust. Previews share one origin and can read each other's content, cookies and <code>localStorage</code>.
+            Pages never leave your computer. Links only work on the computer that published them, so a link you send to someone else won't open for them. Publish pages you trust, because scripts in one page can read data from your other pages.
           </p>
         </div>
       </details>
