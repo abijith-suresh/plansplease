@@ -52,15 +52,10 @@ jobs:
         id: pack
         if: steps.plan.outputs.build == 'true'
         run: |
-          npm run verify
+          npm run check
           filename="$(npm pack --silent --ignore-scripts --workspace @abijith-suresh/plansplease --pack-destination "$RUNNER_TEMP")"
           tarball="$RUNNER_TEMP/$filename"
-          version="$(node --print 'require("./apps/cli/package.json").version')"
-          install_dir="$RUNNER_TEMP/plansplease-smoke"
-          cd "$RUNNER_TEMP"
-          npm install --global --prefix "$install_dir" --ignore-scripts "$tarball"
-          "$install_dir/bin/plansplease" --help
-          test "$("$install_dir/bin/plansplease" --version)" = "plansplease $version"
+          npm run pack:check -- --tarball "$tarball"
           echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
 
       - name: Update the version PR or publish to npm

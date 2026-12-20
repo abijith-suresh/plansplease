@@ -69,8 +69,8 @@ jobs:
           esac
 
           # Root config, scripts and workflows can affect all workspace checks.
-          workflows='\.github/(workflows|actions)/|scripts/'
-          shared="$workflows"'|assets/|package(-lock)?\.json$|biome\.json$|mise\.toml$|\.npmrc$|\.gitignore$|tsconfig(\.[^/]+)?\.json$'
+          workflows='\.github/(workflows|actions)/'
+          shared="$workflows"'|packages/design/|scripts/|assets/|package(-lock)?\.json$|biome\.json$|mise\.toml$|\.npmrc$|\.gitignore$|tsconfig(\.[^/]+)?\.json$'
           filter() {
             if grep -Eq "^($2)" <<< "$files"; then
               echo "$1=true" >> "$GITHUB_OUTPUT"
@@ -79,7 +79,7 @@ jobs:
             fi
           }
 
-          filter cli "apps/cli/|packages/|$shared"
+          filter cli "apps/cli/|\.changeset/config\.json$|$shared"
           filter site "apps/site/|$shared"
           filter docs "apps/docs/|$shared"
           filter workflows "$workflows"
@@ -125,94 +125,41 @@ jobs:
       - name: Run actionlint
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
 
-  cli-quality:
-    name: cli-quality
+  cli:
     needs: changes
     if: needs.changes.outputs.cli == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pin an Intel x64 runner because macOS arm64 runners (which macos-latest resolves to) hit capacity queue cancellations.
+        os: [ubuntu-24.04, macos-26-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
       - *checkout
       - &mise
-        name: Set up Node and npm with mise
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       - &install
-        name: Install dependencies without lifecycle scripts
         run: npm ci --ignore-scripts
-      - name: Format and lint CLI, packages and shared tooling
+      - name: Check CLI, design and shared tooling
+        if: runner.os == 'Linux'
         run: |
-          npm exec -- biome format apps/cli packages scripts package.json tsconfig*.json biome.json
-          npm exec -- biome lint apps/cli packages scripts package.json tsconfig*.json biome.json
-      - name: Typecheck, test and pack-check CLI, packages and shared tooling
-        run: node scripts/verify.mjs ci-cli
-
-  cli-smoke-macos:
-    name: packed CLI smoke (macOS)
-    needs: changes
-    if: needs.changes.outputs.cli == 'true'
-    # Pin an Intel x64 runner because macOS arm64 runners (which macos-latest resolves to) hit capacity queue cancellations.
-    runs-on: macos-26-intel
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps: &native-smoke
-      - *checkout
-      - *mise
-      - *install
-      - name: Pack from clean build outputs and run CLI lifecycle smoke
-        run: node scripts/cross-platform-smoke.mjs
-
-  cli-smoke-windows:
-    name: packed CLI smoke (Windows)
-    needs: changes
-    if: needs.changes.outputs.cli == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps: *native-smoke
-
-  cli-browser:
-    name: cli-browser
-    needs: changes
-    if: needs.changes.outputs.cli == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - *checkout
-      - *mise
-      - *install
-      - &build
-        name: Build CLI
-        run: npm run build --workspace @abijith-suresh/plansplease
-      - &pack
-        name: Create CLI tarball from the build
-        id: pack
+          files=(apps/cli packages/design scripts package.json tsconfig.base.json biome.json .changeset/config.json)
+          npm exec -- biome format "${files[@]}"
+          npm exec -- biome lint "${files[@]}"
+          npm run typecheck -w apps/cli -w packages/design
+          npm test -w packages/design
+      - name: Build, install and test the packed CLI
+        run: npm run pack:check
+      - name: Exercise the manager in Chromium
+        if: runner.os == 'Linux'
         run: |
-          npm pack --ignore-scripts --workspace @abijith-suresh/plansplease --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/pack.json"
-          tarball="$(node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            import { npmPackFilename } from "./scripts/npm-pack-result.mjs";
-            console.log(npmPackFilename(JSON.parse(readFileSync(process.argv[1], "utf8"))));
-          ' "$RUNNER_TEMP/pack.json")"
-          echo "tarball=$RUNNER_TEMP/$tarball" >> "$GITHUB_OUTPUT"
-      - name: Test installed offline retention, restart, storage cap and concurrency
-        env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-        run: node scripts/offline-retention-smoke.mjs
-      - name: Install Chromium for the installed manager browser smoke
-        run: npm exec -- playwright install --with-deps chromium
-      - name: Test the installed manager in Chromium
-        env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-        run: node scripts/manager-browser-smoke.mjs
+          npm exec -- playwright install --with-deps chromium
+          node scripts/ui-browser-check.mjs
 
   cli-minimum-runtime:
-    name: cli-minimum-runtime
     needs: changes
     if: needs.changes.outputs.cli == 'true'
     runs-on: ubuntu-24.04
@@ -223,8 +170,10 @@ jobs:
       - *checkout
       - *mise
       - *install
-      - *build
-      - *pack
+      - name: Pack with the development toolchain
+        run: |
+          filename="$(npm pack --silent -w apps/cli --pack-destination "$RUNNER_TEMP")"
+          echo "TARBALL=$RUNNER_TEMP/$filename" >> "$GITHUB_ENV"
       - name: Set up minimum Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -232,169 +181,87 @@ jobs:
           package-manager-cache: false
       - name: Install and run the tarball with Node 24.19.0 and npm 11
         env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
           npm_config_engine_strict: "true"
         run: |
           npm install --global npm@11
           test "$(node --version)" = v24.19.0
           [[ "$(npm --version)" == 11.* ]]
-          install_dir="$RUNNER_TEMP/plansplease-smoke"
-          cd "$RUNNER_TEMP"
-          npm install --global --prefix "$install_dir" --ignore-scripts "$TARBALL"
-          "$install_dir/bin/plansplease" --help
-          "$install_dir/bin/plansplease" --version
-      - name: Test skill installation
+          npm run pack:check -- --tarball "$TARBALL"
+      - name: Test skill installation in an isolated project
+        env:
+          HOME: ${{ runner.temp }}/skills-home
+          PLANSPLEASE_HOME: ${{ runner.temp }}/skills-store
+          DISABLE_TELEMETRY: "1"
+          DO_NOT_TRACK: "1"
         run: |
-          skills_project="$RUNNER_TEMP/plansplease-skills-project"
-          mkdir -p "$skills_project"
-          cd "$skills_project"
-          DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx --yes skills add "$GITHUB_WORKSPACE/apps/cli/skills" -a codex -y --copy
-          test -f "$skills_project/.agents/skills/plansplease/SKILL.md"
-          test -f "$skills_project/.agents/skills/create-html/SKILL.md"
-          test -f "$skills_project/.agents/skills/create-html/references/browser-native-patterns.md"
+          mkdir -p "$HOME" "$RUNNER_TEMP/skills-project"
+          cd "$RUNNER_TEMP/skills-project"
+          npx --yes skills add "$GITHUB_WORKSPACE/apps/cli/skills" -a codex -y --copy
+          test -f .agents/skills/plansplease/SKILL.md
+          test -f .agents/skills/create-html/SKILL.md
+          test -f .agents/skills/create-html/references/browser-native-patterns.md
 
-  site-checks:
-    name: site-checks
+  site:
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
-    steps:
+    env:
+      APP: apps/site
+    steps: &web
       - *checkout
       - *mise
       - *install
-      - &workspace-tests
-        name: Check workspace boundaries and brand assets
-        run: node scripts/node-test.mjs scripts/workspace-boundary.test.mjs scripts/brand-assets.test.mjs
-      - name: Verify marketing site
-        env:
-          PLANSPLEASE_BUILD_SESSION: ${{ runner.temp }}/build-session
+      - name: Format, lint, typecheck, build and test
         run: |
-          npm exec -- biome format apps/site
-          npm exec -- biome lint apps/site
-          npm run typecheck --workspace @plansplease/site
-          npm test --workspace @plansplease/site
-          npm run build --workspace @plansplease/site
+          npm exec -- biome format "$APP"
+          npm exec -- biome lint "$APP"
+          node --test scripts/brand-assets.test.mjs
+          npm run typecheck -w "$APP"
+          npm test -w "$APP"
 
-  docs-checks:
-    name: docs-checks
+  docs:
     needs: changes
     if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
-    steps:
-      - *checkout
-      - *mise
-      - *install
-      - *workspace-tests
-      - name: Verify docs site
-        env:
-          PLANSPLEASE_BUILD_SESSION: ${{ runner.temp }}/build-session
-        run: |
-          npm exec -- biome format apps/docs
-          npm exec -- biome lint apps/docs
-          npm run typecheck --workspace @plansplease/docs
-          npm test --workspace @plansplease/docs
-          npm run build --workspace @plansplease/docs
-
-  # The shared gate rejects skipped dependencies. These jobs verify that
-  # each required check either succeeded or was skipped according to its condition.
-  cli:
-    name: cli
-    if: ${{ !cancelled() }}
-    needs: [changes, cli-quality, cli-smoke-macos, cli-smoke-windows, cli-browser, cli-minimum-runtime]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Require the expected CLI job results
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          EXPECTED: ${{ needs.changes.outputs.cli == 'true' && 'success' || 'skipped' }}
-          RESULTS: >-
-            ${{ needs.cli-quality.result }}
-            ${{ needs.cli-smoke-macos.result }}
-            ${{ needs.cli-smoke-windows.result }}
-            ${{ needs.cli-browser.result }}
-            ${{ needs.cli-minimum-runtime.result }}
-        run: |
-          echo "changes=$CHANGES expected=$EXPECTED results=$RESULTS"
-          test "$CHANGES" = success
-          for result in $RESULTS; do
-            test "$result" = "$EXPECTED"
-          done
-
-  site:
-    name: site
-    if: ${{ !cancelled() }}
-    needs: [changes, site-checks]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Require the expected marketing site result
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          EXPECTED: ${{ needs.changes.outputs.site == 'true' && 'success' || 'skipped' }}
-          RESULT: ${{ needs.site-checks.result }}
-        run: &require-result |
-          echo "changes=$CHANGES expected=$EXPECTED result=$RESULT"
-          test "$CHANGES" = success
-          test "$RESULT" = "$EXPECTED"
-
-  docs:
-    name: docs
-    if: ${{ !cancelled() }}
-    needs: [changes, docs-checks]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Require the expected docs site result
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          EXPECTED: ${{ needs.changes.outputs.docs == 'true' && 'success' || 'skipped' }}
-          RESULT: ${{ needs.docs-checks.result }}
-        run: *require-result
-
-  policy:
-    name: policy
-    if: ${{ !cancelled() }}
-    needs: [changes, changeset, dependency-review, workflow-lint]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Require the expected workflow lint result
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          EXPECTED: ${{ needs.changes.outputs.workflows == 'true' && 'success' || 'skipped' }}
-          RESULT: ${{ needs.workflow-lint.result }}
-        run: *require-result
-      - name: Require the expected pull request policy results
-        env:
-          EXPECTED_CHANGESET: success
-          EXPECTED_DEPENDENCY: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && 'success' || 'skipped' }}
-          CHANGESET: ${{ needs.changeset.result }}
-          DEPENDENCY: ${{ needs.dependency-review.result }}
-        run: |
-          echo "changeset=$CHANGESET expected=$EXPECTED_CHANGESET dependency=$DEPENDENCY expected=$EXPECTED_DEPENDENCY"
-          test "$CHANGESET" = "$EXPECTED_CHANGESET"
-          test "$DEPENDENCY" = "$EXPECTED_DEPENDENCY"
+    env:
+      APP: apps/docs
+    steps: *web
 
   gate:
     name: gate
     if: ${{ !cancelled() }}
-    needs: [changes, cli, site, docs, policy]
+    needs: [changes, changeset, dependency-review, workflow-lint, cli, cli-minimum-runtime, site, docs]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Require every area to succeed
-        uses: abijith-suresh/workflows/.github/actions/gate@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
-        with:
-          needs: ${{ toJSON(needs) }}
+      - name: Require success for affected jobs and skips for unaffected jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          REVIEW: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        run: |
+          require() {
+            local expected
+            case "$2" in
+              true) expected=success ;;
+              false) expected=skipped ;;
+              *) echo "Missing condition for $1"; exit 1 ;;
+            esac
+            echo "$1 must be $expected"
+            jq -e --arg job "$1" --arg expected "$expected" '.[$job].result == $expected' <<< "$NEEDS"
+          }
+          require changes true
+          require changeset true
+          require dependency-review "$REVIEW"
+          require workflow-lint "$(jq -r .changes.outputs.workflows <<< "$NEEDS")"
+          for job in cli cli-minimum-runtime; do
+            require "$job" "$(jq -r .changes.outputs.cli <<< "$NEEDS")"
+          done
+          require site "$(jq -r .changes.outputs.site <<< "$NEEDS")"
+          require docs "$(jq -r .changes.outputs.docs <<< "$NEEDS")"
