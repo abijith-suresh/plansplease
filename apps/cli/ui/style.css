@@ -264,6 +264,8 @@ h2 {
 }
 
 .state-card {
+  /* A stopped daemon can no longer serve the command font. */
+  --pp-font-mono: ui-monospace, monospace;
   display: grid;
   justify-items: start;
   gap: var(--pp-space-3);
