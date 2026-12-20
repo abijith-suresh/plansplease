@@ -2,16 +2,6 @@
   max-width: 720px;
 }
 
-.notice {
-  padding: var(--pp-space-2) var(--pp-space-3);
-  border-radius: var(--pp-radius);
-  font-size: var(--pp-font-size-13);
-  line-height: var(--pp-line-height-13);
-  overflow-wrap: anywhere;
-  background-color: var(--pp-danger-subtle);
-  color: var(--pp-danger-text);
-}
-
 .setting {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

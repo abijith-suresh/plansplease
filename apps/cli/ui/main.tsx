@@ -24,7 +24,6 @@ function App() {
   const [sort, setSort] = createSignal<Sort>({ key: "created", direction: "descending" });
   const [snapshots, setSnapshots] = createSignal<readonly Snapshot[]>();
   const [status, setStatus] = createSignal<Status>();
-  const [statusError, setStatusError] = createSignal("");
   const [refreshing, setRefreshing] = createSignal(false);
   const [stopping, setStopping] = createSignal(false);
   const connected = () => connection() === "connected";
@@ -39,22 +38,13 @@ function App() {
     disconnect("This browser session ended. Run plansplease ui for a new launch link.")
   );
 
-  // An unreadable settings file must not hide the snapshot list.
-  async function readStatus() {
-    try {
-      setStatus(await api.call("status", {}));
-      setStatusError("");
-    } catch (cause) {
-      setStatusError(describe(cause));
-    }
-  }
-
   async function refresh() {
     if (refreshing()) return;
     setRefreshing(true);
     try {
-      const [list] = await Promise.all([api.call("list", {}), readStatus()]);
+      const [list, info] = await Promise.all([api.call("list", {}), api.call("status", {})]);
       setSnapshots(list.snapshots);
+      setStatus(info);
     } catch (cause) {
       if (!connected()) return;
       if (!snapshots()) disconnect(describe(cause));
@@ -87,7 +77,7 @@ function App() {
     if (next === view()) return;
     setView(next);
     main.focus();
-    if (next === "settings") void readStatus();
+    if (next === "settings") void refresh();
   }
 
   async function signOut() {
@@ -148,7 +138,6 @@ function App() {
           <Match when={connected() && view() === "settings"}>
             <SettingsView
               status={status()}
-              error={statusError()}
               api={api}
               onSaved={(limits) => setStatus((info) => info && { ...info, ...limits })}
             />

@@ -36,7 +36,6 @@ function savedMessage(key: keyof Settings, settings: Settings) {
 
 export function SettingsView(props: {
   status: Status | undefined;
-  error: string;
   api: Api;
   onSaved: (settings: Settings) => void;
 }) {
@@ -65,11 +64,6 @@ export function SettingsView(props: {
           <p class="caption">Limits for snapshots on this computer. Both are off by default.</p>
         </div>
       </header>
-      <Show when={props.error}>
-        <p class="notice" role="alert">
-          {props.error}
-        </p>
-      </Show>
       <div class="settings-card">
         <Storage status={props.status} />
         <Limit
