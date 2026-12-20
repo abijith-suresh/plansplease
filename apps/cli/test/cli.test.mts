@@ -36,6 +36,7 @@ test("help, status, stop and usage errors leave a new home untouched", async (t)
     ["config", "set", "expiry-days", "3651"],
     ["publish"],
     ["stop", "--open"],
+    ["stop", "--json=yes"],
   ]) {
     const result = await h.run(...args, "--json");
     assert.equal(result.code, 2, args.join(" "));
@@ -54,6 +55,12 @@ test("file bytes, immutable URLs, names, ordering, limit and delete", async (t) 
   assert.equal(first.name, "Typescript v6 vs v7");
   assert.equal(first.bytes, bytes.length);
   assert.match(first.url, /^http:\/\/localhost:\d+\/[\w-]{21}$/);
+  for (const option of [["--name", "-h"], ["--name=-h"]])
+    assert.equal((await h.json("publish", ...option, name)).name, "-h");
+  h.file("-h.html", "dash");
+  await h.ok("publish", "--", "-h.html");
+  assert.equal((await h.json("list")).snapshots[0].name, "H");
+  for (const { id } of (await h.json("list", "--limit=3")).snapshots) await h.ok("delete", id);
   h.file(name, "edited");
   assert.deepEqual(await h.ok("get", first.url), bytes);
   assert.deepEqual(await h.ok("get", first.id), bytes);

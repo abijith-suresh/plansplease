@@ -113,17 +113,20 @@ function target(value: string) {
   }
 }
 
+const unknown = "Unknown command. Run plansplease help.";
+function helpFor(topic: string) {
+  if (!Object.hasOwn(help, topic)) throw new Usage(unknown);
+  return `plansplease ${help[topic as Command]}`;
+}
+
 export async function execute(argv: string[]) {
-  const long: Record<string, string> = { "-h": "--help", "-v": "--version" };
-  const [command = "help", ...args] = argv.map((arg) => long[arg] ?? arg);
-  if (command === "--version" && !args.length) return `plansplease ${version}`;
-  if (command === "help" || command === "--help" || args.includes("--help")) {
-    const topic = command.endsWith("help") ? args.find((arg) => arg !== "--help") : command;
-    if (!topic) return overview;
-    if (!Object.hasOwn(help, topic)) throw new Usage("Unknown command. Run plansplease help.");
-    return `plansplease ${help[topic as Command]}`;
+  const [command = "help", ...args] = argv;
+  if (["--version", "-v"].includes(command)) return `plansplease ${version}`;
+  if (["help", "--help", "-h"].includes(command)) {
+    const topic = args.find((arg) => !arg.startsWith("-"));
+    return topic === undefined ? overview : helpFor(topic);
   }
-  if (!Object.hasOwn(help, command)) throw new Usage("Unknown command. Run plansplease help.");
+  if (!Object.hasOwn(help, command)) throw new Usage(unknown);
   function usage(): never {
     throw new Usage(`Usage: plansplease ${help[command as Command].split("\n")[0]}`);
   }
@@ -133,18 +136,21 @@ export async function execute(argv: string[]) {
     limit: number | undefined;
   const operands: string[] = [];
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i] as string;
+    const raw = args[i] as string;
+    const [, arg = raw, inline] = /^(--\w+)=(.*)$/s.exec(raw) ?? [];
     if (arg === "--") {
       operands.push(...args.slice(i + 1));
       break;
     }
+    if (arg === "--help" || arg === "-h") return helpFor(command);
+    if (inline !== undefined && arg !== "--name" && arg !== "--limit") usage();
     if (arg === "--json" && !json && command !== "get") json = true;
     else if (arg === "--open" && !open && (command === "publish" || command === "ui")) open = true;
     else if (arg === "--name" && command === "publish" && name === undefined) {
-      name = args[++i];
-      if (name === undefined || name.startsWith("--")) usage();
+      name = inline ?? args[++i];
+      if (name === undefined || (inline === undefined && name.startsWith("--"))) usage();
     } else if (arg === "--limit" && command === "list" && limit === undefined) {
-      const value = args[++i];
+      const value = inline ?? args[++i];
       if (
         !value ||
         !/^\d+$/.test(value) ||

@@ -53,7 +53,7 @@ function App() {
   }
 
   async function connect() {
-    const code = location.hash.slice(1);
+    const code = location.hash === "#main" ? "" : location.hash.slice(1);
     history.replaceState(null, "", "/");
     if (!code && !api.signedIn()) {
       disconnect("This page needs a new link.");

@@ -50,6 +50,8 @@ test("manage local snapshots in Chromium", async (t) => {
   assert.equal(await page.evaluate(() => localStorage.length), 0);
   const light = await background();
   assert(await fits());
+  await page.getByRole("link", { name: "Skip to content" }).press("Enter");
+  await page.waitForURL("**/#main");
   await page.reload();
   await page.getByRole("link", { name: "Alpha" }).waitFor();
   await button("Name").click();
@@ -80,15 +82,21 @@ test("manage local snapshots in Chromium", async (t) => {
   await button("Open menu").click();
   await button("Settings").click();
   await page.getByRole("switch", { name: "Size cap" }).click();
+  await page.getByText("Size cap set to 1 GiB.").waitFor();
   const amount = page.getByRole("textbox", { name: "Size cap amount" });
+  await cli.json("config", "set", "storage-cap", "1025MiB");
+  await page.reload();
+  await button("Open menu").click();
+  await button("Settings").click();
+  await page.waitForFunction(() => document.querySelector("input")?.value === "1025");
   await amount.fill("0");
   await page.getByText("Enter a size above 0.").waitFor();
   assert(await button("Save").isDisabled());
   assert(await fits());
   await amount.fill("2");
   await amount.press("Enter");
-  await page.getByText("Size cap set to 2 GiB.").waitFor();
-  assert.equal((await cli.json("config")).capBytes, 2 * 1024 ** 3);
+  await page.getByText("Size cap set to 2 MiB.").waitFor();
+  assert.equal((await cli.json("config")).capBytes, 2 * 1024 ** 2);
 
   await page.reload();
   await links.waitFor();

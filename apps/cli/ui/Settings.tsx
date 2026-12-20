@@ -7,10 +7,14 @@ import { notify } from "./Toasts";
 const unitBytes = { MiB: 1024 ** 2, GiB: 1024 ** 3 };
 type Unit = keyof typeof unitBytes;
 
-function capFields(bytes: number) {
-  const unit: Unit = bytes >= unitBytes.GiB ? "GiB" : "MiB";
-  const amount = bytes / unitBytes[unit];
-  return { unit, amount: String(Math.round(amount * 100) / 100 || amount.toFixed(8)) };
+/** The shortest amount that saves as exactly these bytes, since the CLI accepts any size. */
+function capFields(bytes: number): { unit: Unit; amount: string } {
+  for (const unit of ["GiB", "MiB"] as const) {
+    const amount = String(Math.round((bytes / unitBytes[unit]) * 100) / 100);
+    if (parseCap(amount, unit) === bytes) return { unit, amount };
+  }
+  const exact = (bytes / unitBytes.MiB).toFixed(20).replace(/\.?0+$/, "");
+  return { unit: "MiB", amount: exact };
 }
 
 function parseCap(text: string, unit: Unit) {

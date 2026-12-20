@@ -53,7 +53,7 @@ export function source(root: string, database: Stats, explicit?: string) {
     // On Unix even closing a second descriptor for the database drops SQLite's process lock.
     if (
       (info.dev === database.dev && info.ino === database.ino) ||
-      (!relative && !extension.test(root)) ||
+      (!relative && !extension.test(path)) ||
       relative.includes("\\")
     )
       throw new PlanspleaseError("SourceUnsupported");

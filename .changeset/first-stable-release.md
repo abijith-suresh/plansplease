@@ -8,6 +8,7 @@ uploaded. Browse snapshots with `plansplease ui` or set optional storage and
 expiry limits with `plansplease config`.
 
 **Upgrading from `@dev`?** Run `plansplease stop` with the old build before
-upgrading. Snapshots and settings do not carry over. The `skill`, `update`,
+upgrading. Snapshots and settings do not carry over. The old
+files stay in the same home folder until you delete them. The `skill`, `update`,
 `restart`, `build-info`, `clean` and `usage` commands are gone. Use
 `plansplease status` for storage totals.
