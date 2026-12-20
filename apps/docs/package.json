@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "node ../../scripts/build-once.mjs docs --outputs dist/index.html --base-args 2 -- astro build",
+    "build": "astro build",
     "preview": "astro preview",
-    "typecheck": "astro check",
+    "typecheck": "astro check && node ../../node_modules/typescript/bin/tsc",
     "pretest": "npm run build",
-    "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mjs\""
+    "test": "node --test --test-concurrency=4 \"test/*.test.mjs\""
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",

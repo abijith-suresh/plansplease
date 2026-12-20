@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node ../../scripts/build-once.mjs site --outputs dist/index.html --base-args 2 -- astro build",
+    "build": "astro build",
     "preview": "astro preview",
     "pretest": "npm run build",
-    "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mjs\"",
-    "typecheck": "astro check"
+    "test": "node --test --test-concurrency=4 \"test/*.test.mjs\"",
+    "typecheck": "astro check && node ../../node_modules/typescript/bin/tsc"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",

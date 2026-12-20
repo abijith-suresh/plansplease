@@ -9,8 +9,8 @@
     "./index.css": "./index.css"
   },
   "scripts": {
-    "typecheck": "tsc --project tsconfig.test.json",
-    "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mts\""
+    "typecheck": "tsc",
+    "test": "node --test --test-concurrency=4 \"test/*.test.mts\""
   },
   "devDependencies": {
     "@types/node": "24.19.5",
