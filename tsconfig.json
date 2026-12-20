@@ -2,10 +2,5 @@
   "extends": "./tsconfig.base.json",
   "files": [],
   "include": [],
-  "references": [
-    { "path": "./packages/core" },
-    { "path": "./packages/storage" },
-    { "path": "./packages/daemon" },
-    { "path": "./packages/local" }
-  ]
+  "references": [{ "path": "./apps/cli" }]
 }

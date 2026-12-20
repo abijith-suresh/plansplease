@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createConnection, createServer } from "node:net";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { harness, http } from "./harness.mts";
+
+test("help, status, stop and usage errors leave a new home untouched", async (t) => {
+  const h = harness(t);
+  assert.match((await h.ok("--version")).toString(), /\d+\.\d+\.\d+/);
+  await h.ok("help", "publish");
+  await h.ok("--help");
+  assert.equal((await h.ok("status")).toString(), "stopped\n");
+  assert.deepEqual(await h.json("status"), { running: false });
+  await h.ok("stop");
+  for (const args of [
+    ...["skill", "update", "restart", "clean", "usage", "build-info"].map((name) => [name]),
+    ["list", "--after", "a"],
+    ["list", "--limit", "0"],
+    ["get", "https://example.com/123"],
+    ["config", "set", "expiry-days", "3651"],
+    ["publish"],
+    ["stop", "--open"],
+  ]) {
+    const result = await h.run(...args, "--json");
+    assert.equal(result.code, 2, args.join(" "));
+    assert.equal(JSON.parse(result.stderr).error.code, "InputInvalid");
+    assert.equal(result.stdout.length, 0);
+  }
+  assert(!existsSync(h.home));
+});
+
+test("file bytes, immutable URLs, names, ordering, limit and delete", async (t) => {
+  const h = harness(t);
+  const bytes = Buffer.from([0, 1, 255, 10]);
+  const name = "typescript-v6_vs-v7.HTM";
+  h.file(name, bytes);
+  const first = await h.json("publish", name);
+  assert.equal(first.name, "Typescript v6 vs v7");
+  assert.equal(first.bytes, bytes.length);
+  assert.match(first.url, /^http:\/\/localhost:\d+\/[\w-]{21}$/);
+  h.file(name, "edited");
+  assert.deepEqual(await h.ok("get", first.url), bytes);
+  assert.deepEqual(await h.ok("get", first.id), bytes);
+  const page = await fetch(first.url);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("cache-control") ?? "", /immutable/);
+  assert.equal(page.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await page.arrayBuffer()), bytes);
+  assert.equal((await fetch(`${first.url}/index.html`)).status, 404);
+  const second = await h.json("publish", name, "--name", "  New\n  page 🐝 ");
+  assert.equal(second.name, "New page 🐝");
+  assert.deepEqual(await h.json("list", "--limit", "1"), { snapshots: [second], total: 2 });
+  for (const invalid of ["   ", "abc\u202e", "🐝".repeat(201)])
+    await h.error("NameInvalid", "publish", name, "--name", invalid);
+  assert.equal((await h.json("delete", first.url)).id, first.id);
+  await h.error("SnapshotNotFound", "delete", first.id);
+  assert.equal((await fetch(first.url)).status, 404);
+  const url = (await h.ok("publish", name)).toString().trim();
+  assert.equal(await (await fetch(url)).text(), "edited");
+});
+
+test("folder pages, exact asset paths, raw traversal and preview isolation", async (t) => {
+  const h = harness(t);
+  mkdirSync(join(h.dir, "site-v2", "css"), { recursive: true });
+  h.file("site-v2/index.html", "page");
+  h.file("site-v2/css/a #.css", "body {}");
+  const { url, id, name } = await h.json("publish", "site-v2");
+  const { origin } = new URL(url);
+  assert.equal(name, "Site v2");
+  assert.equal(url, `${origin}/${id}/`);
+  const redirect = await fetch(url.slice(0, -1), { redirect: "manual" });
+  assert.equal(redirect.status, 308);
+  assert.equal(redirect.headers.get("location"), `/${id}/`);
+  assert.equal(await (await fetch(url)).text(), "page");
+  for (const ref of [id, url, url.slice(0, -1)])
+    assert.equal((await h.ok("get", ref)).toString(), "page");
+  const asset = "css/a%20%23.css";
+  assert.equal((await h.ok("get", `${id}/${asset}`)).toString(), "body {}");
+  const head = await fetch(url + asset, { method: "HEAD" });
+  assert.equal(head.headers.get("content-type"), "text/css");
+  assert.equal(head.headers.get("content-length"), "7");
+  assert.equal(await head.text(), "");
+  assert.equal((await h.ok("get", `http://127.0.0.1:1/${id}/${asset}?q=x`)).toString(), "body {}");
+  for (const path of [
+    "../index.html",
+    "css/%2e%2e/index.html",
+    "%2findex.html",
+    "css%5ca",
+    "%00",
+    "%zz",
+  ]) {
+    assert.equal((await http(origin, `/${id}/${path}`)).status, 404);
+    assert.equal((await h.run("get", url + path)).code, 2);
+  }
+  assert.equal((await http(origin, "/", { host: "example.org" })).status, 403);
+  assert.equal((await http(origin, "/api/list")).status, 404);
+  assert.equal((await http(origin, "/api/list", {}, {})).status, 405);
+});
+
+test("file count, regular files, extension and byte limits are enforced before commit", async (t) => {
+  const h = harness(t);
+  assert.match(await h.error("SourceNotFound", "publish", "missing.htm"), /missing.htm/);
+  h.file("text.txt", "no");
+  await h.error("SourceUnsupported", "publish", "text.txt");
+  const dir = join(h.dir, "site");
+  mkdirSync(dir);
+  await h.error("SourceUnsupported", "publish", "site");
+  h.file("site/index.html", "");
+  if (process.platform !== "win32") {
+    const path = join(dir, "bad");
+    symlinkSync("../text.txt", path);
+    assert.match(await h.error("SourceUnsupported", "publish", "site"), /bad/);
+    unlinkSync(path);
+    execFileSync("mkfifo", [path]);
+    assert.match(await h.error("SourceUnsupported", "publish", "site"), /bad/);
+    unlinkSync(path);
+  }
+  for (let i = 1; i < 512; i++) h.file(`site/${i}`, "");
+  await h.ok("publish", "site");
+  h.file("site/extra", "");
+  await h.error("SourceTooLarge", "publish", "site");
+  const bytes = Buffer.alloc(10 * 1024 * 1024, 65);
+  h.file("max.html", bytes);
+  const { id } = await h.json("publish", "max.html");
+  assert.deepEqual(await h.ok("get", id), bytes);
+  const size = statSync(h.db).size;
+  await h.ok("delete", id);
+  assert(statSync(h.db).size < size / 2);
+  h.file("max.html", Buffer.alloc(bytes.length + 1));
+  await h.error("SourceTooLarge", "publish", "max.html");
+  assert.equal((await h.json("list")).total, 1);
+});
+
+test("cap, expiry on publish and restart, page access and settings persistence", async (t) => {
+  const h = harness(t);
+  h.file("page.html", "123");
+  assert.deepEqual(await h.json("config"), { capBytes: null, expiryDays: null });
+  assert.equal((await h.json("config", "set", "storage-cap", "1.5GiB")).capBytes, 1.5 * 1024 ** 3);
+  await h.ok("config", "set", "storage-cap", "9");
+  const publish = () => h.json("publish", "page.html");
+  const [a, b, c] = [await publish(), await publish(), await publish()];
+  await h.error("CapReached", "publish", "page.html");
+  await h.ok("stop");
+  const db = new DatabaseSync(h.db, { timeout: 2000 });
+  db.exec("UPDATE snapshots SET openedAt=0");
+  db.close();
+  await h.ok("get", a.id);
+  assert.equal((await h.json("list")).snapshots[0].openedAt, new Date(0).toISOString());
+  await fetch(c.url);
+  const updated = (await h.json("list")).snapshots[0].openedAt;
+  assert.notEqual(updated, new Date(0).toISOString());
+  await fetch(c.url);
+  assert.equal((await h.json("list")).snapshots[0].openedAt, updated);
+  await h.ok("config", "set", "expiry-days", "1");
+  const d = await publish();
+  assert.deepEqual(
+    (await h.json("list")).snapshots.map((s: { id: string }) => s.id),
+    [d.id, c.id]
+  );
+  await h.error("SnapshotNotFound", "delete", b.id);
+  await h.ok("stop");
+  const old = new DatabaseSync(h.db, { timeout: 2000 });
+  old.exec("UPDATE snapshots SET openedAt=0");
+  old.close();
+  assert.deepEqual(await h.json("config", "get"), { capBytes: 9, expiryDays: 1 });
+  assert.equal((await h.json("list")).total, 0);
+  assert.deepEqual(await h.json("config", "unset", "storage-cap"), {
+    capBytes: null,
+    expiryDays: 1,
+  });
+});
+
+test("twenty cold commands share a daemon, socket auth, SIGKILL recovery and upgrade", async (t) => {
+  const h = harness(t);
+  const starts = await Promise.all(Array.from({ length: 20 }, () => h.json("start")));
+  const { pid } = starts[0];
+  assert(starts.every((s) => s.pid === pid));
+  const path = join(h.home, "run", "daemon.json");
+  const record = () => JSON.parse(readFileSync(path, "utf8"));
+  const socket = createConnection(record().endpoint);
+  socket.write(`${JSON.stringify({ operation: "stop", input: {}, token: "0".repeat(64) })}\n`);
+  let reply = "";
+  for await (const chunk of socket) reply += chunk;
+  assert.equal(JSON.parse(reply).error.code, "Unauthorized");
+  h.file("page.html", "survives");
+  const before = await h.json("publish", "page.html");
+  process.kill(pid, "SIGKILL");
+  assert.deepEqual((await h.json("list")).snapshots, [before]);
+  const next = record();
+  assert.notEqual(next.pid, pid);
+  writeFileSync(path, JSON.stringify({ ...next, build: "old" }));
+  assert.equal((await h.ok("get", before.id)).toString(), "survives");
+  assert.notEqual(record().instance, next.instance);
+});
+
+test("the first chosen port survives a temporary conflict", async (t) => {
+  const h = harness(t);
+  h.file("a.htm", "ok");
+  const page = await h.json("publish", "a.htm");
+  const { port } = new URL(page.url);
+  await h.ok("stop");
+  const blocker = createServer();
+  blocker.listen(Number(port), "127.0.0.1");
+  await once(blocker, "listening");
+  try {
+    const [moved] = (await h.json("list")).snapshots;
+    assert.notEqual(moved.url, page.url);
+    assert.equal(await (await fetch(moved.url)).text(), "ok");
+    await h.ok("stop");
+  } finally {
+    blocker.close();
+  }
+  assert.deepEqual((await h.json("list")).snapshots, [page]);
+});
+
+test("another store version is refused and legacy files are untouched", async (t) => {
+  const h = harness(t);
+  mkdirSync(h.home);
+  h.file("home/daemon.json", "old");
+  h.file("home/settings.json", "old");
+  await h.ok("start");
+  await h.ok("stop");
+  for (const name of ["settings.json", "daemon.json"])
+    assert.equal(readFileSync(join(h.home, name), "utf8"), "old");
+  const db = new DatabaseSync(h.db, { timeout: 2000 });
+  db.exec("PRAGMA user_version=2");
+  db.close();
+  await h.error("StoreUnsupported", "list");
+});
+
+test("a folder containing a link to the live store cannot release the daemon lock", async (t) => {
+  const h = harness(t);
+  await h.ok("start");
+  mkdirSync(join(h.dir, "bundle"));
+  h.file("bundle/index.html", "page");
+  linkSync(h.db, join(h.dir, "bundle", "data"));
+  await h.error("SourceUnsupported", "publish", "bundle");
+  const other = new DatabaseSync(h.db);
+  try {
+    assert.throws(() => other.exec("BEGIN EXCLUSIVE"), { errcode: 5 });
+  } finally {
+    other.close();
+  }
+});
+
+test("a new home under a symlinked, group-writable parent stays reachable", {
+  skip: process.platform === "win32",
+}, async (t) => {
+  const h = harness(t, "alias/home");
+  const parent = join(h.dir, "parent");
+  mkdirSync(parent);
+  chmodSync(parent, 0o770);
+  symlinkSync(parent, join(h.dir, "alias"));
+  const running = await h.json("start");
+  assert.equal((await h.json("status")).pid, running.pid);
+});
