@@ -4,13 +4,9 @@ Read this first. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, check an
 
 ## The project
 
-plansplease turns an HTML file or a folder with `index.html` into an immutable preview URL on the user's computer. The `plansplease` CLI is the product. It serves snapshots from a local daemon on `127.0.0.1`. There is no hosted service, account or upload. The static marketing site and docs describe the CLI.
+The `plansplease` CLI saves an HTML file or a folder with root `index.html` as a snapshot and prints a local preview link. The product will always run locally. No hosted service, accounts or uploads. Total storage and expiry limits are off by default. Users can set them with `plansplease config`.
 
-The repository is a TypeScript ESM monorepo with npm workspaces. `@abijith-suresh/plansplease` in `apps/cli` is the only published package. It bundles the private `@plansplease/*` packages it uses, so they are never published.
-
-Local storage has no size cap and no expiry by default. Both are optional settings changed with `plansplease config`.
-
-Non-goals: a hosted service, accounts or cloud uploads, and any filesystem or network I/O in `@plansplease/core`. Core resolves paths and holds shared document policy. The adapters (`local`, `daemon`, `storage`) do the I/O.
+This TypeScript ESM repository uses npm workspaces. Only `apps/cli` ships to npm as `@abijith-suresh/plansplease`. The daemon owns storage. The client talks to it only through the operations in `apps/cli/src/protocol.ts`. Never import daemon code in the client.
 
 ## Non-negotiables
 
@@ -25,11 +21,11 @@ Non-goals: a hosted service, accounts or cloud uploads, and any filesystem or ne
 
 ## Terms
 
-- **Snapshot**: an immutable local copy of one HTML file or artifact folder, addressed by ID.
-- **Daemon**: the detached local process that owns snapshot storage and serves previews.
-- **Manager**: the optional browser UI for snapshots, started with `plansplease ui`. It runs inside the daemon on its own loopback port.
-- **Data directory**: the per-user folder for snapshots, daemon state and `settings.json`.
-- **Artifact folder** or **bundle**: a folder with root `index.html` and up to 512 files.
+- **Snapshot** is an immutable copy of a page and its included files, identified by ID. Each snapshot holds up to 512 files and 10 MiB total.
+- **Preview link** opens a snapshot on this computer. All previews share one browser origin. Publish pages you trust.
+- **Daemon** is the single background process per home folder. It starts on demand and serves previews on `127.0.0.1`. After a reboot, run `plansplease list` to serve them again.
+- **Manager** is the browser UI served by the daemon on a separate port. `plansplease ui` prints a private one-time link.
+- **Home folder** holds `plansplease.db` for snapshots and settings, plus daemon state and logs in `run/`. Set `PLANSPLEASE_HOME` to an absolute path for a separate home folder.
 - **Dev build**: a prerelease built on every merge to `main` with pending changesets and published under the npm `dev` tag when `NPM_PUBLISH_DEV` is `true`.
 
 ## Issues
@@ -45,11 +41,12 @@ Non-goals: a hosted service, accounts or cloud uploads, and any filesystem or ne
 |---|---|
 | Product intent | The project section above |
 | Runtime behavior | Code and tests |
-| Commands and dependencies | `package.json` files |
+| Workspace scripts and dependencies | `package.json` files |
 | How to work here | `CONTRIBUTING.md` |
 | Release policy | `CONTRIBUTING.md`, `.changeset/config.json`, `.github/workflows/publish.yml` |
-| Command reference | `apps/cli/src/help.ts` (also generates the man page) |
+| Command reference | `apps/cli/src/client/commands.ts` and `apps/cli/src/client/cli.ts` |
+| Operations and errors | `apps/cli/src/protocol.ts` |
 | Agent operating guidance | `apps/cli/skills` |
-| User documentation | `apps/docs` |
+| User documentation | `apps/docs/src/content/docs`, `README.md`, `apps/cli/README.md` |
 
 Code and tests win over this file.

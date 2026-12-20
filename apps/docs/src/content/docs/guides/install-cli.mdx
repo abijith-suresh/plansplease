@@ -1,61 +1,59 @@
 ---
 title: Install the CLI
-description: Install plansplease and publish your first HTML page.
+description: Install plansplease on Linux, macOS or Windows and open your first preview.
 ---
-The `@abijith-suresh/plansplease` package installs the `plansplease` command.
-You need Node.js **24.19.0 or later** and npm **11 or later**.
 
-## Install
-
-Prerelease builds are on npm under the `dev` tag. There is no stable release
-yet, so install that tag:
+You need Node.js **24.19.0 or later** and npm **11 or later** on Linux,
+macOS or Windows. Run the second command in your project if you want the
+[agent skills](../agents/).
 
 ```sh
-npm install --global @abijith-suresh/plansplease@dev
-plansplease --version
+npm install --global @abijith-suresh/plansplease
+npx skills add abijith-suresh/plansplease
 ```
 
-On first run, it offers to install the agent skill (or run `plansplease skill install`). Update with `plansplease update`.
+## Open a preview
 
-### From the repository
+Save this as `report.html` in your project.
 
-To build the current source instead, activate [mise](https://mise.jdx.dev) in
-your shell and pack the CLI:
+```html
+<!doctype html>
+<title>Report</title>
+<h1>First draft</h1>
+```
+
+In the same folder, run the following command.
 
 ```sh
-git clone https://github.com/abijith-suresh/plansplease.git
-cd plansplease
-mise install
-npm ci
-npm pack --workspace @abijith-suresh/plansplease --pack-destination .
-npm install --global --ignore-scripts ./abijith-suresh-plansplease-*.tgz
+plansplease publish report.html --open
 ```
 
-## Preview a page
+The CLI prints a preview link and opens it in your browser. Change the
+heading and run the command again. The first tab still shows “First draft”.
 
-Save a file as `page.html`, then run:
-
-```sh
-plansplease publish --open ./page.html
-```
-
-The command prints a localhost URL, and `--open` also opens it in your browser.
-To preview HTML with CSS, JavaScript or images, publish a folder containing
-`index.html` instead:
-
-```sh
-plansplease publish --open ./my-page/
-```
-
-Links work on this computer. Publish again after editing to create a new
-snapshot. See the [CLI guide](../cli/) for everything else, or
-[troubleshooting](../../reference/troubleshooting/) if setup fails.
+Publish pages you trust. [All previews share one browser origin](../../reference/privacy-and-limits/).
+After a reboot, run `plansplease list` to serve previews again.
 
 ## Upgrade
 
-Run `plansplease update` to move a global npm installation to the newest
-version on its channel (`--channel dev` or `--channel stable` switches
-channel, and `--check` only reports what is available). Update stops the
-daemon first, verifies the new binary, and refreshes the agent skill when
-it was installed. The CLI refuses to reuse a daemon from a different
-version and asks you to stop it first; your snapshots stay on disk.
+Stop the daemon before installing the latest release.
+
+```sh
+plansplease stop
+npm install --global @abijith-suresh/plansplease@latest
+```
+
+Run `plansplease list` to bring your preview links back online.
+
+## Uninstall
+
+To remove snapshots too, first run `plansplease start` and note the
+[home folder](../../reference/privacy-and-limits/#home-folder) it prints.
+
+```sh
+plansplease stop
+npm uninstall --global @abijith-suresh/plansplease
+```
+
+Uninstalling leaves your snapshots on disk. Delete the plansplease home
+folder only if you want to permanently remove all snapshots and settings.

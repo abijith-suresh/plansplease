@@ -64,6 +64,12 @@ test("built docs contain complete navigation, search, and working links", () => 
       .replace(/\\/g, "/")
       .replace(/index\.html$/, "");
     const html = readFileSync(file, "utf8");
+    if (!route) {
+      for (const guide of ["install-cli", "cli", "agents"]) {
+        const href = `${base}guides/${guide}/`;
+        assert.ok(html.includes(`class="setup-choice" href="${href}"`), `setup link to ${href}`);
+      }
+    }
     const socialImage = `${docsUrl}social-preview.png?v=2`;
     assert.ok(html.includes(`property="og:image" content="${socialImage}"`));
     assert.ok(html.includes(`name="twitter:image" content="${socialImage}"`));

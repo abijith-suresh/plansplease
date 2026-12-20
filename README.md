@@ -1,43 +1,38 @@
 # plansplease
 
-Give each version of an HTML report or prototype its own local preview link.
-
-> Open this report in my browser and keep yesterday’s version available for comparison.
-
-Your coding agent can save an HTML file or a folder with its images, scripts and
-styles. Each link opens the version you saved, even after you edit the original.
-You can browse and delete snapshots in the local manager. They stay on your
-computer until you delete them or enable storage limits.
+Give each version of an HTML page its own preview link on this computer.
+Each publish saves a snapshot that stays the same even if you edit or delete
+the original. Nothing is uploaded. You don't need an account.
 
 ## Install
 
-You need Node.js 24.19.0 or later and npm 11 or later. Install the
-prerelease build from npm using the `dev` tag.
+Use Node.js 24.19.0 or later and npm 11 or later on Linux, macOS or Windows.
+Run the second command in your project to add the agent skills.
 
 ```sh
-npm install --global @abijith-suresh/plansplease@dev
+npm install --global @abijith-suresh/plansplease
+npx skills add abijith-suresh/plansplease
 ```
 
-On first run, it offers to install the agent skill (or run `plansplease skill install`). Update with `plansplease update`.
+## Ask your coding agent
 
-The [install guide](apps/docs/src/content/docs/guides/install-cli.mdx) also shows
-how to build it from this repository.
+> Turn our plan into an HTML page and publish it with plansplease. Give me
+> the preview link. After my next edit, publish again and show me both links.
 
-## Give your agent a task
+You can also open a report yourself with `plansplease publish report.html --open`.
+For local images or scripts, publish the folder containing `index.html`.
 
-If your agent can run terminal commands on this computer, try this request.
+**Publish pages you trust.** Previews share one browser origin and can read
+each other's content, cookies and `localStorage`.
 
-> Read `plansplease help publish`. Preview report.html and give me the local
-> link. After my next edit, publish a second snapshot and keep both links.
+## Find a snapshot
 
-Open the links side by side to compare versions. Both links work only on
-this computer.
+Run `plansplease ui --open` for the manager. After a reboot, run
+`plansplease list` to serve previews again and see current links.
 
-For repeat use, the [agent guide](https://github.com/abijith-suresh/plansplease/blob/main/apps/docs/src/content/docs/guides/agents.md)
-explains how to load the skills that came with your CLI.
+Run `plansplease start` to see your plansplease home folder. One SQLite database
+there holds snapshots and settings. Total storage and expiry limits are off by default.
 
-## More
-
-- [CLI guide](apps/docs/src/content/docs/guides/cli.mdx)
-- [Troubleshooting](apps/docs/src/content/docs/reference/troubleshooting.mdx)
-- [Contributing](CONTRIBUTING.md)
+[CLI guide](apps/docs/src/content/docs/guides/cli.mdx) ·
+[Troubleshooting](apps/docs/src/content/docs/reference/troubleshooting.mdx) ·
+[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

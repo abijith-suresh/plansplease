@@ -1,48 +1,41 @@
 ---
 title: Architecture
-description: How the CLI, daemon, storage and manager fit together.
+description: How one background process saves snapshots and serves preview links.
 ---
-## Workspaces
 
-| Workspace | Responsibility |
-| --- | --- |
-| `apps/cli` | The `plansplease` command, bundled daemon, manager UI and skills |
-| `apps/site` | Static Astro marketing pages |
-| `apps/docs` | Static Astro + Starlight guides and search |
+The CLI runs for one command. A background process called the daemon keeps
+serving your snapshots after the command exits. Each home folder has one
+daemon.
 
-Only `apps/cli` is published. It bundles the private packages below, so they are
-never published themselves. The site and docs build and deploy independently.
+```text
+Terminal command ── local socket or pipe ─┐
+Browser preview ── preview port ──────────┼── daemon ── plansplease.db
+Browser manager ── separate port ─────────┘
+```
 
-## Local packages
+## From a file to a preview link
 
-The CLI calls `@plansplease/local`, which coordinates publication and daemon
-lifecycle through typed Effect operations.
+1. The CLI starts the daemon if needed and sends it the full path to the
+   file or folder. It uses a Unix socket on Linux and macOS or a named pipe
+   on Windows.
+2. The daemon reads the files and saves a new snapshot in SQLite. The
+   database holds the file contents, snapshot details and settings.
+3. The CLI prints a preview link with the snapshot ID. When you open it,
+   the daemon serves the saved files. Edits to the originals leave the snapshot unchanged.
 
-| Package | Owns |
-| --- | --- |
-| `@plansplease/core` | Document IDs, paths, validation, bundle format, storage settings, fixed policy |
-| `@plansplease/local` | Local application API and preparing file and folder snapshots |
-| `@plansplease/daemon` | Detached loopback process, authenticated lifecycle, HTTP delivery, manager |
-| `@plansplease/storage` | SQLite metadata, immutable files, publication staging and finalization |
-| `@plansplease/design` | Shared design tokens and fonts for the web interfaces |
+The daemon listens on `127.0.0.1`. It tries port 4777 first, then the next
+free port through 4826. It remembers the first port it used and tries it
+first on later starts. If that port is busy, `plansplease list` shows the
+current links.
 
-Storage does not own URLs or HTTP behavior. Core performs no filesystem or
-network I/O; its narrow defaults read platform paths and generate IDs.
+## The manager
 
-## Snapshot management
+`plansplease ui` asks the same daemon to serve the manager on a separate
+port. The manager exchanges a one-time link for a session in that browser
+tab. It asks the daemon to make changes. Only the daemon opens the database.
 
-Inventory, usage and deletion pass through `LocalApplication` to the
-authenticated daemon. The daemon alone opens snapshot metadata. Deletion by ID
-checks current metadata, target identity and active-read leases, with the same
-mutation gate as publication and cleanup. If metadata removal succeeds but file
-removal fails, the snapshot becomes invisible and cleanup reconciles the
-remaining file.
+## After a reboot
 
-## Manager
-
-The browser manager is a compiled Solid client served on a second loopback port
-in the same daemon process. Its HTTP adapter calls the same daemon operations as
-the native API. It owns no SQLite connection and starts no other process.
-Browser sessions and native daemon credentials are separate. Only packaged
-trusted assets run on the manager origin; published HTML stays on the preview
-origin. Both listeners share a lifecycle and stop together.
+`plansplease stop` or a reboot stops both previews and the manager.
+Nothing starts at login. Run `plansplease list` or any command that needs
+the daemon to serve saved snapshots again. Use a fresh link for the manager.

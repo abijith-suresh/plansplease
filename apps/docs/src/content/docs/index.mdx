@@ -9,11 +9,14 @@ import SetupChoices from '../../components/SetupChoices.astro';
 import { readPublicUrls } from '../../lib/public-urls.ts';
 export const { docsBasePath } = readPublicUrls(import.meta.env);
 
-plansplease gives an HTML file, or a folder with `index.html`, a URL on your
-computer. Publish again after an edit and you get a new URL; the old one keeps
-showing what you published first.
+Give an HTML page a preview link on this computer. Each time you publish,
+plansplease saves a separate snapshot. Open two links side by side to compare
+edits. Nothing is uploaded.
 
 <SetupChoices basePath={docsBasePath} />
+
+After a reboot, run `plansplease list` to serve your snapshots again.
+If a link still fails, see [troubleshooting](./reference/troubleshooting/).
 
 <div class="docs-quick-links">
   <a href="https://github.com/abijith-suresh/plansplease">GitHub <span aria-hidden="true">↗</span></a>

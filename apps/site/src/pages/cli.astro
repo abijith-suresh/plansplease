@@ -6,13 +6,13 @@ import { documentationUrl } from "../lib/docs-url";
 const canonical = documentationUrl("guides/cli");
 ---
 
-<SiteLayout title="CLI | plansplease" description="Publish an HTML file or folder from your terminal and get a URL that always shows that version." activePath="cli" canonical={canonical}>
+<SiteLayout title="CLI | plansplease" description="Save an HTML file or folder and open the snapshot on your computer." activePath="cli" canonical={canonical}>
   <section class="page-heading" aria-labelledby="cli-title">
     <div>
-      <h1 id="cli-title">Publish an HTML file and get a URL back.</h1>
-      <p><code>plansplease publish</code> gives a file, or a folder with <code>index.html</code>, a link on your computer. The guide lists every command.</p>
+      <h1 id="cli-title">Give an HTML file a preview link.</h1>
+      <p>Run <code>plansplease publish plan.html</code> to save a snapshot. You can also publish a folder with <code>index.html</code>.</p>
     </div>
     <a class="page-action" href={canonical}>Read the CLI guide</a>
   </section>
-  <p class="page-note">The <a href={documentationUrl("guides/install-cli")}>install guide</a> shows how to install it.</p>
+  <p class="page-note">New to plansplease? Start with the <a href={documentationUrl("guides/install-cli")}>install guide</a>.</p>
 </SiteLayout>

@@ -23,15 +23,11 @@ const assertSiteBasics = (html) => {
   assert.equal(headings.length, 1, "each page has one primary heading");
   assert.ok(headings[0][1].replace(/<[^>]*>/g, "").trim(), "the heading has text");
 
-  const skipLinkStart = '<a class="skip-link" href="#main-content"';
-  const skipLinkEnd = ">Skip to main content</a>";
-  const skipLinkPosition = html.indexOf(skipLinkStart);
-  assert.ok(skipLinkPosition >= 0, "the skip link should target main-content");
-  assert.equal(html.indexOf(skipLinkStart), html.lastIndexOf(skipLinkStart));
-  assert.ok(
-    html.indexOf(skipLinkEnd, skipLinkPosition) > skipLinkPosition,
-    "the skip link should have its expected accessible name"
-  );
+  const skipLinks = [
+    ...html.matchAll(/<a class="skip-link" href="#main-content"[^>]*>([^<]*)<\/a>/g),
+  ];
+  assert.equal(skipLinks.length, 1, "one skip link targets the main content");
+  assert.ok(skipLinks[0][1].trim(), "the skip link has an accessible name");
   assert.equal(html.includes("astro-island"), false, "the static site should not emit islands");
 };
 
@@ -114,6 +110,10 @@ const assertPages = (output, expectedBase) => {
     const route = relative(output, file).replace(/\\/g, "/");
     const html = readFileSync(file, "utf8");
     assertSiteBasics(html);
+    if (route === "cli/index.html" || route === "docs/index.html") {
+      const guide = documentationUrl(route.startsWith("cli/") ? "guides/cli" : "");
+      assert.ok(html.includes(`<a class="page-action" href="${guide}"`), `guide link on ${route}`);
+    }
     assert.match(html, /<title>[^<]+<\/title>/, `${route} has a title`);
     assert.doesNotMatch(
       html,

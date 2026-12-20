@@ -5,61 +5,54 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 
 <SiteLayout
   title="About | plansplease"
-  description="Why plansplease exists: coding agents write useful pages as HTML, and those pages need a link that lasts."
+  description="Why plansplease saves a snapshot for each version of an HTML page."
   activePath="about"
 >
   <section class="page-heading" aria-labelledby="about-title">
     <div>
-      <h1 id="about-title">Built so the pages your agent writes don't get lost.</h1>
+      <h1 id="about-title">Keep the pages your agent writes.</h1>
       <p>
-        Coding agents now write plans, reviews and prototypes as HTML. Those pages usually end up in
-        a temp folder or in chat history. plansplease gives each one a link you can come back to.
+        Your coding agent can make an HTML plan in a temporary folder. A snapshot keeps it available after you close the chat or delete that folder.
       </p>
     </div>
   </section>
 
   <section class="about-content">
     <div class="about-narrative">
-      <h2>Agents outgrew Markdown</h2>
+      <h2>Why save a snapshot?</h2>
       <p>
-        A long Markdown spec is hard to find your way around. It can't hold a diagram you can click
-        or a slider you can drag. HTML can, so agents like Claude Code write more of their work as
-        pages.
+        Say your agent makes a prototype. You like the first version, but you want to try a different layout.
       </p>
       <p>
-        Opening those pages was the annoying part. Double-clicking the file breaks scripts and
-        relative assets. Starting a dev server or deploying a repository takes longer than asking
-        for the page did.
+        Publish before and after the change. Each preview link opens its own copy, even if the agent edited the same file.
       </p>
-      <p>plansplease is the one command between the file and a link.</p>
+      <p>Open the two links side by side to decide which layout works better.</p>
     </div>
 
     <div class="values-grid">
       <article class="value-card">
         <h3>A local link in one command</h3>
-        <p>Run <code>plansplease publish</code> and open the URL it prints. There's no server to start and no config to write.</p>
+        <p>Run <code>plansplease publish plan.html</code> and open the preview link it prints.</p>
       </article>
 
       <article class="value-card">
-        <h3>Nothing leaves your computer</h3>
+        <h3>Nothing is uploaded</h3>
         <p>
-          Pages are stored and served on your machine. There's no account and nothing to sign in
-          to.
+          plansplease saves your snapshots on this computer. You need no account.
         </p>
       </article>
 
       <article class="value-card">
         <h3>Your pages stay plain HTML</h3>
         <p>
-          There's no build step and no plansplease-specific format. <code>plansplease get</code>{" "}
-          returns the exact bytes you published.
+          Replace ID in <code>plansplease get ID</code> with a snapshot ID to recover the page. For a folder, you get <code>index.html</code> by default.
         </p>
       </article>
 
       <article class="value-card">
         <h3>The code is public</h3>
         <p>
-          The CLI, the docs and this site live in one{" "}
+          Read the code in the{" "}
           <a href="https://github.com/abijith-suresh/plansplease">GitHub repository</a>.
         </p>
       </article>

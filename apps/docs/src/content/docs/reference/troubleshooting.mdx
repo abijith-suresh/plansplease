@@ -1,51 +1,59 @@
 ---
 title: Troubleshooting
-description: Fix local preview, daemon, storage and install problems.
+description: Restore preview links and fix publishing or startup errors.
 ---
-## A link does not open
 
-Use the exact URL `publish` printed, including its port. Run `plansplease status`
-to see whether the daemon is running and which port it uses. The daemon prefers
-port 4777 and picks another free port when that one is taken. Links work only on
-the computer that published them.
+## A preview link stopped working
 
-For a folder, open its URL in a browser so the page can follow the redirect to
-`index.html`. Asset paths must be relative to the folder, and the folder must
-contain a root `index.html`. `plansplease get` does not follow that redirect.
+Run `plansplease list` on the computer that published the page. After a
+reboot or `plansplease stop`, this starts the daemon again. It does not
+start at login. Use the link in the list if the port changed.
+`plansplease status` checks the daemon without starting it.
 
-## The daemon is a different version
+**There is no such snapshot.** Check that your terminal and agent use the
+same [home folder](../privacy-and-limits/#home-folder). If the snapshot
+expired or was deleted, publish the original again for a new link.
 
-After an upgrade, the CLI refuses to reuse a daemon from another version. Stop
-the old one (`plansplease stop`), then run your command again. Stopping the
-daemon also stops the manager; snapshots stay on disk.
+**The snapshot has no such file.** Check the spelling and case of the file
+path. If images or styles are missing, use relative paths like `./styles.css`
+and publish the whole folder with `index.html` at its root.
 
-## The daemon refuses a writable storage parent
+## The daemon will not start
 
-On Linux and macOS, check the directory named in the error. If other users can
-write there, use a private data directory under your own account. On Linux you
-can set `XDG_DATA_HOME` to a private directory for plansplease. Use the same
-setting each time so the CLI can find your snapshots.
+**The plansplease daemon did not start.** Try `plansplease start` and
+check the path in the message. Look for `run/daemon.log` in the home
+folder. If ports 4777 through 4826 are all in use, free one and try again.
 
-## Publishing says the size cap is full
+**Cannot read or write the snapshot store.** Check disk space and permissions.
+On Linux and macOS, your account must own the database and other users must
+have no access to it.
 
-A size cap is on (`plansplease config` shows it). Delete snapshots you no longer
-need with `plansplease delete <id>` or from the manager, raise the cap with
-`plansplease config set storage-cap <size>`, or turn it off with
-`plansplease config unset storage-cap`.
+**The snapshot store was written by another version of plansplease.**
+Keep the database intact. Use the version that wrote it, or set
+`PLANSPLEASE_HOME` to a new absolute path to start with an empty home folder.
 
-## Publishing or usage names settings.json
+**The daemon closed the connection before answering.** Run `plansplease list`
+before retrying. The operation may already have succeeded.
 
-The settings file was edited by hand and is no longer valid. Fix it, or delete
-it to turn both limits off. Automatic cleanup deletes nothing until it is fixed.
+## Publishing failed
 
-## A deletion reports partial or retained
+| Message | What to do |
+| --- | --- |
+| The file or folder does not exist. | Check the path from your current folder. |
+| The file or folder cannot be read. | Check read permissions for the path in the error. |
+| Publish an .html or .htm file, or a folder with index.html at its root. | Check the file extension or move `index.html` to the top of the folder. |
+| Links and special files inside a folder cannot be published. | Copy the regular files you need into a separate folder. |
+| A snapshot can hold at most 10 MiB in 512 files. | Remove unused files, including hidden ones, or reduce asset sizes. |
+| A name needs 1 to 200 visible characters. | Shorten the name or omit `--name`. |
+| This snapshot would pass the storage cap. | Check `plansplease status` and `plansplease config`. Delete unwanted snapshots or [change the cap](../../guides/cli/#storage-limits). |
 
-`retained` means the snapshot is being read; try again when the read finishes.
-`partial` with `recovery: "clean"` means the snapshot is gone but a file was
-left behind; run `plansplease clean`. With `recovery: "inspect"`, list your
-snapshots again before you retry.
+## The browser did not open
 
-## The manager link does not work
+If the CLI prints “Cannot open the browser. Use the printed link.”, open
+the link yourself on the same computer. You do not need to publish again.
 
-Launch links work once and expire after one minute. Run `plansplease ui` again
-for a fresh link. Reloading the manager page also needs a fresh link.
+## The manager link expired or was already used
+
+Run `plansplease ui --open` for a new link. Each link works once within
+60 seconds. Reloading the same tab keeps you signed in for up to eight
+hours. Signing out or stopping the daemon ends the session.
