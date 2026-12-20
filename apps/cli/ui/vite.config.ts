@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
 import solid from "@solidjs/vite-plugin";
+import { defineConfig } from "vite";
 
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
@@ -8,5 +8,5 @@ export default defineConfig({
   // npm pack --json reserves stdout for its machine-readable result.
   logLevel: "warn",
   plugins: [solid()],
-  build: { outDir: "../dist/manager", emptyOutDir: true, assetsInlineLimit: 0 },
+  build: { outDir: "../dist/ui", emptyOutDir: true, assetsInlineLimit: 0 },
 });

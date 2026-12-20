@@ -1,0 +1,430 @@
+/* Retaining the entrance transform makes Chromium repaint a long table on every focus change. */
+.snapshots:has(tbody tr:nth-child(100)) {
+  animation-fill-mode: backwards;
+}
+
+.refresh-icon {
+  display: inline-flex;
+  color: var(--pp-text-muted);
+}
+
+[aria-busy="true"] .refresh-icon {
+  animation: spin 700ms linear infinite;
+}
+
+.pop {
+  display: inline-flex;
+  color: var(--pp-success-text);
+  animation: pop var(--emphasis) both;
+}
+
+.table-card {
+  /* clip keeps rounded corners without making a scroll container, so headers can stick. */
+  overflow: clip;
+}
+
+.snapshot-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.snapshot-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 36px;
+  padding: 0 var(--pp-space-4);
+  border-bottom: 1px solid var(--pp-border);
+  background-color: var(--pp-surface);
+  color: var(--pp-text-muted);
+  font-size: var(--pp-font-size-12);
+  line-height: var(--pp-line-height-12);
+  font-weight: var(--pp-weight-medium);
+  text-align: left;
+}
+
+.snapshot-table td {
+  height: 48px;
+  padding: 0 var(--pp-space-4);
+  border-bottom: 1px solid var(--pp-border);
+  vertical-align: middle;
+}
+
+.snapshot-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.col-size {
+  width: 112px;
+  text-align: right;
+}
+
+.snapshot-table th.col-size {
+  text-align: right;
+}
+
+.col-created {
+  width: 148px;
+}
+
+.col-actions {
+  width: 96px;
+}
+
+td.col-size,
+td.col-created {
+  color: var(--pp-text-muted);
+  font-size: var(--pp-font-size-13);
+  line-height: var(--pp-line-height-13);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pp-space-1);
+  height: 28px;
+  margin: 0 calc(var(--pp-space-2) * -1);
+  padding: 0 var(--pp-space-2);
+  border: 0;
+  border-radius: var(--pp-radius);
+  background-color: transparent;
+  color: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--fast),
+    color var(--fast);
+}
+
+th[aria-sort="ascending"] .sort-button,
+th[aria-sort="descending"] .sort-button {
+  color: var(--pp-text);
+}
+
+.sort-icon {
+  opacity: 0;
+  transform: translateY(1px);
+  transition:
+    opacity var(--fast),
+    transform var(--emphasis);
+}
+
+:where(.sort-button:hover) .sort-icon {
+  opacity: 0.5;
+}
+
+th:not([aria-sort="none"]) .sort-icon {
+  opacity: 1;
+  color: var(--pp-accent);
+}
+
+th[aria-sort="descending"] .sort-icon {
+  transform: rotate(180deg);
+}
+
+.snapshot-table tbody tr {
+  transition:
+    background-color var(--fast),
+    opacity var(--exit),
+    transform var(--exit);
+}
+
+.snapshot-table tbody tr:hover {
+  background-color: var(--pp-surface-raised);
+}
+
+.snapshot-table tbody tr:focus-within {
+  background-color: var(--pp-selected);
+}
+
+.snapshot-table tbody tr.is-leaving {
+  opacity: 0;
+  transform: translateX(var(--pp-space-2));
+  pointer-events: none;
+}
+
+.name-cell {
+  display: flex;
+  align-items: baseline;
+  gap: var(--pp-space-2);
+  min-width: 0;
+}
+
+.snapshot-link {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--pp-radius-sm);
+  color: var(--pp-text);
+  font-weight: var(--pp-weight-medium);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snapshot-link:hover {
+  color: var(--pp-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.snapshot-id {
+  flex: 0 4 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pp-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-sub {
+  display: none;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--pp-space-1);
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 721px) {
+  .row-actions {
+    opacity: 0;
+    transform: translateX(var(--pp-space-1));
+    transition:
+      opacity var(--fast),
+      transform var(--emphasis);
+  }
+
+  tr:hover .row-actions,
+  tr:focus-within .row-actions,
+  .row-actions.is-copied {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.table-hint {
+  color: var(--pp-text-muted);
+  font-size: var(--pp-font-size-12);
+  line-height: var(--pp-line-height-12);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pp-space-1);
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--pp-space-1);
+  border: 1px solid var(--pp-border);
+  border-bottom-width: 2px;
+  border-radius: var(--pp-radius);
+  background-color: var(--pp-surface);
+  color: var(--pp-text);
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 720px) {
+  .table-hint {
+    display: none;
+  }
+}
+
+.skeleton-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px 96px;
+  gap: var(--pp-space-6);
+  align-items: center;
+  height: 48px;
+  padding: 0 var(--pp-space-4);
+  border-bottom: 1px solid var(--pp-border);
+}
+
+.skeleton-row:last-child {
+  border-bottom: 0;
+}
+
+.skeleton {
+  height: 10px;
+  border-radius: var(--pp-radius-full);
+  background-color: var(--pp-surface-raised);
+  animation: pulse 1.2s var(--pp-ease-standard) infinite alternate;
+}
+
+.skeleton.is-name {
+  width: 55%;
+}
+
+.skeleton-row:nth-child(odd) .skeleton.is-name {
+  width: 38%;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--pp-space-3);
+  padding: var(--pp-space-16) var(--pp-space-6);
+  border: 1px dashed var(--pp-border-strong);
+  border-radius: var(--pp-radius-lg);
+  text-align: center;
+  animation: rise var(--emphasis) both;
+}
+
+.empty h2 {
+  font-size: var(--pp-font-size-16);
+  line-height: var(--pp-line-height-16);
+  font-weight: var(--pp-weight-semibold);
+}
+
+.empty p {
+  max-width: 44ch;
+  color: var(--pp-text-muted);
+  text-wrap: pretty;
+}
+
+.empty-art {
+  position: relative;
+  width: 56px;
+  height: 48px;
+  margin-bottom: var(--pp-space-2);
+}
+
+.empty-art span {
+  position: absolute;
+  left: 8px;
+  width: 40px;
+  height: 28px;
+  border: 1px solid var(--pp-border-strong);
+  border-radius: var(--pp-radius);
+  background-color: var(--pp-surface);
+}
+
+.empty-art span:nth-child(1) {
+  top: 0;
+  transform: scale(0.8);
+  opacity: 0.5;
+}
+
+.empty-art span:nth-child(2) {
+  top: 8px;
+  transform: scale(0.9);
+  opacity: 0.75;
+}
+
+.empty-art span:nth-child(3) {
+  top: 16px;
+  border-color: var(--pp-accent);
+  box-shadow: var(--pp-shadow-sm);
+}
+
+.command {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pp-space-2);
+  max-width: 100%;
+  margin-top: var(--pp-space-2);
+  padding: var(--pp-space-1) var(--pp-space-1) var(--pp-space-1) var(--pp-space-3);
+  border: 1px solid var(--pp-border);
+  border-radius: var(--pp-radius);
+  background-color: var(--pp-surface);
+}
+
+.command code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--pp-font-size-13);
+  line-height: var(--pp-line-height-13);
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  [aria-busy="true"] .refresh-icon {
+    animation: none;
+  }
+}
+
+@media (max-width: 720px) {
+  /* Icon only on phones; the label still names the button. */
+  .page-header .btn {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .page-header .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .snapshot-table th {
+    top: 57px;
+    padding: 0 var(--pp-space-3);
+  }
+
+  .snapshot-table td {
+    height: 60px;
+    padding: var(--pp-space-2) var(--pp-space-3);
+  }
+
+  .col-size {
+    display: none;
+  }
+
+  .col-created {
+    width: 84px;
+  }
+
+  .col-actions {
+    width: 100px;
+  }
+
+  .snapshot-table td.col-actions {
+    padding: 0 var(--pp-space-1) 0 0;
+  }
+
+  .snapshot-id {
+    display: none;
+  }
+
+  .cell-sub {
+    display: block;
+    margin-top: 2px;
+    color: var(--pp-text-muted);
+    font-size: var(--pp-font-size-12);
+    line-height: var(--pp-line-height-12);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .row-actions {
+    gap: 0;
+  }
+
+  .row-actions .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+}

@@ -1,0 +1,239 @@
+.settings {
+  max-width: 720px;
+}
+
+.notice {
+  padding: var(--pp-space-2) var(--pp-space-3);
+  border-radius: var(--pp-radius);
+  font-size: var(--pp-font-size-13);
+  line-height: var(--pp-line-height-13);
+  overflow-wrap: anywhere;
+  background-color: var(--pp-danger-subtle);
+  color: var(--pp-danger-text);
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--pp-space-6);
+  padding: var(--pp-space-4) var(--pp-space-5);
+  border-bottom: 1px solid var(--pp-border);
+}
+
+.setting:last-child {
+  border-bottom: 0;
+}
+
+.setting-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.setting-label {
+  font-weight: var(--pp-weight-medium);
+}
+
+.setting-desc {
+  color: var(--pp-text-muted);
+  font-size: var(--pp-font-size-13);
+  line-height: var(--pp-line-height-13);
+  text-wrap: pretty;
+}
+
+.storage-total {
+  font-size: var(--pp-font-size-18);
+  line-height: var(--pp-line-height-18);
+  font-weight: var(--pp-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.skeleton.is-value {
+  display: block;
+  width: 72px;
+}
+
+.storage-meter,
+.setting-editor {
+  grid-column: 1 / -1;
+  margin-top: var(--pp-space-3);
+  animation: rise var(--emphasis) both;
+}
+
+.storage-meter {
+  display: grid;
+  gap: var(--pp-space-2);
+}
+
+.meter {
+  height: 4px;
+  border-radius: var(--pp-radius-full);
+  background-color: var(--pp-surface-raised);
+  overflow: hidden;
+}
+
+.meter rect {
+  fill: var(--pp-accent);
+  transition: width var(--pp-duration-slow) var(--pp-ease-emphasized);
+}
+
+.meter .is-full {
+  fill: var(--pp-danger-solid);
+}
+
+.meter-caption {
+  color: var(--pp-text-muted);
+  font-size: var(--pp-font-size-12);
+  line-height: var(--pp-line-height-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  --travel: 16px;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pp-radius-full);
+  background-color: var(--pp-border-strong);
+  cursor: pointer;
+  transition: background-color var(--fast);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: var(--travel);
+  height: var(--travel);
+  border-radius: var(--pp-radius-full);
+  background-color: var(--pp-surface);
+  box-shadow: var(--pp-shadow-sm);
+  transition:
+    transform var(--emphasis),
+    background-color var(--fast);
+}
+
+.switch[aria-checked="true"] {
+  background-color: var(--pp-accent);
+}
+
+.switch[aria-checked="true"] .switch-thumb {
+  background-color: var(--pp-on-accent);
+  transform: translateX(var(--travel));
+}
+
+.switch:active:not(:disabled) .switch-thumb {
+  width: calc(var(--travel) + 3px);
+}
+
+.switch[aria-checked="true"]:active:not(:disabled) .switch-thumb {
+  transform: translateX(calc(var(--travel) - 3px));
+}
+
+.switch:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.setting-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pp-space-2);
+}
+
+.field {
+  display: inline-flex;
+}
+
+.field.is-inline {
+  align-items: center;
+  gap: var(--pp-space-2);
+  color: var(--pp-text-muted);
+  font-size: var(--pp-font-size-13);
+  line-height: var(--pp-line-height-13);
+}
+
+.input {
+  height: 32px;
+  padding: 0 var(--pp-space-2);
+  border: 1px solid var(--pp-border);
+  border-radius: var(--pp-radius);
+  background-color: var(--pp-surface);
+  color: var(--pp-text);
+  font-size: var(--pp-font-size-14);
+  line-height: var(--pp-line-height-14);
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--fast);
+}
+
+.input:hover {
+  border-color: var(--pp-border-strong);
+}
+
+.input:focus-visible {
+  border-color: var(--pp-accent);
+  outline-offset: 0;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--pp-danger-solid);
+}
+
+.input.is-amount {
+  width: 88px;
+}
+
+.input.is-unit {
+  padding-right: var(--pp-space-1);
+  cursor: pointer;
+}
+
+.setting-editor .btn {
+  animation: pop var(--emphasis) both;
+}
+
+.field-hint {
+  flex-basis: 100%;
+  color: var(--pp-danger-text);
+  font-size: var(--pp-font-size-12);
+  line-height: var(--pp-line-height-12);
+}
+
+.field-hint:empty {
+  display: none;
+}
+
+.table-note {
+  color: var(--pp-text-muted);
+  font-size: var(--pp-font-size-12);
+  line-height: var(--pp-line-height-12);
+}
+
+@media (max-width: 720px) {
+  .setting {
+    padding: var(--pp-space-4);
+    column-gap: var(--pp-space-4);
+  }
+
+  .switch {
+    --travel: 20px;
+    width: 44px;
+    height: 24px;
+  }
+
+  .input {
+    height: 44px;
+    font-size: var(--pp-font-size-16);
+  }
+
+  .setting-editor .btn {
+    min-height: 44px;
+  }
+}
