@@ -105,7 +105,7 @@ export const ERRORS = {
   DaemonStopping: "The plansplease daemon is stopping. Retry shortly.",
   OutcomeUnknown:
     "The daemon closed the connection before answering. Run plansplease list before retrying.",
-  Unauthorized: "This session has ended. Run plansplease ui for a new link.",
+  Unauthorized: "This link has expired or was already used. Run plansplease ui for a new one.",
   Forbidden: "This request is not allowed.",
   InternalError: "plansplease could not complete the operation.",
 } as const;

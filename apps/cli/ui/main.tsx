@@ -34,9 +34,7 @@ function App() {
     setConnection("disconnected");
     setStopping(false);
   }
-  const api = createApi(() =>
-    disconnect("This browser session ended. Run plansplease ui for a new launch link.")
-  );
+  const api = createApi(disconnect);
 
   async function refresh() {
     if (refreshing()) return;
@@ -57,14 +55,12 @@ function App() {
   async function connect() {
     const code = location.hash.slice(1);
     history.replaceState(null, "", "/");
-    if (!code) {
-      disconnect(
-        "Run plansplease ui again for a new one-use launch link. Reloading this page requires a fresh link."
-      );
+    if (!code && !api.signedIn()) {
+      disconnect("This page needs a new link.");
       return;
     }
     try {
-      await api.signIn(code);
+      if (code) await api.signIn(code);
       setConnection("connected");
       await refresh();
     } catch (cause) {
@@ -117,7 +113,7 @@ function App() {
                 Run <code>plansplease ui</code> in your terminal. Add <code>--open</code> to open it
                 in your browser.
               </p>
-              <p>Browser access lasts up to 8 hours. Reloading requires a new link.</p>
+              <p>Each link works once. Browser access then lasts up to 8 hours in that tab.</p>
             </StateCard>
           </Match>
           <Match when={connection() === "signed-out"}>
