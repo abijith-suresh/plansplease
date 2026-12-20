@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PlanspleaseError } from "../protocol.ts";
 import { checkFile, privateDirectory } from "../shared/files.ts";
 import { runtime } from "../shared/runtime.ts";
+import { report } from "./log.ts";
 import { operations } from "./operations.ts";
 import { previews } from "./previews.ts";
 import { listen } from "./socket.ts";
@@ -19,6 +20,10 @@ function close(server?: Server) {
 }
 
 process.umask(0o077);
+process.once("uncaughtException", (error) => {
+  report(error);
+  process.exit(1);
+});
 const paths = runtime();
 const path = join(paths.home, "plansplease.db");
 let store: Store;
@@ -30,12 +35,21 @@ try {
 } catch (error) {
   // SQLITE_BUSY means another daemon won. Its record will appear shortly.
   if ((error as { errcode?: number }).errcode === 5) process.exit(0);
+  report(error);
   process.exit(error instanceof PlanspleaseError && error.code === "StoreUnsupported" ? 2 : 3);
 }
 
 try {
-  store.expire();
-  const timer = setInterval(store.expire, hour);
+  const expire = () => {
+    // A full disk must not take the saved pages offline.
+    try {
+      store.expire();
+    } catch (error) {
+      report(error);
+    }
+  };
+  expire();
+  const timer = setInterval(expire, hour);
   const { server, origin } = await previews(store);
   const app = operations(store, origin, paths.home);
   const closeSocket = await listen(paths, app.dispatch);
@@ -44,6 +58,7 @@ try {
   clearInterval(timer);
   await Promise.all([closeSocket(), close(server), close(await app.managerServer())]);
   store.close();
-} catch {
+} catch (error) {
+  report(error);
   process.exit(1);
 }

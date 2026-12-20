@@ -26,8 +26,7 @@ export function privateDirectory(path: string) {
 }
 
 export function checkFile(info: Stats) {
-  if (!info.isFile() || !privateMode(info) || info.nlink > 1)
-    throw new PlanspleaseError("StoreUnavailable");
+  if (!info.isFile() || !privateMode(info)) throw new PlanspleaseError("StoreUnavailable");
 }
 
 // A FIFO must not block a caller, and a growing file must not evade the byte limit.

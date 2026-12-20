@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ERRORS, type ErrorCode, type OperationName } from "../protocol.ts";
+import { report } from "./log.ts";
 import type { Dispatch } from "./operations.ts";
 
 const headers = {
@@ -64,6 +65,10 @@ async function body(req: IncomingMessage) {
 }
 const token = () => randomBytes(32).toString("hex");
 const digest = (value: string) => hash("sha256", value);
+function dropOldest(entries: Map<string, number>) {
+  const [first] = entries.keys();
+  if (first && entries.size >= 8) entries.delete(first);
+}
 
 export async function startManager(dispatch: Dispatch) {
   const files = await assets();
@@ -111,9 +116,9 @@ export async function startManager(dispatch: Dispatch) {
       )
         return fail(res, 200, "InputInvalid");
       const key = digest(input.code);
-      if ((pairing.get(key) ?? 0) <= now || sessions.size >= 8)
-        return fail(res, 401, "Unauthorized");
+      if ((pairing.get(key) ?? 0) <= now) return fail(res, 401, "Unauthorized");
       pairing.delete(key);
+      dropOldest(sessions);
       const value = token(),
         expiresAt = now + 8 * 3600000;
       sessions.set(digest(value), expiresAt);
@@ -144,7 +149,10 @@ export async function startManager(dispatch: Dispatch) {
   const server = createServer(
     { maxHeaderSize: 16384, headersTimeout: 10000, requestTimeout: 10000, keepAliveTimeout: 1000 },
     (req, res) => {
-      void handle(req, res).catch(() => fail(res, 200, "InternalError"));
+      void handle(req, res).catch((error) => {
+        report(error);
+        fail(res, 200, "InternalError");
+      });
     }
   );
   // A count limit in Node silently drops headers, including duplicates of security checks.
@@ -157,8 +165,7 @@ export async function startManager(dispatch: Dispatch) {
   return {
     link() {
       const code = token();
-      const first = pairing.keys().next().value;
-      if (first && pairing.size >= 8) pairing.delete(first);
+      dropOldest(pairing);
       const expiresAt = Date.now() + 60000;
       pairing.set(digest(code), expiresAt);
       return { url: `${origin}/#${code}`, expiresAt: new Date(expiresAt).toISOString() };

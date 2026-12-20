@@ -7,12 +7,14 @@ import {
   type Settings,
 } from "../protocol.ts";
 import { version } from "../shared/runtime.ts";
+import { report } from "./log.ts";
 import type { startManager } from "./manager.ts";
 import { source } from "./source.ts";
 import type { Store } from "./store.ts";
 
 export type Dispatch = (operation: OperationName, input: unknown) => Promise<Reply<unknown>>;
 export function failure(error: unknown) {
+  if (!(error instanceof PlanspleaseError)) report(error);
   const { code, message } =
     error instanceof PlanspleaseError
       ? error

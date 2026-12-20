@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { LIMITS, PlanspleaseError, type Settings } from "../protocol.ts";
-import { reference, version } from "../shared/runtime.ts";
+import { reference } from "../shared/reference.ts";
+import { version } from "../shared/runtime.ts";
 import { call, system32 } from "./connect.ts";
 
 const help = {
@@ -29,7 +30,7 @@ const help = {
   stop: `stop [--json]
   Stop serving links until the next start. Saved snapshots stay on disk.`,
   help: `help [command]
-  Show usage. Also accepts --help or --version.`,
+  Show usage. Every command also takes --help. --version prints the version.`,
 };
 type Command = keyof typeof help;
 const overview = `plansplease <command> [options]
@@ -68,7 +69,15 @@ function parseConfig(args: string[]): Partial<Settings> | undefined {
       if (Number.isSafeInteger(capBytes) && capBytes > 0) return { capBytes };
     }
   }
-  throw new Usage("Use config get, set or unset. See plansplease help config.");
+  throw new Usage(
+    "Set storage-cap to a size such as 500MiB, or expiry-days to 1-3650. See plansplease help config."
+  );
+}
+
+function size(bytes: number) {
+  const power = bytes && Math.min(4, Math.floor(Math.log2(bytes) / 10));
+  const amount = Math.round((bytes / 1024 ** power) * 10) / 10;
+  return `${amount} ${["B", "KiB", "MiB", "GiB", "TiB"][power]}`;
 }
 
 async function openBrowser(url: string) {
@@ -105,7 +114,8 @@ function target(value: string) {
 }
 
 export async function execute(argv: string[]) {
-  const [command = "help", ...args] = argv;
+  const long: Record<string, string> = { "-h": "--help", "-v": "--version" };
+  const [command = "help", ...args] = argv.map((arg) => long[arg] ?? arg);
   if (command === "--version" && !args.length) return `plansplease ${version}`;
   if (command === "help" || command === "--help" || args.includes("--help")) {
     const topic = command === "help" ? args[0] : command === "--help" ? undefined : command;
@@ -192,7 +202,7 @@ export async function execute(argv: string[]) {
       const data = change ? await call("settings set", change) : await call("settings get", {});
       return print(
         data,
-        `storage-cap  ${data.capBytes === null ? "off" : `${data.capBytes} bytes`}\nexpiry-days  ${data.expiryDays ?? "off"}`
+        `storage-cap  ${data.capBytes === null ? "off" : size(data.capBytes)}\nexpiry-days  ${data.expiryDays ?? "off"}`
       );
     }
     case "start":
@@ -202,8 +212,8 @@ export async function execute(argv: string[]) {
       return print(
         data,
         "running" in data && data.running
-          ? `Running at ${data.origin} (pid ${data.pid})\n${data.snapshots} snapshots, ${data.bytes} bytes in ${data.home}`
-          : "stopped"
+          ? `Running at ${data.origin} (pid ${data.pid})\n${data.snapshots} snapshot${data.snapshots === 1 ? "" : "s"}, ${size(data.bytes)} in ${data.home}`
+          : "Stopped"
       );
     }
     default:

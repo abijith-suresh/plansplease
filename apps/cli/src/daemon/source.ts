@@ -1,4 +1,4 @@
-import { lstatSync, opendirSync, type Stats } from "node:fs";
+import { lstatSync, opendirSync, realpathSync, type Stats } from "node:fs";
 import { basename, join } from "node:path";
 import { ERRORS, LIMITS, PlanspleaseError } from "../protocol.ts";
 import { readBytes } from "../shared/files.ts";
@@ -33,6 +33,11 @@ export function source(root: string, database: Stats, explicit?: string) {
   function visit(path: string, relative: string) {
     current = path;
     const info = lstatSync(path);
+    if (!info.isDirectory() && !info.isFile())
+      throw new PlanspleaseError(
+        "SourceUnsupported",
+        "Links and special files inside a folder cannot be published."
+      );
     if (info.isDirectory()) {
       const dir = opendirSync(path);
       try {
@@ -48,8 +53,7 @@ export function source(root: string, database: Stats, explicit?: string) {
     // On Unix even closing a second descriptor for the database drops SQLite's process lock.
     if (
       (info.dev === database.dev && info.ino === database.ino) ||
-      !info.isFile() ||
-      (!relative && !extension.test(path)) ||
+      (!relative && !extension.test(root)) ||
       relative.includes("\\")
     )
       throw new PlanspleaseError("SourceUnsupported");
@@ -60,16 +64,17 @@ export function source(root: string, database: Stats, explicit?: string) {
     return false;
   }
   try {
-    const folder = visit(root, "");
+    // The path someone names may be a link. Links inside a folder could lead anywhere.
+    const folder = visit(realpathSync.native(root), "");
     if (!files.has("index.html")) throw new PlanspleaseError("SourceUnsupported");
     return { name: snapshotName(root, folder, explicit), folder, files, bytes };
   } catch (error) {
+    if (error instanceof PlanspleaseError)
+      throw error.code === "NameInvalid"
+        ? error
+        : new PlanspleaseError(error.code, `${error.message} ${JSON.stringify(current)}`);
     const code =
-      error instanceof PlanspleaseError
-        ? error.code
-        : (error as NodeJS.ErrnoException).code === "ENOENT"
-          ? "SourceNotFound"
-          : "SourceUnreadable";
+      (error as NodeJS.ErrnoException).code === "ENOENT" ? "SourceNotFound" : "SourceUnreadable";
     throw new PlanspleaseError(code, `${ERRORS[code]} ${JSON.stringify(current)}`);
   }
 }

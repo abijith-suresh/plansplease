@@ -1,10 +1,12 @@
 import type { ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join, parse } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   type DaemonRecord,
   type Data,
+  ERRORS,
   type Input,
   LIMITS,
   type OperationName,
@@ -141,8 +143,8 @@ export async function call(
         }
       }
       if (!startIfStopped) return { running: false };
-      if (child?.exitCode === 2) throw new PlanspleaseError("StoreUnsupported");
-      if (child?.exitCode === 3) throw new PlanspleaseError("StoreUnavailable");
+      if (child?.exitCode === 2)
+        throw new PlanspleaseError("StoreUnsupported", `${ERRORS.StoreUnsupported} ${paths.home}`);
       if (child?.exitCode || child?.signalCode) break;
       if (!child || child.exitCode === 0) child = await start(paths.home);
       await delay(20);
@@ -150,5 +152,9 @@ export async function call(
   } finally {
     if (windows) child?.kill();
   }
-  throw new PlanspleaseError("DaemonUnavailable");
+  const code = child?.exitCode === 3 ? "StoreUnavailable" : "DaemonUnavailable";
+  throw new PlanspleaseError(
+    code,
+    `${ERRORS[code]} See ${existsSync(paths.log) ? paths.log : paths.home}`
+  );
 }

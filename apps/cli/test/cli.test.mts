@@ -23,7 +23,7 @@ test("help, status, stop and usage errors leave a new home untouched", async (t)
   assert.match((await h.ok("--version")).toString(), /\d+\.\d+\.\d+/);
   await h.ok("help", "publish");
   await h.ok("--help");
-  assert.equal((await h.ok("status")).toString(), "stopped\n");
+  assert.equal((await h.ok("status")).toString(), "Stopped\n");
   assert.deepEqual(await h.json("status"), { running: false });
   await h.ok("stop");
   for (const args of [
@@ -57,7 +57,8 @@ test("file bytes, immutable URLs, names, ordering, limit and delete", async (t) 
   assert.deepEqual(await h.ok("get", first.id), bytes);
   const page = await fetch(first.url);
   assert.equal(page.status, 200);
-  assert.match(page.headers.get("cache-control") ?? "", /immutable/);
+  assert.equal(page.headers.get("cache-control"), "no-cache");
+  assert.equal(page.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(page.headers.get("x-content-type-options"), "nosniff");
   assert.deepEqual(Buffer.from(await page.arrayBuffer()), bytes);
   assert.equal((await fetch(`${first.url}/index.html`)).status, 404);
@@ -91,7 +92,8 @@ test("folder pages, exact asset paths, raw traversal and preview isolation", asy
   const asset = "css/a%20%23.css";
   assert.equal((await h.ok("get", `${id}/${asset}`)).toString(), "body {}");
   const head = await fetch(url + asset, { method: "HEAD" });
-  assert.equal(head.headers.get("content-type"), "text/css");
+  assert.equal(head.headers.get("content-type"), "text/css; charset=utf-8");
+  assert.match(head.headers.get("cache-control") ?? "", /immutable/);
   assert.equal(head.headers.get("content-length"), "7");
   assert.equal(await head.text(), "");
   assert.equal((await h.ok("get", `http://127.0.0.1:1/${id}/${asset}?q=x`)).toString(), "body {}");
@@ -106,7 +108,8 @@ test("folder pages, exact asset paths, raw traversal and preview isolation", asy
     assert.equal((await http(origin, `/${id}/${path}`)).status, 404);
     assert.equal((await h.run("get", url + path)).code, 2);
   }
-  assert.equal((await http(origin, "/", { host: "example.org" })).status, 403);
+  assert.equal((await http(origin, `/${id}/`, { host: "example.org" })).status, 403);
+  assert.equal((await http(origin, `/${id}/`, { host: "localhost:9999" })).status, 200);
   assert.equal((await http(origin, "/api/list")).status, 404);
   assert.equal((await http(origin, "/api/list", {}, {})).status, 405);
 });
@@ -125,6 +128,9 @@ test("file count, regular files, extension and byte limits are enforced before c
     symlinkSync("../text.txt", path);
     assert.match(await h.error("SourceUnsupported", "publish", "site"), /bad/);
     unlinkSync(path);
+    symlinkSync("site", join(h.dir, "latest"));
+    assert.equal((await h.json("publish", "latest")).name, "Latest");
+    await h.ok("delete", (await h.json("list")).snapshots[0].id);
     execFileSync("mkfifo", [path]);
     assert.match(await h.error("SourceUnsupported", "publish", "site"), /bad/);
     unlinkSync(path);
@@ -225,6 +231,15 @@ test("the first chosen port survives a temporary conflict", async (t) => {
     blocker.close();
   }
   assert.deepEqual((await h.json("list")).snapshots, [page]);
+});
+
+test("an unreadable store names the log that says why", async (t) => {
+  const h = harness(t);
+  mkdirSync(h.home);
+  writeFileSync(h.db, "not a database, just some text", { mode: 0o600 });
+  const log = join(h.home, "run", "daemon.log");
+  assert((await h.error("StoreUnavailable", "list")).includes(log));
+  assert.match(readFileSync(log, "utf8"), /not a database/);
 });
 
 test("another store version is refused and legacy files are untouched", async (t) => {
