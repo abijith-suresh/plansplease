@@ -1,4 +1,3 @@
-import { writeFile } from "node:fs/promises";
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import { loadEnv } from "vite";
@@ -144,16 +143,5 @@ export default defineConfig({
         },
       ],
     }),
-    {
-      name: "plansplease-docs-runtime",
-      hooks: {
-        "astro:build:done": async ({ dir }) => {
-          await writeFile(
-            new URL("docs-runtime.json", dir),
-            JSON.stringify({ basePath: urls.docsBasePath })
-          );
-        },
-      },
-    },
   ],
 });

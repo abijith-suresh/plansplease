@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node ../../scripts/build-once.mjs site --outputs dist/index.html --base-args 2 -- astro build",
-    "start": "node server.mjs",
+    "preview": "astro preview",
     "pretest": "npm run build",
     "test": "node ../../scripts/node-test.mjs \"test/**/*.test.mjs\"",
     "typecheck": "astro check"

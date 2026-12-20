@@ -89,12 +89,8 @@ async function buildCliFull(sessionDir, env) {
 }
 
 async function buildDocs(sessionDir, env) {
-  await ensureOnce(
-    sessionDir,
-    env,
-    "docs",
-    ["apps/docs/dist/index.html", "apps/docs/dist/docs-runtime.json"],
-    () => runOrThrow("npm", ["run", "build", "--workspace", "@plansplease/docs"], { env })
+  await ensureOnce(sessionDir, env, "docs", ["apps/docs/dist/index.html"], () =>
+    runOrThrow("npm", ["run", "build", "--workspace", "@plansplease/docs"], { env })
   );
 }
 

@@ -42,7 +42,6 @@ test("built docs contain complete navigation, search, and working links", () => 
     files(join(output, "pagefind")).some((file) => file.endsWith(".pf_fragment")),
     "search index contains document fragments"
   );
-  assert.equal(JSON.parse(readFileSync(join(output, "docs-runtime.json"), "utf8")).basePath, base);
   const css = files(join(output, "_astro"))
     .filter((file) => file.endsWith(".css"))
     .map((file) => readFileSync(file, "utf8"))
