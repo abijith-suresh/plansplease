@@ -29,10 +29,10 @@
     "brand:generate": "node scripts/generate-brand-assets.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@changesets/cli": "3.2.0",
-    "playwright": "1.66.0",
+    "playwright": "1.66.1",
     "sharp": "0.35.6",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
