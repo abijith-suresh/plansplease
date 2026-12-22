@@ -2,101 +2,26 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
-  push:
     branches: [main]
-  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
-  changes:
-    name: changes
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+  ci:
+    name: CI
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      cli: ${{ steps.filter.outputs.cli }}
-      site: ${{ steps.filter.outputs.site }}
-      docs: ${{ steps.filter.outputs.docs }}
-      workflows: ${{ steps.filter.outputs.workflows }}
-    steps:
-      - name: Checkout push history
-        if: github.event_name == 'push'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Detect changed areas
-        id: filter
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          all() {
-            printf '%s=true\n' cli site docs workflows >> "$GITHUB_OUTPUT"
-          }
-          case "$GITHUB_EVENT_NAME" in
-            pull_request)
-              # The API lists at most 3,000 files. Include both sides of renames.
-              if (( CHANGED_FILES >= 3000 )); then
-                all
-                exit 0
-              fi
-              files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
-              ;;
-            push)
-              if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-                all
-                exit 0
-              fi
-              files="$(git diff --name-only -z --no-renames "$BEFORE" "$GITHUB_SHA" -- | tr '\000' '\n')"
-              ;;
-            workflow_dispatch)
-              all
-              exit 0
-              ;;
-          esac
-
-          # Root config, scripts and workflows can affect all workspace checks.
-          workflows='\.github/(workflows|actions)/'
-          shared="$workflows"'|packages/design/|scripts/|assets/|package(-lock)?\.json$|biome\.json$|mise\.toml$|\.npmrc$|\.gitignore$|tsconfig(\.[^/]+)?\.json$'
-          filter() {
-            if grep -Eq "^($2)" <<< "$files"; then
-              echo "$1=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "$1=false" >> "$GITHUB_OUTPUT"
-            fi
-          }
-
-          filter cli "apps/cli/|\.changeset/config\.json$|$shared"
-          filter site "apps/site/|$shared"
-          filter docs "apps/docs/|$shared"
-          filter workflows "$workflows"
-
-  pr-title:
-    name: pr-title
-    if: github.event_name == 'pull_request'
-    permissions:
-      pull-requests: read
-    uses: abijith-suresh/workflows/.github/workflows/conventional-commit-title.yml@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
+    uses: abijith-suresh/workflows/.github/workflows/ci.yml@672babec534483cc626a9748028acf2a9a8877bf # v0.12.0
 
   dependency-review:
     name: dependency-review
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
       contents: read
-    uses: abijith-suresh/workflows/.github/workflows/dependency-review.yml@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
+    uses: abijith-suresh/workflows/.github/workflows/dependency-review.yml@672babec534483cc626a9748028acf2a9a8877bf # v0.12.0
 
   changeset:
     name: changeset
@@ -106,14 +31,17 @@ jobs:
       contents: read
     steps:
       - name: Require a changeset for changed versioned packages
-        uses: abijith-suresh/workflows/.github/actions/changeset@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
+        uses: abijith-suresh/workflows/.github/actions/changeset@672babec534483cc626a9748028acf2a9a8877bf # v0.12.0
 
-  workflow-lint:
-    name: GitHub Actions workflow lint
-    needs: changes
-    if: needs.changes.outputs.workflows == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+  cli:
+    name: cli (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pin an Intel x64 runner because macOS arm64 runners (which macos-latest resolves to) hit capacity queue cancellations.
+        os: [macos-26-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -122,46 +50,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Run actionlint
-        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
-
-  cli:
-    needs: changes
-    if: needs.changes.outputs.cli == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        # Pin an Intel x64 runner because macOS arm64 runners (which macos-latest resolves to) hit capacity queue cancellations.
-        os: [ubuntu-24.04, macos-26-intel, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - *checkout
       - &mise
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       - &install
         run: npm ci --ignore-scripts
-      - name: Check CLI, design and shared tooling
-        if: runner.os == 'Linux'
-        run: |
-          files=(apps/cli packages/design scripts package.json tsconfig.base.json biome.json .changeset/config.json)
-          npm exec -- biome format "${files[@]}"
-          npm exec -- biome lint "${files[@]}"
-          npm run typecheck -w apps/cli -w packages/design
-          npm test -w packages/design
       - name: Build, install and test the packed CLI
         run: npm run pack:check
-      - name: Exercise the manager in Chromium
-        if: runner.os == 'Linux'
-        run: |
-          npm exec -- playwright install --with-deps chromium
-          node scripts/ui-browser-check.mjs
 
   cli-minimum-runtime:
-    needs: changes
-    if: needs.changes.outputs.cli == 'true'
+    name: cli-minimum-runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -201,67 +98,15 @@ jobs:
           test -f .agents/skills/create-html/SKILL.md
           test -f .agents/skills/create-html/references/browser-native-patterns.md
 
-  site:
-    needs: changes
-    if: needs.changes.outputs.site == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      APP: apps/site
-    steps: &web
-      - *checkout
-      - *mise
-      - *install
-      - name: Format, lint, typecheck, build and test
-        run: |
-          npm exec -- biome format "$APP"
-          npm exec -- biome lint "$APP"
-          node --test scripts/brand-assets.test.mjs
-          npm run typecheck -w "$APP"
-          npm test -w "$APP"
-
-  docs:
-    needs: changes
-    if: needs.changes.outputs.docs == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      APP: apps/docs
-    steps: *web
-
   gate:
     name: gate
     if: ${{ !cancelled() }}
-    needs: [changes, changeset, dependency-review, workflow-lint, cli, cli-minimum-runtime, site, docs]
+    needs: [ci, dependency-review, changeset, cli, cli-minimum-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Require success for affected jobs and skips for unaffected jobs
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          REVIEW: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
-        run: |
-          require() {
-            local expected
-            case "$2" in
-              true) expected=success ;;
-              false) expected=skipped ;;
-              *) echo "Missing condition for $1"; exit 1 ;;
-            esac
-            echo "$1 must be $expected"
-            jq -e --arg job "$1" --arg expected "$expected" '.[$job].result == $expected' <<< "$NEEDS"
-          }
-          require changes true
-          require changeset true
-          require dependency-review "$REVIEW"
-          require workflow-lint "$(jq -r .changes.outputs.workflows <<< "$NEEDS")"
-          for job in cli cli-minimum-runtime; do
-            require "$job" "$(jq -r .changes.outputs.cli <<< "$NEEDS")"
-          done
-          require site "$(jq -r .changes.outputs.site <<< "$NEEDS")"
-          require docs "$(jq -r .changes.outputs.docs <<< "$NEEDS")"
+      - name: Require every job to succeed
+        uses: abijith-suresh/workflows/.github/actions/gate@672babec534483cc626a9748028acf2a9a8877bf # v0.12.0
+        with:
+          needs: ${{ toJSON(needs) }}
