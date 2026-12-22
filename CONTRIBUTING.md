@@ -35,8 +35,8 @@ folder. Keep it set until you stop the test daemon with `plansplease stop`.
 ## Checks
 
 Add focused tests in the workspace's `test/` folder. Run `npm run verify`
-before opening a PR to check the whole repository. For individual checks,
-use the commands below.
+before opening a PR to check the whole repository, and `npm run test:e2e` when
+the manager changes. For individual checks, use the commands below.
 
 | Command | Purpose |
 | --- | --- |
@@ -47,7 +47,7 @@ use the commands below.
 | `npm run format:check` | Check formatting without editing files |
 | `npm run test` | Run automated tests |
 | `npm run pack:check` | Check the CLI package that users install |
-| `npm run test:ui` | Test the manager in Chromium |
+| `npm run test:e2e` | Test the manager in Chromium |
 
 ## Releases
 
