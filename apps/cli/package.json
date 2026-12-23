@@ -1,6 +1,6 @@
 {
   "name": "@abijith-suresh/plansplease",
-  "version": "0.1.7",
+  "version": "1.0.0",
   "description": "Give each version of an HTML page its own preview link on your computer.",
   "repository": {
     "type": "git",
