@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempDisposableSync } from "node:fs";
+import { mkdirSync, mkdtempDisposableSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -46,4 +46,7 @@ for (const file of [
   "create-html/SKILL.md",
   "create-html/references/browser-native-patterns.md",
 ])
-  assert(existsSync(join(project, ".agents/skills", file)), `Missing installed skill file ${file}`);
+  assert(
+    statSync(join(project, ".agents/skills", file), { throwIfNoEntry: false })?.isFile(),
+    `Missing installed skill file ${file}`
+  );

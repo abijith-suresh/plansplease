@@ -15,7 +15,7 @@ jobs:
     name: ci
     permissions:
       contents: read
-    uses: abijith-suresh/workflows/.github/workflows/ci.yml@813eedcb8018ffc0c4b0754902ba59b6b3e70558 # unreleased
+    uses: abijith-suresh/workflows/.github/workflows/ci.yml@2c3572ea6734efe6f9e7b7072602f794775caa30 # unreleased
     with:
       test-windows: true
       test-macos: true
@@ -31,6 +31,6 @@ jobs:
     permissions: {}
     steps:
       - name: Require every job to succeed
-        uses: abijith-suresh/workflows/.github/actions/gate@813eedcb8018ffc0c4b0754902ba59b6b3e70558 # unreleased
+        uses: abijith-suresh/workflows/.github/actions/gate@2c3572ea6734efe6f9e7b7072602f794775caa30 # unreleased
         with:
           needs: ${{ toJSON(needs) }}
