@@ -26,8 +26,7 @@
     "verify": "node scripts/check-lock.mjs npm run verify:steps",
     "verify:steps": "npm run check && npm run skills:check",
     "changeset": "changeset",
-    "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts",
-    "publish:release": "changeset publish",
+    "version:packages": "changeset version && npm install --package-lock-only --ignore-scripts",
     "brand:generate": "node scripts/generate-brand-assets.mjs"
   },
   "devDependencies": {

@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempDisposableSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-// This runs the third-party skills CLI. Keep it out of `check` and `pack:check`:
-// publish.yml runs both in jobs that can publish to npm.
+// This runs the third-party skills CLI. CI runs it as part of `verify`, only in
+// jobs that can neither write to the repository nor publish to npm.
 using temp = mkdtempDisposableSync(join(tmpdir(), "plansplease-skills-"));
 const home = join(temp.path, "home");
 const project = join(temp.path, "project");
