@@ -12,7 +12,9 @@ test("manage local snapshots in Chromium", async (t) => {
   const { url } = await cli.json("ui");
   const { origin } = new URL(url);
 
-  const browser = await chromium.launch();
+  // CI runs the browser in a container.
+  const endpoint = process.env.PW_TEST_CONNECT_WS_ENDPOINT;
+  const browser = await (endpoint ? chromium.connect(endpoint) : chromium.launch());
   t.after(() => browser.close());
   const context = await browser.newContext({ colorScheme: "light" });
   const page = await context.newPage();

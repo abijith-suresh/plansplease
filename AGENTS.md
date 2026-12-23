@@ -16,7 +16,7 @@ This TypeScript ESM repository uses npm workspaces. Only `apps/cli` ships to npm
 - A PR that changes releasable CLI code carries a changeset. [CONTRIBUTING.md](CONTRIBUTING.md#releases) lists which changes count.
 - Releases happen only through CI. Never run `npm publish`, bump a version or edit a changelog by hand.
 - No AI attribution in commits or PRs. No `Co-Authored-By` lines for agents and no "Generated with" footers.
-- `npm run verify` passes before handoff. Behavior changes come with focused tests.
+- `npm run verify` and `npm run pack:check` pass before handoff. Behavior changes come with focused tests.
 - Ask the owner before removing a mechanism, check or workflow you don't fully understand.
 
 ## Terms

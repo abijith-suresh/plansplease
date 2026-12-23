@@ -7,106 +7,30 @@ on:
 permissions: {}
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   ci:
-    name: CI
+    name: ci
     permissions:
       contents: read
-    uses: abijith-suresh/workflows/.github/workflows/ci.yml@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
-
-  dependency-review:
-    name: dependency-review
-    permissions:
-      contents: read
-    uses: abijith-suresh/workflows/.github/workflows/dependency-review.yml@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
-
-  changeset:
-    name: changeset
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Require a changeset for changed versioned packages
-        uses: abijith-suresh/workflows/.github/actions/changeset@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
-
-  cli:
-    name: cli (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Pin an Intel x64 runner because macOS arm64 runners (which macos-latest resolves to) hit capacity queue cancellations.
-        os: [macos-26-intel, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - &checkout
-        name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - &mise
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-      - &install
-        run: npm ci --ignore-scripts
-      - name: Build, install and test the packed CLI
-        run: npm run pack:check
-
-  cli-minimum-runtime:
-    name: cli-minimum-runtime
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - *checkout
-      - *mise
-      - *install
-      - name: Pack with the development toolchain
-        run: |
-          filename="$(npm pack --silent -w apps/cli --pack-destination "$RUNNER_TEMP")"
-          echo "TARBALL=$RUNNER_TEMP/$filename" >> "$GITHUB_ENV"
-      - name: Set up minimum Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24.19.0"
-          package-manager-cache: false
-      - name: Install and run the tarball with Node 24.19.0 and npm 11
-        env:
-          npm_config_engine_strict: "true"
-        run: |
-          npm install --global npm@11
-          test "$(node --version)" = v24.19.0
-          [[ "$(npm --version)" == 11.* ]]
-          npm run pack:check -- --tarball "$TARBALL"
-      - name: Test skill installation in an isolated project
-        env:
-          HOME: ${{ runner.temp }}/skills-home
-          PLANSPLEASE_HOME: ${{ runner.temp }}/skills-store
-          DISABLE_TELEMETRY: "1"
-          DO_NOT_TRACK: "1"
-        run: |
-          mkdir -p "$HOME" "$RUNNER_TEMP/skills-project"
-          cd "$RUNNER_TEMP/skills-project"
-          npx --yes skills add "$GITHUB_WORKSPACE/apps/cli/skills" -a codex -y --copy
-          test -f .agents/skills/plansplease/SKILL.md
-          test -f .agents/skills/create-html/SKILL.md
-          test -f .agents/skills/create-html/references/browser-native-patterns.md
+    uses: abijith-suresh/workflows/.github/workflows/ci.yml@dde2d301c2baee314923d0bb8c6dfb5a3096b3da # v0.15.0
+    with:
+      test-windows: true
+      test-macos: true
+      npm-package: true
+      changesets: true
 
   gate:
     name: gate
-    if: ${{ !cancelled() }}
-    needs: [ci, dependency-review, changeset, cli, cli-minimum-runtime]
+    if: always()
+    needs: [ci]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Require every job to succeed
-        uses: abijith-suresh/workflows/.github/actions/gate@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
+        uses: abijith-suresh/workflows/.github/actions/gate@dde2d301c2baee314923d0bb8c6dfb5a3096b3da # v0.15.0
         with:
           needs: ${{ toJSON(needs) }}
