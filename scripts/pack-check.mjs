@@ -30,6 +30,7 @@ const npm =
     dirname(process.execPath),
     windows ? "node_modules/npm/bin/npm-cli.js" : "../lib/node_modules/npm/bin/npm-cli.js"
   );
+process.stdout.write(`Checking the package with ${process.env.npm_config_user_agent}\n`);
 const source = tarball
   ? ["--dry-run", "--ignore-scripts", tarball]
   : ["--workspace", "apps/cli", "--pack-destination", cwd];
