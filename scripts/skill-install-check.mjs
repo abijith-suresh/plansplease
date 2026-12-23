@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempDisposableSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-// This runs the third-party skills CLI. Keep it out of `check` and `pack:check`:
-// publish.yml runs both in jobs that can publish to npm.
+// The publish workflow runs this in the job that packs the tarball. Use the skills
+// CLI from the lockfile, so that nothing unchecked is downloaded there.
 using temp = mkdtempDisposableSync(join(tmpdir(), "plansplease-skills-"));
 const home = join(temp.path, "home");
 const project = join(temp.path, "project");
@@ -15,11 +15,7 @@ mkdirSync(project);
 execFileSync(
   process.execPath,
   [
-    process.env.npm_execpath,
-    "exec",
-    "--yes",
-    "--",
-    "skills@1.12.2",
+    resolve("node_modules/skills/bin/cli.mjs"),
     "add",
     resolve("apps/cli/skills"),
     "-a",
@@ -34,7 +30,6 @@ execFileSync(
       HOME: home,
       USERPROFILE: home,
       PLANSPLEASE_HOME: join(temp.path, "store"),
-      npm_config_cache: join(temp.path, "cache"),
       DISABLE_TELEMETRY: "1",
       DO_NOT_TRACK: "1",
     },
