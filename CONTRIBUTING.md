@@ -46,11 +46,22 @@ manager changes. For individual checks, use the commands below.
 | `npm run format` | Apply formatting |
 | `npm run format:check` | Check formatting without editing files |
 | `npm run test` | Run automated tests |
+| `npm run test:cli -- test/cli.test.mts` | Rerun CLI tests against the existing build under the local check lock |
 | `npm run pack:check` | Check the CLI package that users install |
 | `npm run test:platform` | Run what CI checks on Windows and macOS (`pack:check`) |
 | `npm run skills:check` | Install the agent skills with the `skills` CLI |
 | `npm run test:e2e:build` | Build the CLI and manager, then test the manager in Chromium |
 | `npm run test:e2e` | Test the existing manager build in Chromium, as CI does after `npm run build` |
+
+To rerun one case while editing tests, rebuild after any CLI or manager source
+change, then pass Node's filters before the file path relative to `apps/cli`.
+Check the output for the expected test name. A filter that matches nothing
+can still exit successfully.
+
+```sh
+npm run build --workspace apps/cli
+npm run test:cli -- --test-name-pattern="twenty cold commands" test/cli.test.mts
+```
 
 ## Releases
 
